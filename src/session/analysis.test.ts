@@ -3,7 +3,7 @@ import { cmPer360 } from '../core/math';
 import { blockDiagnostics } from '../scoring/diagnostics';
 import { estimate, type Estimate } from '../search/estimate';
 import { exactSession } from '../search/testData';
-import { blockRows, blocksOf, buildSessionReport, localDay, notesFor, SESSION_REPORT_FORMAT, sessionInputs } from './analysis';
+import { blockRows, blocksOf, buildSessionReport, currentSensitivity, localDay, notesFor, profileEstimate, SESSION_REPORT_FORMAT, sessionInputs } from './analysis';
 import { playStoredSession, TEST_HARDWARE, TEST_S0, type StoredSession } from './testSession';
 
 const HARDWARE = { ...TEST_HARDWARE, mousepadWidthCm: 45 };
@@ -79,6 +79,47 @@ describe('the input of the estimate', () => {
   });
 });
 
+describe('a session left out of the calculation', () => {
+  it('is not part of the input of the estimate, but still says what the current sensitivity is', () => {
+    const blocks = [...cut().blocks, ...whole().blocks];
+    const out = { ...cut().session, s0: 1.4, excluded: true };
+    expect(sessionInputs([out, whole().session], blocks).map((input) => input.id)).toEqual(['s1']);
+    // "Mevcut sens" is the S0 of the last session played, whether it is part of the calculation or not.
+    expect(currentSensitivity([out, whole().session])).toBe(1.4);
+    expect(currentSensitivity([whole().session])).toBe(TEST_S0);
+    expect(currentSensitivity([])).toBeNull();
+  });
+
+  it('leaves the answer to the other sessions, compared with the current sensitivity', () => {
+    const blocks = [...cut().blocks, ...whole().blocks];
+    const weights = { flick: 0.7, tracking: 0.2, turn: 0.1 };
+    const alone = profileEstimate([whole().session], whole().blocks, weights)!;
+    expect(alone.current).toBe(TEST_S0);
+    expect(alone.checks).not.toBeNull();
+    expect(alone.curve).toBeNull();
+    expect(profileEstimate([whole().session], whole().blocks, weights, true)!.curve).not.toBeNull();
+    // The later session is left out and was played at another sensitivity: the gain is counted from there.
+    const moved = profileEstimate([whole().session, { ...cut().session, s0: 1.4, excluded: true }], blocks, weights)!;
+    expect(moved.sessions).toBe(1);
+    expect(moved.current).toBe(1.4);
+    expect(moved.target).toEqual(alone.target);
+    expect(moved.gain!.value).not.toBeCloseTo(alone.gain!.value, 3);
+    // Nothing to compute from when every session is left out, or when there is none.
+    expect(profileEstimate([{ ...whole().session, excluded: true }], whole().blocks, weights)).toBeNull();
+    expect(profileEstimate([], [], weights)).toBeNull();
+  });
+
+  it('weighs the sub-scores as the profile says', () => {
+    const turnOnly = profileEstimate([whole().session], whole().blocks, { flick: 0, tracking: 0, turn: 1 })!;
+    const defaults = profileEstimate([whole().session], whole().blocks, { flick: 0.7, tracking: 0.2, turn: 0.1 })!;
+    // The composite of a block is then its turn score over the session's mean.
+    const turns = turnOnly.points.map((point) => point.scores.turn!);
+    const mean = turns.reduce((sum, value) => sum + value, 0) / turns.length;
+    turnOnly.points.forEach((point, i) => expect(point.composite!).toBeCloseTo(turns[i]! / mean, 12));
+    expect(turnOnly.points[1]!.composite!).not.toBeCloseTo(defaults.points[1]!.composite!, 6);
+  });
+});
+
 describe('the rows of the result table', () => {
   it('show every block with its sensitivity, its scores and what they were computed from', () => {
     const rows = blockRows(whole().session, whole().blocks, result());
@@ -94,6 +135,7 @@ describe('the rows of the result table', () => {
       expect(row.wholeErrorDeg!).toBeGreaterThan(0);
       expect(row.adjusted).not.toBeNull();
       expect(row.fitted).not.toBeNull();
+      expect(row.relative).not.toBeNull();
     }
     // The composite is relative to the session: its mean over the blocks is 1.
     expect(rows.reduce((sum, row) => sum + row.composite!, 0) / rows.length).toBeCloseTo(1, 9);
@@ -178,5 +220,33 @@ describe('the session report', () => {
     expect(text.length).toBeLessThan(40000);
     // Numbers are rounded to five decimals.
     expect(/\d\.\d{7,}/.test(text)).toBe(false);
+  });
+
+  it('leaves the curves of the graphs out, names the weights in use and marks sessions left out or imported', () => {
+    const weights = { flick: 0.5, tracking: 0.3, turn: 0.2 };
+    const sessions = [whole().session, { ...cut().session, excluded: true, importedAt: '2026-12-12T08:00:00.000Z' }];
+    const blocks = [...whole().blocks, ...cut().blocks];
+    const full = profileEstimate(sessions, blocks, weights, true)!;
+    expect(full.curve).not.toBeNull();
+    expect(full.checks!.subScores.flick!.curve).not.toBeNull();
+    const report = JSON.parse(buildSessionReport(sessions, blocks, full, HARDWARE, new Map(), '2026-12-12T09:00:00.000Z', weights)) as {
+      constants: { weights: unknown };
+      sessions: Array<{ id: string; excluded: boolean; imported: boolean; blocks: Array<Record<string, unknown>> }>;
+      estimate: { curve?: unknown; checks: { subScores: Record<string, Record<string, unknown>> } };
+    };
+    expect(report.constants.weights).toEqual(weights);
+    expect(report.sessions.map((s) => [s.id, s.excluded, s.imported])).toEqual([
+      ['s1', false, false],
+      ['s2', true, true],
+    ]);
+    expect(report.estimate.curve).toBeUndefined();
+    const flick = report.estimate.checks.subScores['flick']!;
+    expect(flick['curve']).toBeUndefined();
+    expect(flick['points']).toBeUndefined();
+    expect(flick).toMatchObject({ kind: expect.any(String), sens: expect.any(Number), c: expect.any(Number), gain: { value: expect.any(Number) } });
+    // The point of the graph is in the block rows instead.
+    expect(report.sessions[0]!.blocks[0]!['relative']).toEqual(expect.any(Number));
+    // The blocks of the session left out carry no scores: it is not part of the estimate.
+    expect(report.sessions[1]!.blocks[0]).toMatchObject({ scores: null, composite: null });
   });
 });

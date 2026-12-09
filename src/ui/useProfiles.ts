@@ -12,6 +12,8 @@ export interface ProfilesState {
   saveSettings: (settings: ProfileSettings, asNew: boolean) => Promise<{ created: boolean }>;
   /** Change the calibration record of the active profile. Changes are applied in the order they are made. */
   patchCalibration: (patch: (calibration: CalibrationRecord) => CalibrationRecord) => Promise<void>;
+  /** Change what the active profile holds besides its settings and calibration: the weights and the verification log. */
+  patchProfile: (patch: (profile: Profile) => Profile) => Promise<void>;
   select: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
 }
@@ -90,6 +92,23 @@ export function useProfiles(store: ProfileStore): ProfilesState {
     [enqueue, store, commit],
   );
 
+  const patchProfile = useCallback(
+    (patch: (profile: Profile) => Profile) =>
+      enqueue(async () => {
+        const state = latest.current;
+        const current = state.profiles.find((p) => p.id === state.activeId);
+        if (!current) return;
+        // The identity, the settings and the calibration have their own ways to change.
+        const next: Profile = { ...patch(current), id: current.id, createdAt: current.createdAt, settings: current.settings, calibration: current.calibration, updatedAt: new Date().toISOString() };
+        await store.save(next);
+        commit(
+          state.profiles.map((p) => (p.id === next.id ? next : p)),
+          state.activeId,
+        );
+      }),
+    [enqueue, store, commit],
+  );
+
   const select = useCallback(
     (id: string) =>
       enqueue(async () => {
@@ -112,5 +131,5 @@ export function useProfiles(store: ProfileStore): ProfilesState {
   );
 
   const active = profiles?.find((p) => p.id === activeId) ?? null;
-  return { profiles, active, error, saveSettings, patchCalibration, select, remove };
+  return { profiles, active, error, saveSettings, patchCalibration, patchProfile, select, remove };
 }

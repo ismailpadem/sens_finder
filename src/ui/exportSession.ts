@@ -3,7 +3,7 @@
  * hands the file to `save`. Kept apart from the screen so it can be tested without a browser.
  */
 import type { BlockRecord, BlockStore } from '../storage/blocks';
-import { buildSessionExport, sessionExportFileName, type SessionBlockData } from '../storage/sessionExport';
+import { buildSessionExport, buildSessionsExport, sessionExportFileName, sessionsExportFileName, type ExportedSession, type SessionBlockData } from '../storage/sessionExport';
 import type { SessionRecord } from '../storage/sessions';
 import type { ExportOutcome } from './exportBlock';
 
@@ -39,5 +39,50 @@ export async function exportRawSession(
     return { ok: true, note: `${fileName} tarayıcının indirilenler klasörüne yazıldı (${blocks.length} blok, ${reports} mouse olayı).` };
   } catch (error) {
     return { ok: false, note: `Oturum dosyaya aktarılamadı: ${errorText(error)}` };
+  }
+}
+
+/**
+ * "Tüm oturumları dosyaya aktar": every given session with its blocks and their mouse reports
+ * in one file. Nothing is written when one of them is not whole in the store.
+ * @param blocksOf the stored blocks of a session in the order they were played
+ * @param save     takes the file as pieces of text to be joined
+ */
+export async function exportAllSessions(
+  sessions: readonly SessionRecord[],
+  blocksOf: (session: SessionRecord) => readonly BlockRecord[],
+  store: Pick<BlockStore, 'events'>,
+  exportedAt: string,
+  save: (fileName: string, parts: string[]) => void,
+): Promise<ExportOutcome> {
+  try {
+    if (sessions.length === 0) return { ok: false, note: 'Aktarılacak oturum yok.' };
+    const whole: ExportedSession[] = [];
+    let blockCount = 0;
+    let reports = 0;
+    for (const session of sessions) {
+      const blocks = blocksOf(session);
+      const ids = blocks.map((block) => block.id);
+      const when = new Date(session.startedAt).toLocaleString('tr-TR');
+      if (ids.length !== session.blockIds.length || ids.some((id, i) => id !== session.blockIds[i])) {
+        return { ok: false, note: `${when} oturumunun kaydındaki blok sayısı (${session.blockIds.length}) depodaki bloklarla (${ids.length}) uyuşmuyor; dosya yazılmadı.` };
+      }
+      const data: SessionBlockData[] = [];
+      for (const record of blocks) {
+        const events = await store.events(record.id);
+        if (!events || events.t.length !== record.eventCount) {
+          return { ok: false, note: `${when} oturumunun ${(record.sessionOrder ?? 0) + 1}. bloğunun mouse olayları depoda eksik; dosya yazılmadı.` };
+        }
+        data.push({ record, events });
+        reports += events.t.length;
+      }
+      blockCount += blocks.length;
+      whole.push({ session, blocks: data });
+    }
+    const fileName = sessionsExportFileName(exportedAt, whole.length);
+    save(fileName, buildSessionsExport(whole, exportedAt));
+    return { ok: true, note: `${fileName} tarayıcının indirilenler klasörüne yazıldı (${whole.length} oturum, ${blockCount} blok, ${reports} mouse olayı).` };
+  } catch (error) {
+    return { ok: false, note: `Oturumlar dosyaya aktarılamadı: ${errorText(error)}` };
   }
 }

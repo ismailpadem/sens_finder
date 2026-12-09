@@ -1,4 +1,5 @@
-// Development check: drives the setup, the calibration, a practice block and a search session in a headless Chrome.
+// Development check: drives the setup, the calibration, a practice block, a search session and the result,
+// history and verification screens in a headless Chrome.
 // With the session it takes about twenty minutes: the blocks are played in real time.
 //
 //   node scripts/smoke.mjs [url] [screenshot-dir] [--real-lock --user-approved]
@@ -122,7 +123,7 @@ socket.addEventListener('message', (event) => {
     pageErrors.push(message.params.args.map((a) => a.value ?? a.description).join(' '));
   }
   if (message.method === 'Page.javascriptDialogOpening') {
-    // The only dialog is the confirmation before a profile is deleted.
+    // The dialogs are confirmations before something is deleted: a profile, a session, a verification record.
     dialogs.push(message.params.message);
     void send('Page.handleJavaScriptDialog', { accept: true });
   }
@@ -526,10 +527,11 @@ const storedBlocks = () =>
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction(['blocks', 'blockEvents', 'sessions']);
+      const tx = db.transaction(['blocks', 'blockEvents', 'sessions', 'profiles']);
       const blocks = tx.objectStore('blocks').getAll();
       const events = tx.objectStore('blockEvents').getAll();
       const sessions = tx.objectStore('sessions').getAll();
+      const profiles = tx.objectStore('profiles').getAll();
       tx.oncomplete = () => {
         db.close();
         resolve({
@@ -541,7 +543,15 @@ const storedBlocks = () =>
           events: events.result.map((e) => ({ t: e.t.length, dx: e.dx.constructor.name })),
           sessions: sessions.result
             .sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1))
-            .map((s) => ({ id: s.id, status: s.status, s0: s.s0, target: s.target, planned: s.planned, blockIds: s.blockIds, test: s.test, profileId: s.profileId })),
+            .map((s) => ({
+              id: s.id, status: s.status, s0: s.s0, target: s.target, planned: s.planned, blockIds: s.blockIds, test: s.test, profileId: s.profileId,
+              excluded: s.excluded === true, imported: typeof s.importedAt === 'string',
+            })),
+          profiles: profiles.result.map((p) => ({
+            id: p.id,
+            weights: p.weights ?? null,
+            verifications: (p.verifications ?? []).map((run) => ({ sensA: run.sensA, sensB: run.sensB, matches: run.matches })),
+          })),
         });
       };
     };
@@ -580,6 +590,107 @@ const checkStates = () =>
   evaluate(`Object.fromEntries([...document.querySelectorAll('[data-summary-check]')].map((li) => [li.dataset.summaryCheck, li.dataset.state]))`);
 const cardText = (title) =>
   evaluate(`([...document.querySelectorAll('.card')].find((c) => c.querySelector('h2').textContent.startsWith(${JSON.stringify(title)}))?.innerText ?? '')`);
+
+/** Trusted click in the middle of the element the selector finds (the n-th one with `index`). */
+const clickSelector = async (selector, index = 0) => {
+  const position = await evaluate(`(() => {
+    const el = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
+    if (!el || el.disabled) return null;
+    el.scrollIntoView({ block: 'center' });
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  if (!position) throw new Error(`element "${selector}" [${index}] not found or disabled`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: position.x, y: position.y });
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: position.x, y: position.y, button: 'left', buttons: 1, clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: position.x, y: position.y, button: 'left', buttons: 0, clickCount: 1 });
+};
+
+/** Replaces what stands in the input the selector finds. */
+const typeSelector = async (selector, text, index = 0) => {
+  const found = await evaluate(`(() => {
+    const input = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
+    if (!input) return false;
+    input.scrollIntoView({ block: 'center' });
+    input.focus();
+    input.select();
+    return true;
+  })()`);
+  if (!found) throw new Error(`input "${selector}" [${index}] not found`);
+  await send('Input.insertText', { text });
+};
+
+const waitPage = async (what, expression, timeoutMs = 15000) => {
+  const start = Date.now();
+  for (;;) {
+    if (await evaluate(expression)) return;
+    if (Date.now() - start > timeoutMs) throw new Error(`timed out waiting for ${what}`);
+    await sleep(100);
+  }
+};
+
+/** The result screen: the answer, the graphs, the tables and the weights, as far as they are shown. */
+const resultView = () =>
+  evaluate(`(() => {
+    const screen = document.querySelector('[data-result-screen]');
+    if (!screen) return null;
+    const answer = screen.querySelector('[data-result-verdict]');
+    const main = screen.querySelector('[data-chart="main"]');
+    const flat = (el) => el.innerText.replace(/\\s+/g, ' ').trim();
+    return {
+      verdict: answer?.dataset.resultVerdict ?? null,
+      headline: answer?.querySelector('[data-result-headline]')?.innerText ?? null,
+      hero: answer?.querySelector('[data-result-hero]')?.dataset.resultHero ?? null,
+      commands: [...(answer?.querySelectorAll('code') ?? [])].map((c) => c.textContent),
+      equivalents: [...screen.querySelectorAll('[data-equivalents] tbody tr')].map(flat),
+      main: main === null ? null : {
+        points: main.querySelectorAll('[data-chart-point]').length,
+        lines: main.querySelectorAll('[data-chart-line]').length,
+        bands: main.querySelectorAll('[data-chart-band]').length,
+        markers: [...main.querySelectorAll('[data-chart-marker]')].map((m) => m.dataset.chartMarker),
+        width: Math.round(main.getBoundingClientRect().width),
+      },
+      // The marks of the legend next to the marks of the graph: [legend, graph] paint of each.
+      legend: (() => {
+        const key = screen.querySelector('.chart-legend');
+        if (main === null || key === null) return null;
+        const paint = (el, property) => (el ? getComputedStyle(el)[property] : null);
+        return {
+          line: [paint(key.querySelector('.chart-line'), 'stroke'), paint(main.querySelector('[data-chart-line]'), 'stroke')],
+          point: [paint(key.querySelector('.chart-point'), 'fill'), paint(main.querySelector('[data-chart-point]'), 'fill')],
+          band: [paint(key.querySelector('.chart-band'), 'fill'), paint(main.querySelector('[data-chart-band]'), 'fill')],
+        };
+      })(),
+      subCharts: [...screen.querySelectorAll('[data-subscore-chart]')].map((el) => ({
+        name: el.dataset.subscoreChart,
+        title: el.querySelector('h4')?.textContent ?? '',
+        points: el.querySelectorAll('[data-chart-point]').length,
+        lines: el.querySelectorAll('[data-chart-line]').length,
+      })),
+      subRows: screen.querySelectorAll('[data-subscore-table] tbody tr').length,
+      blockRows: screen.querySelectorAll('[data-block-table] tbody tr').length,
+      excluded: screen.querySelector('[data-result-excluded]') !== null,
+      empty: screen.querySelector('[data-result-empty]')?.innerText ?? null,
+      weights: [...screen.querySelectorAll('[data-weight]')].map((input) => input.value),
+      weightNote: screen.querySelector('[data-weights-note]')?.innerText ?? '',
+      preview: screen.querySelector('[data-weight-preview]')?.innerText ?? '',
+    };
+  })()`);
+
+/** The history screen: the sessions, the estimate after each, and what the last action said. */
+const historyView = () =>
+  evaluate(`(() => {
+    const screen = document.querySelector('[data-history-screen]');
+    if (!screen) return null;
+    return {
+      rows: [...screen.querySelectorAll('[data-history-row]')].map((tr) => ({ id: tr.dataset.historyRow, included: tr.dataset.historyIncluded === 'true', text: tr.innerText.replace(/\\s+/g, ' ').trim() })),
+      progress: [...screen.querySelectorAll('[data-progress-row]')].map((tr) => ({ number: Number(tr.dataset.progressRow), verdict: tr.dataset.progressVerdict })),
+      chart: screen.querySelector('[data-chart="progress"]') !== null,
+      note: screen.querySelector('[data-history-note]')?.innerText ?? '',
+      imported: [...screen.querySelectorAll('[data-history-imported] li')].map((li) => li.innerText),
+      empty: screen.querySelector('[data-history-empty]') !== null,
+    };
+  })()`);
 
 /* ------------------------------------------------------------------------ run */
 
@@ -1099,6 +1210,286 @@ try {
     stored = await storedBlocks();
     sessionBlocks = stored.blocks.filter((b) => b.kind === 'session').length;
   }
+  // The result, history and verification screens (spec section 14), with the two sessions just played.
+  // As above: a failure in here is reported and the run goes on.
+  try {
+    const answerOnSession = (await sessionView()).verdict;
+    await clickSelector('[data-tab="result"]');
+    await waitPage('the result screen', `document.querySelector('[data-result-screen] [data-result-verdict]') !== null`);
+    await sleep(600);
+    let result = await resultView();
+    const curved = ['keep', 'change', 'extend-up', 'extend-down'].includes(result.verdict);
+    check('the result screen gives the answer of the session screen', result.verdict !== null && result.verdict === answerOnSession, `${result.verdict}: ${result.headline}`);
+    check(
+      'the result screen draws the blocks of the fitted session, the curve with its band and both markers',
+      curved ? result.main !== null && result.main.points === 6 && result.main.lines === 1 && result.main.bands === 1 && result.main.markers.join() === 'current,target' && result.main.width > 400 : result.main === null,
+      JSON.stringify(result.main),
+    );
+    check(
+      'the legend of the graph is drawn in the colours of the marks it names',
+      curved
+        ? result.legend !== null && Object.values(result.legend).every(([key, mark]) => typeof key === 'string' && key.startsWith('rgb') && key === mark)
+        : result.legend === null,
+      JSON.stringify(result.legend),
+    );
+    check(
+      'every sub-score has its own graph, and the table lists the four readings and the composite',
+      curved
+        ? result.subCharts.map((c) => c.name).join() === 'flick,tracking,turn' && result.subCharts.every((c) => c.points === 6 && c.lines === 1 && c.title.includes('ağırlık')) && result.subRows === 5
+        : result.subCharts.length === 0,
+      JSON.stringify(result.subCharts),
+    );
+    check(
+      'the console command is offered only with a recommendation',
+      result.verdict === 'change'
+        ? result.hero === 'change' && result.commands.length === 1 && /^sensitivity \d/.test(result.commands[0])
+        : result.commands.length === 0 && result.hero === (result.verdict === 'keep' ? 'keep' : null),
+      `hero ${result.hero} | ${result.commands.join(' | ')}`,
+    );
+    check(
+      'the sensitivities are given with eDPI, cm/360 and their equals at 400, 800 and 1600 DPI',
+      curved
+        ? result.equivalents.length >= 2 && result.equivalents[0].startsWith(`Mevcut sens ${SENS} ${Math.round(DPI * SENS)} 23.6 `) && result.equivalents[0].endsWith(` ${SENS * 4} ${SENS * 2} ${SENS}`)
+        : result.equivalents.length === 0,
+      result.equivalents.join(' | '),
+    );
+    check('every block of both sessions is in the block table', result.blockRows === sessionBlocks, `${result.blockRows} rows for ${sessionBlocks} blocks`);
+    if (curved) {
+      const at = await evaluate(`(() => {
+        const point = document.querySelector('[data-chart="main"] [data-chart-point]');
+        point.scrollIntoView({ block: 'center' });
+        const r = point.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      })()`);
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+      await sleep(300);
+      const tip = await evaluate(`[...document.querySelectorAll('[data-chart="main"] .chart-tip-strong, [data-chart="main"] .chart-tip-text')].map((t) => t.textContent).join(' | ')`);
+      check('hovering a block of the graph names it and gives its value', /^Oturum 1 · blok \d · sens [\d.]+ \| mevcut sens’e göre \d\.\d{3}$/.test(tip), tip);
+      await shot('result-graph');
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+      await evaluate(`document.querySelector('[data-subscore-charts]').scrollIntoView({ block: 'center' })`);
+      await sleep(200);
+      await shot('result-subscores');
+    }
+
+    // Weights of the composite: stored in the profile, and the result follows them.
+    await typeSelector('[data-weight="flick"]', '0.5');
+    await typeSelector('[data-weight="tracking"]', '0.3');
+    await typeSelector('[data-weight="turn"]', '0.2');
+    await sleep(300);
+    const previewed = (await resultView()).preview;
+    await clickSelector('[data-weights-save]');
+    await waitPage('the weights to be saved', `document.querySelector('[data-weights-note]') !== null`);
+    await sleep(800);
+    result = await resultView();
+    stored = await storedBlocks();
+    check(
+      'weights typed on the result screen are stored in the profile and the result is computed again with them',
+      JSON.stringify(stored.profiles[0]?.weights) === JSON.stringify({ flick: 0.5, tracking: 0.3, turn: 0.2 }) &&
+        result.weightNote.includes('Kaydedildi') &&
+        previewed.includes('Paylar: flick %50.0, takip %30.0, geniş dönüş %20.0.') &&
+        (!curved || result.subCharts[0].title.includes('ağırlık 0.50')),
+      `${JSON.stringify(stored.profiles[0]?.weights)} | ${previewed.slice(0, 160)}`,
+    );
+    await clickSelector('[data-weights-reset]');
+    await sleep(1000);
+    result = await resultView();
+    stored = await storedBlocks();
+    check(
+      'the default weights can be put back',
+      stored.profiles[0]?.weights === null && result.weights.join() === '0.7,0.2,0.1' && result.verdict === answerOnSession,
+      `${JSON.stringify(stored.profiles[0]?.weights)} | ${result.weights.join()} | ${result.verdict}`,
+    );
+
+    // History: both sessions, and the estimate as it stood after each.
+    await clickSelector('[data-tab="history"]');
+    await waitPage('the history screen', `document.querySelectorAll('[data-history-row]').length > 0`);
+    await sleep(500);
+    let history = await historyView();
+    const [firstId, secondId] = stored.sessions.map((s) => s.id);
+    const ownOf = (id) => stored.blocks.filter((b) => b.sessionId === id).sort((a, b) => a.sessionOrder - b.sessionOrder);
+    const cutCount = ownOf(secondId).length;
+    check(
+      'the history lists both sessions with their blocks and the estimate after each',
+      history.rows.length === 2 &&
+        history.rows[0].id === firstId &&
+        history.rows[1].id === secondId &&
+        history.rows.every((row) => row.included) &&
+        /\d \/ 6/.test(history.rows[0].text) &&
+        /[01] \/ 2/.test(history.rows[1].text) &&
+        history.rows[1].text.includes('eğriye girmiyor') &&
+        history.progress.length === 2 &&
+        history.progress[0].verdict === answerOnSession &&
+        history.chart === curved,
+      history.rows.map((row) => row.text.slice(0, 110)).join(' | '),
+    );
+    await shot('history');
+
+    // Leaving a session out keeps it stored; the result is computed without it.
+    await clickSelector(`[data-history-row="${firstId}"] [data-history-exclude]`);
+    await waitPage('the session to be left out', `document.querySelector('[data-history-row="${firstId}"]')?.dataset.historyIncluded === 'false'`);
+    history = await historyView();
+    stored = await storedBlocks();
+    await clickSelector('[data-tab="result"]');
+    await waitPage('the result screen', `document.querySelector('[data-result-screen] [data-result-verdict]') !== null`);
+    await sleep(500);
+    result = await resultView();
+    // The session screen opens on the newest session; the one left out is the first.
+    await clickButton('Oturum');
+    await sleep(900);
+    const bannerOnNewest = await evaluate(`document.querySelector('[data-session-excluded]') !== null`);
+    await selectOption('Gösterilen oturum', firstId);
+    await sleep(500);
+    const sessionBanner = !bannerOnNewest && (await evaluate(`document.querySelector('[data-session-excluded]') !== null`));
+    check(
+      'a session left out of the calculation stays stored and no longer enters the result',
+      stored.sessions[0].excluded === true &&
+        stored.blocks.length === 3 + sessionBlocks &&
+        history.note.includes('hesaptan çıkarıldı') &&
+        history.progress.length === 1 &&
+        result.verdict === 'insufficient' &&
+        result.excluded &&
+        result.main === null &&
+        result.blockRows === sessionBlocks &&
+        sessionBanner,
+      `${history.note} | result ${result.verdict} | ${stored.blocks.length} blocks | banner ${sessionBanner}`,
+    );
+    await clickSelector('[data-tab="history"]');
+    await waitPage('the history screen', `document.querySelectorAll('[data-history-row]').length > 0`);
+    await clickSelector(`[data-history-row="${firstId}"] [data-history-exclude]`);
+    await waitPage('the session to be taken back in', `document.querySelector('[data-history-row="${firstId}"]')?.dataset.historyIncluded === 'true'`);
+    await sleep(300);
+    history = await historyView();
+    stored = await storedBlocks();
+    check(
+      'the session can be taken back in',
+      stored.sessions[0].excluded === false && history.progress.length === 2 && history.progress[0].verdict === answerOnSession && history.note.includes('yeniden hesaba katıldı'),
+      history.note,
+    );
+
+    if (downloadsSet) {
+      // Every session into one file; then one of them is deleted and read back from that file.
+      await clickSelector('[data-history-export-all]');
+      let allFile = null;
+      for (let i = 0; i < 300 && allFile === null; i++) {
+        await sleep(100);
+        allFile = readdirSync(downloadDir).find((name) => name.startsWith('cs2-sens-oturumlar-') && name.endsWith('.json')) ?? null;
+      }
+      await sleep(1500);
+      const all = allFile === null ? null : JSON.parse(readFileSync(join(downloadDir, allFile), 'utf8'));
+      check(
+        'all sessions are exported into one local file with their blocks and every mouse event',
+        all !== null &&
+          /^cs2-sens-oturumlar-\d{8}-\d{6}-2\.json$/.test(allFile) &&
+          all.exportKind === 'sessions-raw' &&
+          all.sessions.map((part) => part.session.id).join() === [firstId, secondId].join() &&
+          all.sessions.every((part) => {
+            const own = ownOf(part.session.id);
+            return part.blocks.length === own.length && part.blocks.every((b, i) => b.block.id === own[i].id && b.events.count === own[i].eventCount && b.events.t.length === b.events.count && b.events.dx.length === b.events.count);
+          }),
+        allFile === null ? 'no file' : `${allFile}: ${all.sessions.map((part) => part.blocks.length).join(' + ')} blocks | ${(await historyView()).note}`,
+      );
+
+      const dialogsBefore = dialogs.length;
+      await clickSelector(`[data-history-row="${secondId}"] [data-history-delete]`);
+      await waitPage('the session to be deleted', `document.querySelector('[data-history-row="${secondId}"]') === null`);
+      await sleep(300);
+      stored = await storedBlocks();
+      check(
+        'deleting a session asks first, and removes it with its blocks and their mouse events and nothing else',
+        dialogs.length === dialogsBefore + 1 &&
+          dialogs[dialogsBefore].includes('silinsin mi') &&
+          dialogs[dialogsBefore].includes(`${cutCount} bloğu`) &&
+          stored.sessions.length === 1 &&
+          stored.sessions[0].id === firstId &&
+          stored.blocks.length === 3 + sessionBlocks - cutCount &&
+          stored.events.length === 3 + sessionBlocks - cutCount &&
+          stored.blocks.every((b) => b.sessionId !== secondId),
+        `${stored.sessions.length} session(s), ${stored.blocks.length} blocks, ${stored.events.length} event records | ${dialogs[dialogsBefore] ?? 'no dialog'}`,
+      );
+
+      const fileInput = await send('Runtime.evaluate', { expression: `document.querySelector('[data-history-import]')` });
+      await send('DOM.setFileInputFiles', { files: [join(downloadDir, allFile)], objectId: fileInput.result.objectId });
+      await waitPage('the import to finish', `document.querySelector('[data-history-imported]') !== null`, 60000);
+      await sleep(1000);
+      history = await historyView();
+      stored = await storedBlocks();
+      const back = stored.sessions.find((s) => s.id === secondId) ?? null;
+      check(
+        'importing the file takes the deleted session back in with its blocks and refuses the one that is still stored',
+        history.imported.length === 2 &&
+          history.imported.some((line) => line.includes('içe aktarılmadı (zaten bu profilde kayıtlı)')) &&
+          history.imported.some((line) => line.includes(`içe aktarıldı (${cutCount} blok)`)) &&
+          stored.sessions.length === 2 &&
+          back !== null &&
+          back.imported === true &&
+          back.status === 'aborted' &&
+          back.profileId === stored.sessions[0].profileId &&
+          stored.blocks.length === 3 + sessionBlocks &&
+          stored.events.length === 3 + sessionBlocks &&
+          ownOf(secondId).length === cutCount &&
+          history.rows.length === 2 &&
+          history.rows[1].text.includes('içe aktarıldı'),
+        `${history.note} | ${history.imported.join(' | ')}`,
+      );
+      await shot('history-imported');
+    }
+
+    // CS2 verification log: a plan A-B-B-A and what was typed in from the scoreboard.
+    await clickSelector('[data-tab="verify"]');
+    await waitPage('the verification screen', `document.querySelector('[data-verify-screen]') !== null`);
+    await sleep(800);
+    const offered = await evaluate(`({ a: document.querySelector('[data-verify-a]').value, b: document.querySelector('[data-verify-b]').value, why: document.querySelector('[data-verify-proposal]').innerText })`);
+    check('the verification form offers the current sensitivity as A', offered.a === String(SENS), JSON.stringify(offered));
+    await typeSelector('[data-verify-b]', '0.9');
+    await sleep(200);
+    await clickSelector('[data-verify-start]');
+    await waitPage('the verification record', `document.querySelector('[data-verify-run]') !== null`);
+    const plan = await evaluate(`[...document.querySelectorAll('[data-verify-run] [data-verify-match] code')].map((c) => c.textContent)`);
+    check(
+      'a verification is planned as A-B-B-A with the console command of every match',
+      plan.join(' | ') === `sensitivity ${SENS} | sensitivity 0.9 | sensitivity 0.9 | sensitivity ${SENS}`,
+      plan.join(' | '),
+    );
+    const scoreboard = [
+      [20, 20, 40],
+      [22, 19, 50],
+      [22, 19, 50],
+      [20, 20, 60],
+    ];
+    for (let i = 0; i < scoreboard.length; i++) {
+      await typeSelector('[data-verify-kills]', String(scoreboard[i][0]), i);
+      await typeSelector('[data-verify-deaths]', String(scoreboard[i][1]), i);
+      await typeSelector('[data-verify-hs]', String(scoreboard[i][2]), i);
+    }
+    await sleep(300);
+    const typedIn = await evaluate(`({ kd: document.querySelector('[data-verify-kd]').innerText.replace(/\\s+/g, ' ').trim(), conclusion: document.querySelector('[data-verify-conclusion]').innerText })`);
+    check(
+      'the entered matches are put side by side with the interval of the difference',
+      typedIn.kd.startsWith('K/D 1.00 1.16 +%15.8 (') && typedIn.conclusion.includes('aralığı sıfırı içeriyor'),
+      `${typedIn.kd} | ${typedIn.conclusion}`,
+    );
+    await typeSelector('[data-verify-kills]', '2x', 0);
+    await sleep(200);
+    check('a count that cannot be read is reported and cannot be saved', await evaluate(`document.querySelector('[data-verify-invalid]') !== null && document.querySelector('[data-verify-save]').disabled`));
+    await typeSelector('[data-verify-kills]', '20', 0);
+    await sleep(200);
+    await clickSelector('[data-verify-save]');
+    await waitPage('the verification to be saved', `document.querySelector('[data-verify-status]') !== null`);
+    stored = await storedBlocks();
+    const kept = stored.profiles[0]?.verifications[0] ?? null;
+    check(
+      'the verification log is stored in the profile',
+      kept !== null && kept.sensA === SENS && kept.sensB === 0.9 && kept.matches.map((m) => `${m.kills}/${m.deaths}/${m.hsPercent}`).join(' ') === '20/20/40 22/19/50 22/19/50 20/20/60',
+      JSON.stringify(kept),
+    );
+    await shot('verify');
+  } catch (error) {
+    check('result, history and verification flow completed', false, error instanceof Error ? error.message : String(error));
+    await shot('screens-failure').catch(() => undefined);
+  }
+  stored = await storedBlocks();
+  sessionBlocks = stored.blocks.filter((b) => b.kind === 'session').length;
   const storedTotal = 3 + sessionBlocks;
   rmSync(downloadDir, { recursive: true, force: true });
   await clickButton('Kalibrasyon');
@@ -1262,6 +1653,10 @@ try {
     reloaded.session !== null && reloaded.session.status === 'aborted' && reloaded.listed.length === 2 && reloaded.listed.every((text) => text.includes('· test')),
     reloaded.listed.join(' | '),
   );
+  await clickSelector('[data-tab="verify"]');
+  await sleep(800);
+  const keptRun = await evaluate(`[...document.querySelectorAll('[data-verify-run] [data-verify-kills]')].map((input) => input.value).join()`);
+  check('the verification log survives a reload', keptRun === '20,22,22,20', keptRun);
 
   // The same profile on a normally opened page: the blocks a script played are not among its results.
   await send('Page.navigate', { url });
@@ -1286,6 +1681,17 @@ try {
     'on a normally opened page the test sessions are not shown and enter no answer',
     normalSession.session === null && normalSession.verdict === null && normalSession.listed.length === 0,
     JSON.stringify({ session: normalSession.session?.id ?? null, verdict: normalSession.verdict, listed: normalSession.listed.length }),
+  );
+  await clickSelector('[data-tab="history"]');
+  await sleep(800);
+  const normalHistory = await historyView();
+  await clickSelector('[data-tab="result"]');
+  await sleep(800);
+  const normalResult = await resultView();
+  check(
+    'on a normally opened page the test sessions are in neither the history nor the result',
+    normalHistory !== null && normalHistory.empty && normalHistory.rows.length === 0 && normalResult !== null && normalResult.verdict === null && normalResult.empty !== null && normalResult.blockRows === 0,
+    JSON.stringify({ history: normalHistory?.rows.length ?? null, result: normalResult?.verdict ?? null, empty: normalResult?.empty ?? null }),
   );
   stored = await storedBlocks();
   check('the test blocks themselves stay stored', stored.blocks.length === storedTotal && stored.events.length === storedTotal, `${stored.blocks.length} of ${storedTotal}`);
@@ -1345,21 +1751,26 @@ try {
   check('a new profile starts without blocks and with the practice block locked', (await blockResult()) === null && (await evaluate(`document.querySelector('[data-practice-blocked]') !== null`)));
   stored = await storedBlocks();
   check('the blocks of the old profile are still stored', stored.blocks.length === storedTotal && new Set(stored.blocks.map((b) => b.profileId)).size === 1);
+  const dialogsAtDelete = dialogs.length;
   await clickButton('Profili sil');
   await sleep(500);
   stored = await storedBlocks();
   const sessionsBefore = stored.sessions.length;
   check(
     'deleting the new profile leaves the old profile with its blocks and sessions',
-    dialogs.length === 1 && stored.blocks.length === storedTotal && stored.events.length === storedTotal && stored.sessions.every((s) => s.profileId === stored.blocks[0]?.profileId),
-    dialogs.join(' | '),
+    dialogs.length === dialogsAtDelete + 1 && stored.blocks.length === storedTotal && stored.events.length === storedTotal && stored.sessions.every((s) => s.profileId === stored.blocks[0]?.profileId),
+    dialogs.slice(dialogsAtDelete).join(' | '),
   );
   await clickButton('Profili sil');
   await sleep(500);
   stored = await storedBlocks();
   check(
     'deleting a profile removes its sessions, its blocks and their mouse events',
-    dialogs.length === 2 && dialogs[1].includes('oturumlar') && dialogs[1].includes('bloklar') && stored.blocks.length === 0 && stored.events.length === 0 && stored.sessions.length === 0,
+    dialogs.length === dialogsAtDelete + 2 &&
+      dialogs[dialogsAtDelete + 1].includes('oturumlar') &&
+      dialogs[dialogsAtDelete + 1].includes('bloklar') &&
+      dialogs[dialogsAtDelete + 1].includes('doğrulama günlüğü') &&
+      stored.blocks.length === 0 && stored.events.length === 0 && stored.sessions.length === 0,
     `${sessionsBefore} session(s) before; after: ${JSON.stringify(stored)}`,
   );
   check('with no profile left the setup screen is shown', (await evaluate('document.body.innerText')).includes('Profili oluştur'));

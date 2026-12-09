@@ -11,21 +11,23 @@ import type { CalibrationRecord } from '../calibration/types';
 import { SCORING, SEARCH, SETUP, TASKS } from '../config';
 import { cmPer360 } from '../core/math';
 import { pickTargetColor } from '../render/targetColor';
-import { blockDiagnostics, type BlockDiagnostics } from '../scoring/diagnostics';
-import { blockRows, blocksOf, buildSessionReport, notesFor, sessionInputs, type BlockRow, type ProfileHardware } from '../session/analysis';
+import type { BlockDiagnostics } from '../scoring/diagnostics';
+import { blockRows, blocksOf, buildSessionReport, notesFor, profileEstimate, sessionInputs, type BlockRow, type ProfileHardware } from '../session/analysis';
 import { SessionStep, type SessionBlock } from '../session/sessionStep';
-import { estimate, planningTarget, type Estimate, type Target } from '../search/estimate';
+import { planningTarget, type Estimate, type Target, type Weights } from '../search/estimate';
 import { neighbours, sensLimits } from '../search/protocol';
-import { makeBlockRecord, type BlockRecord, type BlockStore } from '../storage/blocks';
+import { makeBlockRecord, type BlockStore } from '../storage/blocks';
 import { startingSensitivity, type Profile } from '../storage/profiles';
 import { makeSessionRecord, type SessionRecord, type SessionStore } from '../storage/sessions';
 import type { ShotResolution } from '../tasks/shot';
 import type { SuspectReason } from '../tasks/summary';
 import { downloadText } from './download';
 import { exportRawSession } from './exportSession';
+import { errorText, localTime, ms, pct, sensText, signedPct } from './format';
 import { Card, CopyButton, Field, num, parseNumber } from './parts';
 import { BlockResult } from './PracticeScreen';
 import { useRunnerBusy } from './StageHost';
+import { useDiagnostics, useSessionData } from './useSessionData';
 
 export interface SessionScreenProps {
   profile: Profile;
@@ -40,14 +42,6 @@ export interface SessionScreenProps {
 }
 
 const isoNow = (): string => new Date().toISOString();
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-const localTime = (iso: string): string => new Date(iso).toLocaleString('tr-TR');
-const pct = (fraction: number | null | undefined, decimals = 0): string =>
-  fraction === null || fraction === undefined || !Number.isFinite(fraction) ? '—' : `%${(fraction * 100).toFixed(decimals)}`;
-const signedPct = (fraction: number | null | undefined, decimals = 1): string =>
-  fraction === null || fraction === undefined || !Number.isFinite(fraction) ? '—' : `${fraction >= 0 ? '+' : '−'}%${Math.abs(fraction * 100).toFixed(decimals)}`;
-const ms = (value: number | null): string => (value === null ? '—' : `${value.toFixed(0)} ms`);
-const sensText = (value: number): string => String(Math.round(value * 1000) / 1000);
 
 const ABORT_TEXT: Record<AbortReason, string> = {
   busy: 'Başka bir test çalışıyor.',
@@ -57,13 +51,13 @@ const ABORT_TEXT: Record<AbortReason, string> = {
   'no-data': 'Yeterli veri toplanamadı.',
 };
 
-const STATUS_TEXT: Record<SessionRecord['status'], string> = {
+export const STATUS_TEXT: Record<SessionRecord['status'], string> = {
   completed: 'tamamlandı',
   aborted: 'yarıda kaldı',
   'timestamp-failed': 'zaman damgası denetimi geçmedi',
 };
 
-const REASON_SHORT: Record<SuspectReason, string> = {
+export const REASON_SHORT: Record<SuspectReason, string> = {
   'timestamp-check': 'zaman damgası denetimi geçmedi',
   'lock-lost': 'yarıda kaldı',
   'late-frames': 'geç kareler',
@@ -73,7 +67,7 @@ const REASON_SHORT: Record<SuspectReason, string> = {
 };
 
 /** "tepe 0.52" or which end of the tested range the curve still rises towards. */
-function targetText(target: Target | null): string {
+export function targetText(target: Target | null): string {
   if (!target) return 'eğri uydurulamadı';
   if (target.kind === 'peak') return `tepe ${sensText(target.sens)}`;
   return target.kind === 'edge-high'
@@ -203,14 +197,25 @@ export function verdictText(result: Estimate, hardware: ProfileHardware): Verdic
   return { state, headline, lines, warnings };
 }
 
-const SUB_LABEL: Record<'flick' | 'flickTotal' | 'tracking' | 'turn', string> = {
+export const SUB_LABEL: Record<'flick' | 'flickTotal' | 'tracking' | 'turn', string> = {
   flick: 'Flick (kalkış → atış)',
   flickTotal: 'Flick (hedef → atış)',
   tracking: 'Takip',
   turn: 'Geniş dönüş',
 };
 
-export function EstimateCard({ result, hardware, report }: { result: Estimate; hardware: ProfileHardware; report: (() => string) | null }): ReactNode {
+export function EstimateCard({
+  result,
+  hardware,
+  report,
+  weights = SCORING.WEIGHTS,
+}: {
+  result: Estimate;
+  hardware: ProfileHardware;
+  report: (() => string) | null;
+  /** The weights the composite was computed with. */
+  weights?: Weights;
+}): ReactNode {
   const text = verdictText(result, hardware);
   const checks = result.checks;
   const trend = result.fit?.sessions ?? [];
@@ -244,7 +249,7 @@ export function EstimateCard({ result, hardware, report }: { result: Estimate; h
                 {(['flick', 'flickTotal', 'tracking', 'turn'] as const).map((name) => (
                   <tr key={name} data-subscore={name}>
                     <td style={{ textAlign: 'left' }}>{SUB_LABEL[name]}</td>
-                    <td>{name === 'flickTotal' ? '—' : SCORING.WEIGHTS[name].toFixed(2)}</td>
+                    <td>{name === 'flickTotal' ? '—' : weights[name].toFixed(2)}</td>
                     <td style={{ textAlign: 'left' }}>{targetText(checks.subScores[name])}</td>
                   </tr>
                 ))}
@@ -258,8 +263,8 @@ export function EstimateCard({ result, hardware, report }: { result: Estimate; h
               </tbody>
             </table>
             <p className="note">
-              Her alt puan aynı modelle tek başına uyduruldu; ağırlıklar ({SCORING.WEIGHTS.flick} / {SCORING.WEIGHTS.tracking} / {SCORING.WEIGHTS.turn}) ilk gerçek
-              oturumdan sonra gözden geçirilecek. Toplam süreyle (hedef → atış) bileşik: {targetText(checks.totalTime)}. Kalkışı belirsiz denemeler (
+              Her alt puan aynı modelle tek başına uyduruldu; ağırlıklar ({weights.flick} / {weights.tracking} / {weights.turn}) üç gerçek oturumdan sonra gözden
+              geçirilecek. Grafik, alt puanların eğrileri, DPI karşılıkları ve konsol komutu Sonuç ekranındadır. Toplam süreyle (hedef → atış) bileşik: {targetText(checks.totalTime)}. Kalkışı belirsiz denemeler (
               {pct(checks.noisyShare)}) çıkarılınca: {targetText(checks.withoutNoisy)}.
               {trend.length > 0
                 ? ` Oturum içi eğilim (blok başına): ${trend.map((entry) => signedPct(Math.exp(entry.d) - 1)).join(', ')}.`
@@ -292,6 +297,7 @@ export function SessionResult({
   onOpenBlock,
   onExport,
   exportNote,
+  weights = SCORING.WEIGHTS,
 }: {
   session: SessionRecord;
   rows: BlockRow[];
@@ -299,6 +305,7 @@ export function SessionResult({
   onOpenBlock: ((id: string) => void) | null;
   onExport: (() => void) | null;
   exportNote: string | null;
+  weights?: Weights;
 }): ReactNode {
   const state: CheckState = session.status === 'completed' ? 'pass' : session.status === 'aborted' ? 'warn' : 'fail';
   const flagged = rows.reduce((sum, row) => sum + row.flagged, 0);
@@ -310,7 +317,13 @@ export function SessionResult({
           {session.target === null ? '; ilk oturum düzeni (S0 çevresi)' : `; adaylar önceki oturumların tahmini T = ${sensText(session.target)} çevresinde seçildi`}. Oynanan
           blok: {rows.length} / {SEARCH.BLOCKS_PER_SESSION}. Sens değerleri oturum sırasında gösterilmedi; aşağıda açıklanıyor.
           {session.test ? ' Bu bir test oturumu.' : ''}
+          {session.importedAt ? ' Dosyadan içe aktarıldı.' : ''}
         </p>
+        {session.excluded ? (
+          <p className="banner banner-warn" data-session-excluded>
+            Bu oturum hesaptan çıkarıldı: sonuca ve sonraki oturumun adaylarına girmiyor. Geçmiş ekranından yeniden hesaba katılabilir.
+          </p>
+        ) : null}
         <table data-session-table>
           <thead>
             <tr>
@@ -364,7 +377,7 @@ export function SessionResult({
           </tbody>
         </table>
         <p className="note">
-          Bileşik: her alt puan oturumdaki blokların ortalamasına bölünür, {SCORING.WEIGHTS.flick} / {SCORING.WEIGHTS.tracking} / {SCORING.WEIGHTS.turn} ağırlıklarıyla
+          Bileşik: her alt puan oturumdaki blokların ortalamasına bölünür, {weights.flick} / {weights.tracking} / {weights.turn} ağırlıklarıyla
           toplanır (1.000 = oturum ortalaması). Takip hatası, hedef yön değiştirdikten {TASKS.TRACK_SETTLE_MS} ms sonrasındaki kararlı izlemedir. Dönüş süresi hedefin
           belirmesinden isabete kadardır. İlk hamle: artı hedefi aştı, eksi kısa kaldı (uzaklığın yüzdesi, medyan). Düzeltme: deneme başına ek hamle sayısı (ortalama).
           {flagged > 0 ? ` İşaret yüzünden puan dışı kalan deneme: ${flagged}.` : ''} Blok numarasına tıklayınca o bloğun ayrıntısı açılır.
@@ -459,77 +472,36 @@ export function relativeRows(rows: readonly BlockRow[]): RelativeRow[] {
     .sort((a, b) => a.sensitivity - b.sensitivity || a.order - b.order);
 }
 
-interface Loaded {
-  sessions: SessionRecord[];
-  blocks: BlockRecord[];
-}
-
 export function SessionScreen({ profile, env, runner, blocks, sessions, testMode, onPatch, onOpenCalibration }: SessionScreenProps): ReactNode {
   const { settings, calibration } = profile;
   const busy = useRunnerBusy(runner);
   const status = useMemo(() => requiredStatus(evaluateChecks(calibration, env)), [calibration, env]);
   const [s0Text, setS0Text] = useState(String(startingSensitivity(settings)));
   const [message, setMessage] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const { data: loaded, error: loadError, reload } = useSessionData(profile.id, sessions, blocks, testMode);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openBlockId, setOpenBlockId] = useState<string | null>(null);
-  const [diagnostics, setDiagnostics] = useState<ReadonlyMap<string, BlockDiagnostics>>(new Map());
   const [exportNote, setExportNote] = useState<string | null>(null);
-  const [version, setVersion] = useState(0);
+  const weights: Weights = profile.weights ?? SCORING.WEIGHTS;
 
   const hardware: ProfileHardware = useMemo(
     () => ({ dpi: settings.declaredDpi, mYaw: settings.mYaw, mousepadWidthCm: settings.mousepadWidthCm }),
     [settings.declaredDpi, settings.mYaw, settings.mousepadWidthCm],
   );
 
+  // The session shown is the one chosen, as long as it is still there; otherwise the newest.
   useEffect(() => {
-    let cancelled = false;
-    Promise.all([sessions.listForProfile(profile.id, testMode), blocks.listForProfile(profile.id, testMode)]).then(
-      ([foundSessions, foundBlocks]) => {
-        if (cancelled) return;
-        setLoaded({ sessions: foundSessions, blocks: foundBlocks.filter((block) => block.kind === 'session') });
-        setSelectedId((old) => (old && foundSessions.some((session) => session.id === old) ? old : (foundSessions[foundSessions.length - 1]?.id ?? null)));
-      },
-      (error: unknown) => {
-        if (!cancelled) setMessage(`Kayıtlı oturumlar okunamadı: ${errorText(error)}`);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [sessions, blocks, profile.id, testMode, version]);
+    if (!loaded) return;
+    setSelectedId((old) => (old && loaded.sessions.some((session) => session.id === old) ? old : (loaded.sessions[loaded.sessions.length - 1]?.id ?? null)));
+  }, [loaded]);
 
   const inputs = useMemo(() => (loaded ? sessionInputs(loaded.sessions, loaded.blocks) : []), [loaded]);
-  const result = useMemo(() => (inputs.length > 0 ? estimate(inputs, { checks: true }) : null), [inputs]);
+  const result = useMemo(() => (loaded ? profileEstimate(loaded.sessions, loaded.blocks, weights) : null), [loaded, weights]);
   const selected = loaded?.sessions.find((session) => session.id === selectedId) ?? null;
   const rows = useMemo(() => (selected && loaded ? blockRows(selected, loaded.blocks, result) : []), [selected, loaded, result]);
   const openBlock = loaded?.blocks.find((block) => block.id === openBlockId && block.sessionId === selectedId) ?? null;
-
-  // The diagnostic measurements need the mouse reports, which are stored apart from the blocks.
-  useEffect(() => {
-    if (!selected || !loaded) return;
-    let cancelled = false;
-    const own = blocksOf(selected, loaded.blocks);
-    void Promise.all(
-      own.map(async (block) => {
-        const events = await blocks.events(block.id);
-        return events ? ([block.id, blockDiagnostics(block, { t: events.t, dx: events.dx, dy: events.dy, length: events.t.length })] as const) : null;
-      }),
-    ).then(
-      (found) => {
-        if (cancelled) return;
-        setDiagnostics((old) => {
-          const next = new Map(old);
-          for (const entry of found) if (entry) next.set(entry[0], entry[1]);
-          return next;
-        });
-      },
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [selected, loaded, blocks]);
+  const selectedBlocks = useMemo(() => (selected && loaded ? blocksOf(selected, loaded.blocks) : []), [selected, loaded]);
+  const diagnostics = useDiagnostics(blocks, selectedBlocks);
 
   const s0 = parseNumber(s0Text);
   const valid = s0 >= SETUP.SENSITIVITY_RANGE[0] && s0 <= SETUP.SENSITIVITY_RANGE[1];
@@ -543,13 +515,13 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
     const sessionId = crypto.randomUUID();
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
     const startedAt = isoNow();
-    const target = planningTarget(inputs)?.sens ?? null;
+    const target = planningTarget(inputs, { weights })?.sens ?? null;
     const saved: string[] = [];
     const writes: Array<Promise<void>> = [];
     const record = (endedAt: string, state: Pick<SessionRecord, 'status' | 'planned'>): SessionRecord =>
       makeSessionRecord(
         { id: sessionId, profileId: profile.id, startedAt, endedAt, declaredDpi: settings.declaredDpi, mYaw: settings.mYaw, test: testMode },
-        { ...state, seed, s0, target },
+        { ...state, seed, s0, target, weights },
         saved,
       );
     // Every block is written as soon as it ends, and the session record with it: whatever happens next, they are kept.
@@ -578,7 +550,7 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
       const soFar = record(endedAt, { status: 'aborted', planned: step.plan });
       writes.push(blocks.save(made.record, made.events).then(() => sessions.save(soFar)));
     };
-    const step: SessionStep = new SessionStep({ seed, s0, target, hardware: { dpi: settings.declaredDpi, mYaw: settings.mYaw }, resolution, onBlock });
+    const step: SessionStep = new SessionStep({ seed, s0, target, hardware: { dpi: settings.declaredDpi, mYaw: settings.mYaw }, resolution, weights, onBlock });
 
     void runner.start(step, { sensitivity: s0, mYaw: settings.mYaw }).then(async (outcome) => {
       if (outcome.status === 'no-raw-input') {
@@ -605,7 +577,7 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
         }
       }
       setMessage(notes.length > 0 ? notes.join(' ') : null);
-      setVersion((old) => old + 1);
+      reload();
     });
   };
 
@@ -660,9 +632,9 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
           <button type="button" className="button-primary" data-session-start disabled={busy || !valid || !status.ready || !loaded} onClick={start}>
             Oturumu başlat
           </button>
-          {message ? (
+          {message || loadError ? (
             <span className="message" data-session-message>
-              {message}
+              {message ?? `Kayıtlı oturumlar okunamadı: ${loadError}`}
             </span>
           ) : null}
         </div>
@@ -673,14 +645,15 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
         <EstimateCard
           result={result}
           hardware={hardware}
-          report={loaded ? () => buildSessionReport(loaded.sessions, loaded.blocks, result, hardware, diagnostics, isoNow()) : null}
+          weights={weights}
+          report={loaded ? () => buildSessionReport(loaded.sessions, loaded.blocks, result, hardware, diagnostics, isoNow(), weights) : null}
         />
       ) : null}
 
       {loaded && loaded.sessions.length > 1 ? (
         <Card title="Kayıtlı oturumlar">
           <div className="grid">
-            <Field label="Gösterilen oturum" hint={`${loaded.sessions.length} oturum kayıtlı. Oturumlar yalnızca profil silinirse silinir.`}>
+            <Field label="Gösterilen oturum" hint={`${loaded.sessions.length} oturum kayıtlı. Oturum silme, hesaptan çıkarma ve içe aktarma Geçmiş ekranındadır.`}>
               <select
                 value={selectedId ?? ''}
                 onChange={(e) => {
@@ -696,6 +669,7 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
                     <option key={session.id} value={session.id}>
                       {localTime(session.startedAt)} · S0 {sensText(session.s0)} · {STATUS_TEXT[session.status]}
                       {session.test ? ' · test' : ''}
+                      {session.excluded ? ' · hesap dışı' : ''}
                     </option>
                   ))}
               </select>
@@ -705,7 +679,7 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
       ) : null}
 
       {selected ? (
-        <SessionResult session={selected} rows={rows} diagnostics={diagnostics} onOpenBlock={setOpenBlockId} onExport={exportSession} exportNote={exportNote} />
+        <SessionResult session={selected} rows={rows} diagnostics={diagnostics} onOpenBlock={setOpenBlockId} onExport={exportSession} exportNote={exportNote} weights={weights} />
       ) : null}
       {openBlock ? <BlockResult key={openBlock.id} block={openBlock} blocks={blocks} /> : null}
     </div>

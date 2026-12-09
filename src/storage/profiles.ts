@@ -9,6 +9,8 @@ import type { AspectMode } from '../core/aspect';
 import { ASPECT_MODES } from '../core/aspect';
 import { sensitivityAtDpi, sensitivityFromEdpi } from '../core/math';
 import { roundTo } from '../core/stats';
+import type { Weights } from '../search/estimate';
+import type { VerificationRun } from '../session/verification';
 import { deleteValue, getAll, getValue, putValue, STORES } from './db';
 
 export interface CrosshairSettings {
@@ -42,6 +44,10 @@ export interface Profile {
   updatedAt: string;
   settings: ProfileSettings;
   calibration: CalibrationRecord;
+  /** Weights of the sub-scores in the composite, when they were changed on the result screen; SCORING.WEIGHTS otherwise. */
+  weights?: Weights;
+  /** The CS2 verification log (spec section 14): matches played in the game, typed in by hand. */
+  verifications?: VerificationRun[];
 }
 
 export function defaultSettings(): ProfileSettings {

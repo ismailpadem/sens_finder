@@ -6,8 +6,11 @@
  * Sessions belong to a profile and go with it when the profile is deleted.
  */
 import { SCORING, SEARCH } from '../config';
+import type { Weights } from '../search/estimate';
 import type { SessionStatus } from '../session/sessionStep';
-import { SESSIONS_BY_PROFILE, STORES } from './db';
+import type { StoredEvents } from '../tasks/types';
+import type { BlockRecord } from './blocks';
+import { BLOCKS_BY_PROFILE, SESSIONS_BY_PROFILE, STORES } from './db';
 
 export const SESSION_FORMAT = 1;
 
@@ -39,13 +42,19 @@ export interface SessionRecord {
   scoring: Readonly<Record<string, unknown>>;
   /** True for a session recorded on a page opened with ?test-hooks; never part of a result of a normally opened page. */
   test: boolean;
+  /** The weights of the composite the session was planned with; absent in sessions recorded before they could be set (the defaults then). */
+  weights?: Weights;
+  /** True for a session left out of the calculation on the history screen (spec section 14). Its record and blocks stay. */
+  excluded?: boolean;
+  /** When the session was read from an export file instead of being played on this page. */
+  importedAt?: string;
 }
 
 export type SessionMeta = Pick<SessionRecord, 'id' | 'profileId' | 'startedAt' | 'endedAt' | 'declaredDpi' | 'mYaw' | 'test'>;
 
 export function makeSessionRecord(
   meta: SessionMeta,
-  session: Pick<SessionRecord, 'status' | 'seed' | 's0' | 'target' | 'planned'>,
+  session: Pick<SessionRecord, 'status' | 'seed' | 's0' | 'target' | 'planned'> & { weights?: Weights },
   blockIds: readonly string[],
 ): SessionRecord {
   return {
@@ -59,6 +68,7 @@ export function makeSessionRecord(
     blockIds: blockIds.slice(),
     search: SEARCH,
     scoring: SCORING,
+    ...(session.weights ? { weights: { ...session.weights } } : {}),
   };
 }
 
@@ -97,6 +107,64 @@ export class SessionStore {
         );
       request.onerror = () => reject(request.error ?? new Error('read failed'));
     });
+  }
+
+  /** One session by its id, in whichever profile it is; undefined when there is none. */
+  get(id: string): Promise<SessionRecord | undefined> {
+    return new Promise((resolve, reject) => {
+      const request = this.db.transaction(STORES.sessions, 'readonly').objectStore(STORES.sessions).get(id) as IDBRequest<SessionRecord | undefined>;
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error('read failed'));
+    });
+  }
+
+  /** Leaves a session out of the calculation, or takes it back in. Nothing else of its record changes. */
+  setExcluded(id: string, excluded: boolean): Promise<void> {
+    const tx = this.db.transaction(STORES.sessions, 'readwrite');
+    const done = settled(tx);
+    const store = tx.objectStore(STORES.sessions);
+    const request = store.get(id) as IDBRequest<SessionRecord | undefined>;
+    request.onsuccess = () => {
+      if (!request.result) return;
+      const { excluded: _old, ...rest } = request.result;
+      store.put(excluded ? { ...rest, excluded: true } : rest);
+    };
+    return done;
+  }
+
+  /** Writes a session read from a file, with its blocks and their mouse reports: all of it or nothing. */
+  saveWithBlocks(record: SessionRecord, blocks: ReadonlyArray<{ record: BlockRecord; events: StoredEvents }>): Promise<void> {
+    const tx = this.db.transaction([STORES.sessions, STORES.blocks, STORES.blockEvents], 'readwrite');
+    const done = settled(tx);
+    tx.objectStore(STORES.sessions).put(record);
+    for (const block of blocks) {
+      tx.objectStore(STORES.blocks).put(block.record);
+      tx.objectStore(STORES.blockEvents).put(block.events, block.record.id);
+    }
+    return done;
+  }
+
+  /** Deletes one session with its blocks and their mouse reports: all of it or nothing (spec section 14). */
+  remove(session: Pick<SessionRecord, 'id' | 'profileId' | 'blockIds'>): Promise<void> {
+    const tx = this.db.transaction([STORES.sessions, STORES.blocks, STORES.blockEvents], 'readwrite');
+    const done = settled(tx);
+    const blocks = tx.objectStore(STORES.blocks);
+    const events = tx.objectStore(STORES.blockEvents);
+    const drop = (id: IDBValidKey): void => {
+      blocks.delete(id);
+      events.delete(id);
+    };
+    tx.objectStore(STORES.sessions).delete(session.id);
+    for (const id of session.blockIds) drop(id);
+    // A block that was stored when the tab closed before the session record was written again is not in blockIds.
+    const own = blocks.index(BLOCKS_BY_PROFILE).openCursor(session.profileId);
+    own.onsuccess = () => {
+      const cursor = own.result;
+      if (!cursor) return;
+      if ((cursor.value as BlockRecord).sessionId === session.id) drop(cursor.primaryKey);
+      cursor.continue();
+    };
+    return done;
   }
 
   /** Only for when the profile itself is deleted. The blocks of the sessions go with the profile's other blocks. */

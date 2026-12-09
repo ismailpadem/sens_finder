@@ -4,13 +4,16 @@ import { viewSettings } from '../app/services';
 import { defaultSettings, profileLabel, type ProfileSettings } from '../storage/profiles';
 import { CalibrationScreen } from './CalibrationScreen';
 import { FreeLookScreen } from './FreeLookScreen';
+import { HistoryScreen } from './HistoryScreen';
 import { PracticeScreen } from './PracticeScreen';
+import { ResultScreen } from './ResultScreen';
 import { SessionScreen } from './SessionScreen';
 import { SetupScreen } from './SetupScreen';
 import { StageHost, useRunnerBusy } from './StageHost';
 import { useProfiles } from './useProfiles';
+import { VerifyScreen } from './VerifyScreen';
 
-type Screen = 'setup' | 'calibration' | 'free-look' | 'practice' | 'session';
+type Screen = 'setup' | 'calibration' | 'free-look' | 'practice' | 'session' | 'result' | 'history' | 'verify';
 
 const SCREENS: ReadonlyArray<{ id: Screen; label: string }> = [
   { id: 'setup', label: 'Kurulum' },
@@ -18,6 +21,9 @@ const SCREENS: ReadonlyArray<{ id: Screen; label: string }> = [
   { id: 'free-look', label: 'Serbest bakış' },
   { id: 'practice', label: 'Deneme bloğu' },
   { id: 'session', label: 'Oturum' },
+  { id: 'result', label: 'Sonuç' },
+  { id: 'history', label: 'Geçmiş' },
+  { id: 'verify', label: 'CS2 doğrulama' },
 ];
 
 export function App({ services }: { services: Services }): ReactNode {
@@ -48,7 +54,7 @@ export function App({ services }: { services: Services }): ReactNode {
   const onDelete = (): void => {
     if (!active) return;
     const ok = window.confirm(
-      `“${profileLabel(active.settings)}” profili, kalibrasyon sonuçları ve bu profille kaydedilen oturumlar ile bloklar silinsin mi? Bu geri alınamaz.`,
+      `“${profileLabel(active.settings)}” profili, kalibrasyon sonuçları, doğrulama günlüğü ve bu profille kaydedilen oturumlar ile bloklar silinsin mi? Bu geri alınamaz.`,
     );
     if (!ok) return;
     const { id } = active;
@@ -74,6 +80,7 @@ export function App({ services }: { services: Services }): ReactNode {
               type="button"
               className={current === s.id ? 'tab tab-active' : 'tab'}
               disabled={busy || (needsProfile && s.id !== 'setup')}
+              data-tab={s.id}
               onClick={() => setScreen(s.id)}
             >
               {s.label}
@@ -162,6 +169,33 @@ export function App({ services }: { services: Services }): ReactNode {
               testMode={services.testMode}
               onPatch={state.patchCalibration}
               onOpenCalibration={() => setScreen('calibration')}
+            />
+          ) : null}
+          {current === 'result' && active ? (
+            <ResultScreen
+              key={active.id}
+              profile={active}
+              blocks={blocks}
+              sessions={sessions}
+              testMode={services.testMode}
+              onWeights={(weights) =>
+                state.patchProfile((profile) => {
+                  const { weights: _old, ...rest } = profile;
+                  return weights ? { ...rest, weights } : rest;
+                })
+              }
+              onOpenSession={() => setScreen('session')}
+            />
+          ) : null}
+          {current === 'history' && active ? <HistoryScreen key={active.id} profile={active} blocks={blocks} sessions={sessions} testMode={services.testMode} /> : null}
+          {current === 'verify' && active ? (
+            <VerifyScreen
+              key={active.id}
+              profile={active}
+              blocks={blocks}
+              sessions={sessions}
+              testMode={services.testMode}
+              onRuns={(update) => state.patchProfile((profile) => ({ ...profile, verifications: update(profile.verifications ?? []) }))}
             />
           ) : null}
         </main>

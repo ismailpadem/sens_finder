@@ -9,7 +9,7 @@ import { median, roundTo } from '../core/stats';
 import type { BlockDiagnostics } from '../scoring/diagnostics';
 import type { SubScores } from '../scoring/scores';
 import { isScorable, unitsOf } from '../scoring/units';
-import { sensNotes, type Estimate, type SensNotes, type SessionInput } from '../search/estimate';
+import { estimate, sensNotes, type Estimate, type EstimateChecks, type SensNotes, type SessionInput, type Weights } from '../search/estimate';
 import type { BlockRecord } from '../storage/blocks';
 import type { SessionRecord } from '../storage/sessions';
 import { summarizeBlock, type SuspectReason } from '../tasks/summary';
@@ -27,11 +27,16 @@ export function blocksOf(session: Pick<SessionRecord, 'id'>, blocks: readonly Bl
   return blocks.filter((block) => block.sessionId === session.id).sort((a, b) => (a.sessionOrder ?? 0) - (b.sessionOrder ?? 0));
 }
 
-/** What the estimate is computed from: every session, oldest first, with its blocks that may be scored. */
+const oldestFirst = <T extends Pick<SessionRecord, 'startedAt'>>(sessions: readonly T[]): T[] =>
+  sessions.slice().sort((a, b) => (a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : 0));
+
+/**
+ * What the estimate is computed from: every session, oldest first, with its blocks that may be
+ * scored. A session left out of the calculation on the history screen is not among them.
+ */
 export function sessionInputs(sessions: readonly SessionRecord[], blocks: readonly BlockRecord[]): SessionInput[] {
-  return sessions
-    .slice()
-    .sort((a, b) => (a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : 0))
+  return oldestFirst(sessions)
+    .filter((session) => session.excluded !== true)
     .map((session) => ({
       id: session.id,
       day: localDay(session.startedAt),
@@ -40,6 +45,28 @@ export function sessionInputs(sessions: readonly SessionRecord[], blocks: readon
         .filter((block) => isScorable(block.validity))
         .map((block) => ({ order: block.sessionOrder ?? 0, sensitivity: block.sensitivity, units: unitsOf(block) })),
     }));
+}
+
+/**
+ * "Mevcut sens" of the spec: the S0 of the last session that was played, whether it is part of
+ * the calculation or not. null when there is no session.
+ */
+export function currentSensitivity(sessions: readonly Pick<SessionRecord, 'startedAt' | 's0'>[]): number | null {
+  const ordered = oldestFirst(sessions);
+  return ordered[ordered.length - 1]?.s0 ?? null;
+}
+
+/**
+ * The answer for a profile as the screens show it: computed from the sessions that are part of
+ * the calculation, with the profile's weights, and compared with the current sensitivity.
+ * null when no session is part of the calculation.
+ * @param curves also the curves with their bands, for the graphs of the result screen
+ */
+export function profileEstimate(sessions: readonly SessionRecord[], blocks: readonly BlockRecord[], weights: Weights, curves = false): Estimate | null {
+  const inputs = sessionInputs(sessions, blocks);
+  const current = currentSensitivity(sessions);
+  if (inputs.length === 0 || current === null) return null;
+  return estimate(inputs, { checks: true, curves, weights, current });
 }
 
 /** One block of a session as the result table shows it. */
@@ -57,6 +84,8 @@ export interface BlockRow {
   composite: number | null;
   adjusted: number | null;
   fitted: number | null;
+  /** The adjusted composite relative to the curve at the current sensitivity: the point drawn in the graph. */
+  relative: number | null;
   /** Did the block enter the fit? */
   used: boolean;
   hitRate: number | null;
@@ -94,6 +123,7 @@ export function blockRows(session: Pick<SessionRecord, 'id'>, blocks: readonly B
       composite: point?.composite ?? null,
       adjusted: point?.adjusted ?? null,
       fitted: point?.fitted ?? null,
+      relative: point?.relative ?? null,
       used: point?.used ?? false,
       hitRate: summary.flick.hitRate,
       medianMoveMs: summary.flick.medianMovementMs,
@@ -123,6 +153,17 @@ export function notesFor(result: Estimate, hardware: ProfileHardware): SensNotes
 
 export const SESSION_REPORT_FORMAT = 1;
 
+function withoutCurves(checks: EstimateChecks): unknown {
+  const subScores = Object.fromEntries(
+    Object.entries(checks.subScores).map(([name, reading]) => {
+      if (!reading) return [name, null];
+      const { curve: _curve, points: _points, ...rest } = reading;
+      return [name, rest];
+    }),
+  );
+  return { ...checks, subScores };
+}
+
 const rounded = (_key: string, value: unknown): unknown => (typeof value === 'number' && Number.isFinite(value) ? roundTo(value, 5) : value);
 
 /**
@@ -137,8 +178,10 @@ export function buildSessionReport(
   hardware: ProfileHardware,
   diagnostics: ReadonlyMap<string, BlockDiagnostics>,
   generatedAt: string,
+  weights: Weights = SCORING.WEIGHTS,
 ): string {
-  const { points, fit, ...answer } = result;
+  // The curves for the graphs follow from the fit and are left out: the report stays a page of numbers.
+  const { points, fit, curve: _curve, checks, ...answer } = result;
   const report = {
     tool: 'cs2-sens-bulucu',
     reportKind: 'session',
@@ -146,7 +189,7 @@ export function buildSessionReport(
     generatedAt,
     hardware,
     constants: {
-      weights: SCORING.WEIGHTS,
+      weights,
       unscoredReasons: SCORING.UNSCORED_REASONS,
       steps: [SEARCH.STEP, SEARCH.FINE_STEP, SEARCH.FAR_STEP],
       bootstrapRepeats: SEARCH.BOOTSTRAP_REPEATS,
@@ -163,10 +206,13 @@ export function buildSessionReport(
       target: session.target,
       planned: session.planned,
       test: session.test,
+      excluded: session.excluded === true,
+      imported: session.importedAt !== undefined,
       blocks: blockRows(session, blocks, result).map((row) => ({ ...row, diagnostics: diagnostics.get(row.id) ?? null })),
     })),
     estimate: {
       ...answer,
+      checks: checks ? withoutCurves(checks) : null,
       fit,
       notes: notesFor(result, hardware),
       fittedBlocks: points.filter((point) => point.used).length,

@@ -208,7 +208,7 @@ describe('the result card', () => {
     expect(text).toMatch(/Geniş dönüş 0\.10 tepe yok; test edilen en yüksek değere \(1\.82\) doğru yükseliyor/);
     expect(text).toMatch(/Flick \(hedef → atış\) — tepe /);
     expect(text).toContain('Bileşik 1.00');
-    expect(text).toContain('ağırlıklar (0.7 / 0.2 / 0.1) ilk gerçek oturumdan sonra gözden geçirilecek');
+    expect(text).toContain('ağırlıklar (0.7 / 0.2 / 0.1) üç gerçek oturumdan sonra gözden geçirilecek');
     expect(text).toContain('Hesaba giren oturum: 1; puanlı blok: 6; test edilen aralık 0.741–1.82; bootstrap 100 / 100 tekrar.');
     // The three sub-scores peak at different places, so their weighted sum is not exactly the model's curve: a small trend is left over.
     expect(text).toMatch(/Oturum içi eğilim \(blok başına\): [+−]%0\.\d\./);

@@ -267,7 +267,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 
 **Dönüş puanı:** `1 / medyan süre`. Süre, hedefin belirmesinden isabete kadardır (saniye); kalkıştan isabete kadar değil (Bölüm 11, D).
 
-**Blok bileşik puanı:** her alt puan, o oturumdaki puanlı blokların ortalamasına bölünerek 1.0 çevresine getirilir, sonra ağırlıklı toplanır. Varsayılan ağırlıklar: flick 0.70, takip 0.20, dönüş 0.10. Ayarlardan değiştirilebilir; ayar ekranı Faz 5'te gelir. Ağırlıklar üç gerçek oturumdan sonra gözden geçirilecek (karar: 10 Aralık 2026). İlk oturumda alt puanlar ayrı yönlere çekti (flick alt uca, dönüş üst uca, takip 0.39'a), ama hiçbirinin kazanç aralığı sıfırın dışında değil; o yüzden sonuç her alt puanın sens'e göre eğrisini ayrı ayrı gösterir (Bölüm 14).
+**Blok bileşik puanı:** her alt puan, o oturumdaki puanlı blokların ortalamasına bölünerek 1.0 çevresine getirilir, sonra ağırlıklı toplanır. Varsayılan ağırlıklar: flick 0.70, takip 0.20, dönüş 0.10. Ayarlardan değiştirilebilir; ağırlık ayarı Sonuç ekranındadır (Faz 5). Ağırlıklar üç gerçek oturumdan sonra gözden geçirilecek (karar: 10 Aralık 2026). İlk oturumda alt puanlar ayrı yönlere çekti (flick alt uca, dönüş üst uca, takip 0.39'a), ama hiçbirinin kazanç aralığı sıfırın dışında değil; o yüzden sonuç her alt puanın sens'e göre eğrisini ayrı ayrı gösterir (Bölüm 14).
 
 **Bir bloğun puanlanması için** en az 18 puana giren flick denemesi, 5 saniye kararlı izleme ve 3 dönüş gerekir. Üç alt puandan biri hesaplanamıyorsa blok eğriye girmez.
 
@@ -350,7 +350,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - eDPI, cm/360 (beyan edilen DPI'a göre; not olarak yazılır) ve aynı hızın 400, 800, 1600 DPI karşılıkları.
 - Puan–sens grafiği: ölçülen bloklar nokta olarak, uydurulan eğri, belirsizlik bandı, mevcut sens ve profesyonellerin orta bandı (704–960 eDPI) işaretli.
 - Blok tablosu: sens, throughput, isabet oranı, medyan süre, takip hatası, dönüş süresi, aşma ya da kısa kalma, düzeltme sayısı.
-- Her alt puanın (flick, takip, dönüş) sens'e göre değişimi ayrı ayrı.
+- Her alt puanın (flick, takip, dönüş) sens'e göre değişimi ayrı ayrı: her birinin eğrisi kendi grafiğinde (karar: 10 Aralık 2026).
 - Kopyalanabilir konsol komutu, örneğin `sensitivity 1.23`.
 - Açık uyarılar: tek oturum ±%10–15 oynayabilir; tarayıcı testi sekmeyi (recoil), hareketi ve oyunun kendi gecikmesini ölçmez.
 
@@ -428,6 +428,8 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - [ ] Ağırlık ayarı ekranı (Bölüm 12).
 - [ ] Geçmiş, oturum birleştirme, dışa ve içe aktarma.
 - [ ] CS2 doğrulama günlüğü.
+- [ ] Sonuç ekranında her alt puanın eğrisi ayrı görünür (karar: 10 Aralık 2026).
+- [ ] (10 Aralık 2026: yazıldı, birim testleri ve uçtan uca test (128 kontrol) geçiyor. Bu fazdaki seçimler ve Bölüm 12'deki "Bloklar başka hiçbir yolla silinmez" cümlesiyle çelişen oturum silme `FAZ5_RAPOR.md`'de; onayım bekleniyor.)
 
 **Faz 6 — Son işler**
 

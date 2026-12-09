@@ -13,7 +13,7 @@ import type { HudModel, Step } from '../calibration/steps';
 import { SCORING, SEARCH, TASKS } from '../config';
 import type { InputCore, MoveInfo } from '../input/inputCore';
 import type { ButtonInfo } from '../input/recorder';
-import { compositeScores, scoreUnits, type SubScores } from '../scoring/scores';
+import { compositeScores, scoreUnits, type SubScoreName, type SubScores } from '../scoring/scores';
 import { isScorable, unitsOf } from '../scoring/units';
 import { planClosing, planOpening, type Hardware } from '../search/protocol';
 import { BlockStep, planSessionTasks, type SessionTasks } from '../tasks/block';
@@ -39,6 +39,8 @@ export interface SessionOptions {
   target: number | null;
   hardware: Hardware;
   resolution: ShotResolution;
+  /** Weights of the sub-scores in the composite that the first three blocks are compared by; SCORING.WEIGHTS when left out. */
+  weights?: Readonly<Record<SubScoreName, number>>;
   /** Called with every block that left a record, as soon as it has ended: finished blocks are kept whatever happens next. */
   onBlock?: (block: SessionBlock) => void;
 }
@@ -230,7 +232,7 @@ export class SessionStep implements Step<SessionResult> {
     }
     if (this.planned.length <= this.order + 1) {
       // The first blocks are played: the rest of the session is chosen from how they went.
-      const scores = compositeScores(this.blocks.map((block) => liveScores(block.result)), 'move', SCORING.WEIGHTS);
+      const scores = compositeScores(this.blocks.map((block) => liveScores(block.result)), 'move', this.options.weights ?? SCORING.WEIGHTS);
       const { s0, target, hardware } = this.options;
       this.planned.push(...planClosing(s0, target, this.planned, scores, hardware, streamFor(this.options.seed, 'session-order-closing')));
     }

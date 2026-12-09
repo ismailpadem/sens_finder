@@ -75,6 +75,97 @@ describe('session storage', () => {
   });
 });
 
+describe('one session', () => {
+  const VIEW = { aspectMode: '4:3-stretched' as const, internalResolution: [1280, 960] as [number, number], screenWidth: 1920, screenHeight: 1080, devicePixelRatio: 1 };
+  /** One played block, stored under several ids. */
+  let playedBlock: ReturnType<typeof playBlock> | null = null;
+  const block = (id: string, profileId: string, session: { id: string; order: number } | null) => {
+    playedBlock ??= playBlock();
+    return makeBlockRecord(playedBlock.step.result(playedBlock.sim.core)!, {
+      id,
+      profileId,
+      startedAt: '2026-12-10T10:00:00.000Z',
+      endedAt: '2026-12-10T10:03:00.000Z',
+      declaredDpi: 1600,
+      view: VIEW,
+      test: false,
+      ...(session ? { session } : {}),
+    });
+  };
+
+  it('is read by its id, whichever profile it belongs to', async () => {
+    const db = await openDb(new IDBFactory(), 'sessions-get');
+    const store = new SessionStore(db);
+    const record = makeSessionRecord(meta('s1', 'p1', '2026-12-10T10:00:00.000Z'), played, ['b1']);
+    await store.save(record);
+    expect(await store.get('s1')).toEqual(record);
+    expect(await store.get('nobody')).toBeUndefined();
+    db.close();
+  });
+
+  it('keeps the weights it was planned with, when they were given', () => {
+    const custom = makeSessionRecord(meta('s1', 'p1', '2026-12-10T10:00:00.000Z'), { ...played, weights: { flick: 0.5, tracking: 0.4, turn: 0.1 } }, []);
+    expect(custom.weights).toEqual({ flick: 0.5, tracking: 0.4, turn: 0.1 });
+    expect('weights' in makeSessionRecord(meta('s2', 'p1', '2026-12-10T10:00:00.000Z'), played, [])).toBe(false);
+  });
+
+  it('is left out of the calculation and taken back in without anything else of it changing', async () => {
+    const db = await openDb(new IDBFactory(), 'sessions-exclude');
+    const store = new SessionStore(db);
+    const record = makeSessionRecord(meta('s1', 'p1', '2026-12-10T10:00:00.000Z'), played, ['b1']);
+    await store.save(record);
+    await store.setExcluded('s1', true);
+    expect(await store.get('s1')).toEqual({ ...record, excluded: true });
+    // Still listed: it is only kept out of the estimate.
+    expect((await store.listForProfile('p1')).map((s) => s.id)).toEqual(['s1']);
+    await store.setExcluded('s1', false);
+    expect(await store.get('s1')).toEqual(record);
+    // A session that is not there is not made.
+    await store.setExcluded('nobody', true);
+    expect(await store.get('nobody')).toBeUndefined();
+    db.close();
+  });
+
+  it('is deleted with its blocks and their mouse reports, and nothing else is', async () => {
+    const db = await openDb(new IDBFactory(), 'sessions-remove-one');
+    const store = new SessionStore(db);
+    const blocks = new BlockStore(db);
+    const own = [block('b1', 'p1', { id: 's1', order: 0 }), block('b2', 'p1', { id: 's1', order: 1 })];
+    // Stored when the tab closed before the session record was written again: not in blockIds.
+    const late = block('b3', 'p1', { id: 's1', order: 2 });
+    const other = block('b4', 'p1', { id: 's2', order: 0 });
+    const practice = block('b5', 'p1', null);
+    const elsewhere = block('b6', 'p2', { id: 's1', order: 0 });
+    for (const made of [...own, late, other, practice, elsewhere]) await blocks.save(made.record, made.events);
+    const record = makeSessionRecord(meta('s1', 'p1', '2026-12-10T10:00:00.000Z'), played, ['b1', 'b2']);
+    await store.save(record);
+    await store.save(makeSessionRecord(meta('s2', 'p1', '2026-12-11T10:00:00.000Z'), played, ['b4']));
+
+    await store.remove(record);
+    expect((await store.listForProfile('p1')).map((s) => s.id)).toEqual(['s2']);
+    expect((await blocks.listForProfile('p1')).map((b) => b.id).sort()).toEqual(['b4', 'b5']);
+    for (const id of ['b1', 'b2', 'b3']) expect(await blocks.events(id)).toBeUndefined();
+    expect((await blocks.events('b4'))!.t.length).toBe(other.events.t.length);
+    expect((await blocks.events('b5'))!.t.length).toBe(practice.events.t.length);
+    // Another profile's block is not touched, whatever it says about its session.
+    expect((await blocks.listForProfile('p2')).map((b) => b.id)).toEqual(['b6']);
+    db.close();
+  });
+
+  it('is written from a file with its blocks and their mouse reports', async () => {
+    const db = await openDb(new IDBFactory(), 'sessions-save-with-blocks');
+    const store = new SessionStore(db);
+    const blocks = new BlockStore(db);
+    const own = [block('b1', 'p1', { id: 's1', order: 0 }), block('b2', 'p1', { id: 's1', order: 1 })];
+    const record = makeSessionRecord(meta('s1', 'p1', '2026-12-10T10:00:00.000Z'), played, ['b1', 'b2']);
+    await store.saveWithBlocks(record, own);
+    expect(await store.get('s1')).toEqual(record);
+    expect((await blocks.listForProfile('p1')).map((b) => b.id).sort()).toEqual(['b1', 'b2']);
+    expect((await blocks.events('b2'))!.t.length).toBe(own[1]!.events.t.length);
+    db.close();
+  });
+});
+
 describe('database upgrade to version 3', () => {
   it('adds the sessions store and leaves the blocks of version 2 as they were', async () => {
     const factory = new IDBFactory();
