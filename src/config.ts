@@ -344,6 +344,8 @@ export const SEARCH = {
   INTERVAL: 0.8,
   /** The best range: where the fitted curve stays above this share of its peak. */
   BEST_RANGE_FRACTION: 0.97,
+  /** Points of a fitted curve kept for a graph, evenly spaced in ln(sens) over the tested range. */
+  CURVE_POINTS: 41,
   /** The recommendation is rounded to this many decimals. */
   RECOMMEND_DECIMALS: 2,
   /** A predicted gain below this is not worth a change. */
@@ -358,6 +360,27 @@ export const SEARCH = {
   RESEARCH_CM_RANGE: [20, 80],
   /** The two ways to time a flick, and the fits with and without unsteady trials, disagree when their peaks differ by more than this. */
   PEAK_AGREEMENT: 0.1,
+} as const;
+
+/** Result screen (spec section 14). */
+export const RESULT = {
+  /** The same turning speed is also given for these DPI values. */
+  DPI_EQUIVALENTS: [400, 800, 1600],
+  /** The middle band of professional players, in eDPI. */
+  PRO_EDPI_BAND: [704, 960],
+  /** Weights typed on the result screen must lie in this range, and at least one must be above zero. */
+  WEIGHT_RANGE: [0, 10],
+} as const;
+
+/** CS2 verification log (spec section 14): deathmatches played in the game, typed in by hand. */
+export const VERIFY = {
+  /** A is the sensitivity in use, B the one being tried. This order cancels a steady warm-up or tiring over the four matches. */
+  ORDER: ['A', 'B', 'B', 'A'],
+  MATCH_MINUTES: 10,
+  /** Kills and deaths of one match must lie in this range. */
+  COUNT_RANGE: [0, 999],
+  /** Normal quantile of the 80% interval shown with a difference. */
+  INTERVAL_Z: 1.2816,
 } as const;
 
 /**
@@ -390,9 +413,18 @@ export const SIMULATION = {
   /** Wide turn: time from the target to the hit for 90°, 135° and 180°, log-normal scatter. */
   TURN_MS: [1250, 1550, 1850],
   TURN_LOG_SD: 0.15,
-  /** A session's level (day form) and its trend per block, in log units. */
+  /** A session's level (day form), in log units. */
   DAY_LOG_SD: 0.05,
+  /**
+   * The trend within a session, in log units per block. In the first real session
+   * (9 December 2026) the composite of the last block, at S0 like the first, was 9.4% above the
+   * first: ln(1.094) / 5 = 0.018 per block. Until then the trend was taken as 0 ± 0.01.
+   * How much it differs from session to session is not measured: the 0.01 stays an assumption.
+   */
+  TREND_LOG_MEAN: 0.018,
   TREND_LOG_SD: 0.01,
+  /** A trend that saturates: the share 1 − e^(−blocks / this) of it is reached after that many blocks. */
+  TREND_SATURATION_BLOCKS: 1,
   /** What moves a whole block beyond that trend; the bootstrap cannot see it. Not measured yet: an assumption. */
   BLOCK_LOG_SD: 0.03,
 } as const;

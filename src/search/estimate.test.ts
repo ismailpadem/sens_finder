@@ -3,7 +3,7 @@ import { SEARCH } from '../config';
 import { scoreUnits } from '../scoring/scores';
 import type { BlockUnits } from '../scoring/units';
 import { Rng } from '../tasks/rng';
-import { BlockSampler, confidenceOf, estimate, locate, planningTarget, quantile, relativeScoreAt, sensNotes, type SessionInput } from './estimate';
+import { BlockSampler, confidenceOf, estimate, locate, planningTarget, quantile, relativeScoreAt, sensNotes, SUB_SCORE_KEYS, type SessionInput } from './estimate';
 import { DEFAULT_PLAYER, simulateBlock } from './simulate';
 import { exactBlock, exactSession, exactUnits, firstSession, performanceAt } from './testData';
 
@@ -351,10 +351,24 @@ describe('other readings of the same blocks', () => {
       }),
     }));
     const checks = estimate([{ id: 'a', day: 'd1', s0: 1, blocks }], { ...FAST, checks: true }).checks!;
-    expect(checks.subScores.flick).toEqual({ kind: 'peak', sens: expect.closeTo(1.3, 6), c: expect.closeTo(-1, 6) });
-    expect(checks.subScores.tracking).toEqual({ kind: 'peak', sens: expect.closeTo(0.9, 6), c: expect.closeTo(-2, 6) });
+    expect(checks.subScores.flick).toMatchObject({ kind: 'peak', sens: expect.closeTo(1.3, 6), c: expect.closeTo(-1, 6) });
+    expect(checks.subScores.tracking).toMatchObject({ kind: 'peak', sens: expect.closeTo(0.9, 6), c: expect.closeTo(-2, 6) });
     // The wide turn only gets faster with the sensitivity over this range.
     expect(checks.subScores.turn!.kind).toBe('edge-high');
+    // What each sub-score alone would gain at its own best point, against the current sensitivity (1).
+    expect(checks.subScores.flick!.gain!.value).toBeCloseTo(Math.exp(Math.log(1.3) ** 2) - 1, 6);
+    expect(checks.subScores.tracking!.gain!.value).toBeCloseTo(Math.exp(2 * Math.log(0.9) ** 2) - 1, 6);
+    expect(checks.subScores.turn!.gain!.value).toBeCloseTo(Math.exp(-0.5 * Math.log(1.82 / 4) ** 2 + 0.5 * Math.log(1 / 4) ** 2) - 1, 6);
+    // Units that are all alike leave the bootstrap nothing to vary.
+    expect(checks.subScores.flick!.gain!.interval[0]).toBeCloseTo(checks.subScores.flick!.gain!.value, 6);
+    // Every block of the fit is a point of the sub-score's own graph, and without noise it lies on its curve.
+    expect(checks.subScores.tracking!.points).toHaveLength(6);
+    for (const point of checks.subScores.tracking!.points) {
+      expect(point).toMatchObject({ sessionId: 'a', session: 0 });
+      expect(point.relative).toBeCloseTo(Math.exp(-2 * Math.log(point.sensitivity / 0.9) ** 2 + 2 * Math.log(1 / 0.9) ** 2), 6);
+    }
+    // The curves themselves are kept only when they are asked for.
+    expect(checks.subScores.flick!.curve).toBeNull();
   });
 });
 
@@ -384,5 +398,88 @@ describe('small helpers', () => {
     expect(sensNotes(0.45, { dpi: 1600, mYaw: 0.022, mousepadWidthCm: 50 }).mousepad).toBe(false);
     expect(sensNotes(0.3, { dpi: 1600, mYaw: 0.022, mousepadWidthCm: 90 }).outsideResearchRange).toBe(true);
     expect(sensNotes(1.5, { dpi: 1600, mYaw: 0.022, mousepadWidthCm: 40 }).outsideResearchRange).toBe(true);
+  });
+});
+
+describe('curves for the graphs', () => {
+  const SENS = [1, 1.35, 1 / 1.35, 1.82, 1.16, 1];
+  const exact = exactSession('a', '2026-12-10', 1, SENS, { peak: 1.3, c: -1, trend: 0.02 });
+  /** ln(score) = −ln(sens / 1.3)², relative to the score at the current sensitivity, 1. */
+  const truth = (sens: number): number => Math.exp(-(Math.log(sens / 1.3) ** 2) + Math.log(1.3) ** 2);
+  const noisy = (): SessionInput => {
+    const rng = new Rng(5);
+    const player = { ...DEFAULT_PLAYER, optimum: 1.3 };
+    return { id: 'n', day: 'd1', s0: 1, blocks: SENS.map((sensitivity, order) => ({ order, sensitivity, units: simulateBlock(player, sensitivity, order, { level: 0, trend: 0 }, rng) })) };
+  };
+
+  it('are kept only when asked for', () => {
+    expect(estimate([exact], FAST).curve).toBeNull();
+    expect(estimate([exact], { ...FAST, curves: true }).curve).not.toBeNull();
+    expect(estimate([], { ...FAST, curves: true }).curve).toBeNull();
+  });
+
+  it('give the composite over the tested range, relative to the curve at the current sensitivity', () => {
+    const result = estimate([exact], { ...FAST, curves: true });
+    const curve = result.curve!;
+    expect(curve.sens).toHaveLength(SEARCH.CURVE_POINTS);
+    expect(curve.sens[0]!).toBeCloseTo(1 / 1.35, 12);
+    expect(curve.sens[SEARCH.CURVE_POINTS - 1]!).toBeCloseTo(1.82, 12);
+    curve.sens.forEach((sens, i) => {
+      expect(curve.fitted[i]!).toBeCloseTo(truth(sens), 9);
+      // Units that are all alike: every bootstrap curve is the fitted one.
+      expect(curve.low![i]!).toBeCloseTo(curve.fitted[i]!, 9);
+      expect(curve.high![i]!).toBeCloseTo(curve.fitted[i]!, 9);
+    });
+    // The blocks lie on the curve once the level and the trend of their session are taken out.
+    for (const point of result.points) expect(point.relative!).toBeCloseTo(truth(point.sensitivity), 9);
+    // Both blocks at the current sensitivity read 1, although the session got better in between.
+    expect(result.points[0]!.relative!).toBeCloseTo(1, 9);
+    expect(result.points[5]!.relative!).toBeCloseTo(1, 9);
+    // The same blocks relative to the best point instead: what the tables of the session screen show.
+    expect(result.points[0]!.adjusted! / result.points[0]!.relative!).toBeCloseTo(1 / truth(1.3), 9);
+  });
+
+  it('have a band that closes at the current sensitivity and opens away from it', () => {
+    const result = estimate([noisy()], { repeats: 300, curves: true, checks: true });
+    const curve = result.curve!;
+    const width = (i: number): number => curve.high![i]! - curve.low![i]!;
+    const nearest = (sens: number): number => curve.sens.reduce((best, value, i) => (Math.abs(Math.log(value / sens)) < Math.abs(Math.log(curve.sens[best]! / sens)) ? i : best), 0);
+    curve.sens.forEach((_, i) => {
+      expect(curve.low![i]!).toBeLessThanOrEqual(curve.fitted[i]! + 0.05);
+      expect(curve.high![i]!).toBeGreaterThanOrEqual(curve.fitted[i]! - 0.05);
+      expect(width(i)).toBeGreaterThanOrEqual(0);
+    });
+    // Every curve is 1 at the current sensitivity; the grid has a point within 1.2% of it.
+    expect(width(nearest(1))).toBeLessThan(0.01);
+    expect(width(SEARCH.CURVE_POINTS - 1)).toBeGreaterThan(5 * width(nearest(1)));
+    // The band at the best point and the interval of the gain say the same thing.
+    const at = nearest(result.target!.sens);
+    expect(curve.low![at]! - 1).toBeCloseTo(result.gain!.interval[0], 1);
+    expect(curve.high![at]! - 1).toBeCloseTo(result.gain!.interval[1], 1);
+    // Each sub-score has its own curve, band, points and gain.
+    for (const key of SUB_SCORE_KEYS) {
+      const reading = result.checks!.subScores[key]!;
+      expect(reading.curve!.sens).toHaveLength(SEARCH.CURVE_POINTS);
+      expect(reading.curve!.low).not.toBeNull();
+      expect(reading.points).toHaveLength(6);
+      expect(reading.gain!.interval[0]).toBeLessThan(reading.gain!.interval[1]);
+    }
+  });
+
+  it('do not move the answer: the sub-scores and the curves are read from the same draws', () => {
+    const session = noisy();
+    const plain = estimate([session], { repeats: 300 });
+    const full = estimate([session], { repeats: 300, checks: true, curves: true });
+    expect(full.verdict).toBe(plain.verdict);
+    expect(full.peak).toEqual(plain.peak);
+    expect(full.gain).toEqual(plain.gain);
+    expect(full.bootstrap).toEqual(plain.bootstrap);
+  });
+
+  it('compare with the sensitivity that is given as the current one', () => {
+    const result = estimate([exact], { ...FAST, curves: true, current: 1.16 });
+    expect(result.current).toBe(1.16);
+    expect(result.points[4]!.relative!).toBeCloseTo(1, 9);
+    expect(result.gain!.value).toBeCloseTo(Math.exp(Math.log(1.3 / 1.16) ** 2) - 1, 9);
   });
 });

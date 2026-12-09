@@ -10,6 +10,9 @@
  *
  * Least squares. x is centred on the mean of the points and the order on the middle of a
  * session, which changes nothing in the fit and keeps the numbers well conditioned.
+ *
+ * A curved trend (a third term per session, q_s × order²) can be asked for. The app does not
+ * use it: it is there for the simulation, which tries a session with a third block at S0.
  */
 import { SEARCH } from '../config';
 
@@ -27,7 +30,8 @@ export interface CurveFit {
   x0: number;
   b: number;
   c: number;
-  sessions: Array<{ session: number; a: number; d: number }>;
+  /** q is the curvature of the trend; present only in a fit that was asked for a curved trend. */
+  sessions: Array<{ session: number; a: number; d: number; q?: number }>;
   /** x of the peak; null when the curve has none (c ≥ 0). */
   peakX: number | null;
   points: number;
@@ -47,14 +51,17 @@ export interface FitDesign {
   sessions: number[];
   /** The points that enter the fit, as indices into the list the design was made from. */
   used: number[];
-  /** Coefficients = solver × y: one row per parameter (a and d of every session, then b, then c). */
+  /** Coefficients = solver × y: one row per parameter (a and d of every session, and q with a curved trend; then b, then c). */
   solver: Float64Array[];
   /** The design matrix, one row per used point. */
   rows: Float64Array[];
 }
 
+/** How the trend of a session is modelled: a straight line over the block order, or a line and a curvature. */
+export type TrendTerms = 1 | 2;
+
 /** null when the points cannot carry the model: too few of them, or sensitivities that do not tell b and c apart. */
-export function designOf(points: ReadonlyArray<Omit<FitPoint, 'y'>>): FitDesign | null {
+export function designOf(points: ReadonlyArray<Omit<FitPoint, 'y'>>, trendTerms: TrendTerms = 1): FitDesign | null {
   const counts = new Map<number, number>();
   for (const p of points) counts.set(p.session, (counts.get(p.session) ?? 0) + 1);
   const used: number[] = [];
@@ -63,7 +70,8 @@ export function designOf(points: ReadonlyArray<Omit<FitPoint, 'y'>>): FitDesign 
   });
   const sessions = [...new Set(used.map((i) => points[i]!.session))].sort((a, b) => a - b);
   const n = used.length;
-  const k = 2 * sessions.length + 2;
+  const perSession = 1 + trendTerms;
+  const k = perSession * sessions.length + 2;
   if (sessions.length === 0 || n < k) return null;
   let x0 = 0;
   for (const i of used) x0 += points[i]!.x;
@@ -73,8 +81,9 @@ export function designOf(points: ReadonlyArray<Omit<FitPoint, 'y'>>): FitDesign 
     const p = points[i]!;
     const row = new Float64Array(k);
     const s = sessions.indexOf(p.session);
-    row[2 * s] = 1;
-    row[2 * s + 1] = p.order - ORDER_CENTRE;
+    row[perSession * s] = 1;
+    row[perSession * s + 1] = p.order - ORDER_CENTRE;
+    if (trendTerms === 2) row[perSession * s + 2] = (p.order - ORDER_CENTRE) ** 2;
     row[k - 2] = p.x - x0;
     row[k - 1] = (p.x - x0) ** 2;
     return row;
@@ -131,8 +140,8 @@ export function shapeOf(design: FitDesign, y: ArrayLike<number>): { b: number; c
   return { b, c };
 }
 
-export function fitCurve(points: readonly FitPoint[]): CurveFit | null {
-  const design = designOf(points);
+export function fitCurve(points: readonly FitPoint[], trendTerms: TrendTerms = 1): CurveFit | null {
+  const design = designOf(points, trendTerms);
   if (!design) return null;
   const y = design.used.map((i) => points[i]!.y);
   const k = design.solver.length;
@@ -154,7 +163,12 @@ export function fitCurve(points: readonly FitPoint[]): CurveFit | null {
     x0: design.x0,
     b,
     c,
-    sessions: design.sessions.map((session, s) => ({ session, a: coefficients[2 * s]!, d: coefficients[2 * s + 1]! })),
+    sessions: design.sessions.map((session, s) => {
+      const at = (1 + trendTerms) * s;
+      return trendTerms === 2
+        ? { session, a: coefficients[at]!, d: coefficients[at + 1]!, q: coefficients[at + 2]! }
+        : { session, a: coefficients[at]!, d: coefficients[at + 1]! };
+    }),
     peakX: c < 0 ? design.x0 - b / (2 * c) : null,
     points: n,
     parameters: k,
@@ -172,12 +186,18 @@ export function shapeAt(shape: { b: number; c: number }, x0: number, x: number):
 export function fittedAt(fit: CurveFit, session: number, order: number, x: number): number | null {
   const own = fit.sessions.find((s) => s.session === session);
   if (!own) return null;
-  return own.a + own.d * (order - ORDER_CENTRE) + shapeAt(fit, fit.x0, x);
+  return own.a + trendAt(own, order) + shapeAt(fit, fit.x0, x);
+}
+
+/** The trend of a session at a block order, relative to the middle of a session. */
+export function trendAt(own: { d: number; q?: number }, order: number): number {
+  const u = order - ORDER_CENTRE;
+  return own.d * u + (own.q ?? 0) * u * u;
 }
 
 /** The trend of a session taken out of a score: what the block would have scored in the middle of its session. */
 export function withoutTrend(fit: CurveFit, session: number, order: number, y: number): number | null {
   const own = fit.sessions.find((s) => s.session === session);
   if (!own) return null;
-  return y - own.d * (order - ORDER_CENTRE);
+  return y - trendAt(own, order);
 }

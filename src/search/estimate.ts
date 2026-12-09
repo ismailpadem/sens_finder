@@ -11,10 +11,10 @@
 import { SCORING, SEARCH } from '../config';
 import { cmPer360 } from '../core/math';
 import { roundTo } from '../core/stats';
-import { compositeScores, pick, scoreUnits, type SubScores, type TimeBasis } from '../scoring/scores';
+import { compositeScores, pick, scoreUnits, type SubScoreName, type SubScores, type TimeBasis } from '../scoring/scores';
 import { withoutNoisy, type BlockUnits } from '../scoring/units';
 import { Rng } from '../tasks/rng';
-import { designOf, fitCurve, shapeAt, shapeOf, type CurveFit, type FitDesign, type FitPoint } from './fit';
+import { designOf, fitCurve, shapeAt, shapeOf, trendAt, type CurveFit, type FitDesign, type FitPoint, type TrendTerms } from './fit';
 
 export interface SessionBlockInput {
   /** Position in the session, from 0. */
@@ -71,6 +71,39 @@ export interface EstimatePoint {
    */
   adjusted: number | null;
   fitted: number | null;
+  /** The same adjusted composite, relative to the curve at the current sensitivity instead: what the graph draws. */
+  relative: number | null;
+}
+
+/**
+ * A fitted curve over the tested range, for the graph. Every value is relative to the curve's
+ * own value at the current sensitivity: 1 there, 1.04 where the curve predicts 4% more.
+ */
+export interface CurveBand {
+  sens: number[];
+  fitted: number[];
+  /** SEARCH.INTERVAL of the bootstrap curves at each sensitivity; null when the bootstrap gave too little. */
+  low: number[] | null;
+  high: number[] | null;
+}
+
+/** A block in the graph of one sub-score: its score with the level and trend of its session taken out, relative to that sub-score's curve at the current sensitivity. */
+export interface CurvePoint {
+  sessionId: string;
+  session: number;
+  order: number;
+  sensitivity: number;
+  relative: number;
+}
+
+/** One sub-score fitted on its own with the same model. */
+export interface SubScoreReading extends Target {
+  c: number;
+  /** Predicted score of this sub-score at its own best point against the current sensitivity; null without a bootstrap. */
+  gain: { value: number; interval: [number, number] } | null;
+  /** For the graphs; null unless the estimate was asked for curves. */
+  curve: CurveBand | null;
+  points: CurvePoint[];
 }
 
 export interface PeakEstimate {
@@ -106,6 +139,8 @@ export interface Estimate {
   gain: { value: number; interval: [number, number] } | null;
   confidence: Confidence | null;
   bootstrap: { repeats: number; used: number } | null;
+  /** The composite's curve with its band, for the graph; null when it was not asked for. */
+  curve: CurveBand | null;
   /** Other ways to read the same blocks; null when they were not asked for. */
   checks: EstimateChecks | null;
 }
@@ -119,8 +154,11 @@ export interface EstimateChecks {
   withoutNoisyAgrees: boolean | null;
   noisyShare: number | null;
   /** Each sub-score fitted on its own. */
-  subScores: Record<'flick' | 'flickTotal' | 'tracking' | 'turn', (Target & { c: number }) | null>;
+  subScores: Record<SubScoreKey, SubScoreReading | null>;
 }
+
+export type SubScoreKey = 'flick' | 'flickTotal' | 'tracking' | 'turn';
+export const SUB_SCORE_KEYS: readonly SubScoreKey[] = ['flick', 'flickTotal', 'tracking', 'turn'];
 
 export interface EstimateOptions {
   /** The sensitivity in use now; the last session's S0 when left out. */
@@ -129,7 +167,15 @@ export interface EstimateOptions {
   seed?: number;
   /** Also fit with the total time, without unsteady trials, and each sub-score alone. */
   checks?: boolean;
+  /** Also keep the curves with their bands for the graphs: the composite's, and with `checks` each sub-score's. */
+  curves?: boolean;
+  /** Weights of the sub-scores in the composite; SCORING.WEIGHTS when left out. */
+  weights?: Weights;
+  /** 2 fits a curved trend per session. The app does not use it; the simulation tries it. */
+  trendTerms?: TrendTerms;
 }
+
+export type Weights = Readonly<Record<SubScoreName, number>>;
 
 /** Draws the trials of one block again and scores the draw; equal to scoring the drawn units with the functions of the scoring module. */
 export class BlockSampler {
@@ -258,7 +304,7 @@ interface Reading {
 }
 
 /** Fits the curve to one value per block: `values[s][i]` for block i of session s, null when the block has none. */
-function read(sessions: readonly SessionInput[], values: ReadonlyArray<ReadonlyArray<number | null>>): Reading {
+function read(sessions: readonly SessionInput[], values: ReadonlyArray<ReadonlyArray<number | null>>, trendTerms: TrendTerms = 1): Reading {
   const fitPoints: FitPoint[] = [];
   const origin: Array<[number, number]> = [];
   sessions.forEach((session, s) => {
@@ -269,8 +315,8 @@ function read(sessions: readonly SessionInput[], values: ReadonlyArray<ReadonlyA
       origin.push([s, i]);
     });
   });
-  const design = designOf(fitPoints);
-  const fit = design ? fitCurve(fitPoints) : null;
+  const design = designOf(fitPoints, trendTerms);
+  const fit = design ? fitCurve(fitPoints, trendTerms) : null;
   if (!design || !fit) return { fitPoints, origin, design: null, fit: null, xMin: Number.NaN, xMax: Number.NaN, target: null };
   let xMin = Number.POSITIVE_INFINITY;
   let xMax = Number.NEGATIVE_INFINITY;
@@ -290,18 +336,73 @@ const agree = (a: Target | null, b: Target | null): boolean | null =>
  * T of the spec from the blocks played so far, without the bootstrap: what the next session
  * is planned around. null when there is not enough for a curve yet.
  */
-export function planningTarget(sessions: readonly SessionInput[]): Target | null {
+export function planningTarget(sessions: readonly SessionInput[], options: Pick<EstimateOptions, 'weights' | 'trendTerms'> = {}): Target | null {
   const scores = sessions.map((session) => session.blocks.map((block) => scoreUnits(block.units)));
-  return asTarget(read(sessions, scores.map((list) => compositeScores(list, 'move'))));
+  return asTarget(read(sessions, scores.map((list) => compositeScores(list, 'move', options.weights)), options.trendTerms));
+}
+
+/** A bootstrap with fewer usable repeats than this reports no interval. */
+const MIN_BOOTSTRAP = 20;
+
+/** SEARCH.CURVE_POINTS values of x, evenly spaced from xMin to xMax. */
+function gridOf(xMin: number, xMax: number): number[] {
+  const steps = SEARCH.CURVE_POINTS - 1;
+  return Array.from({ length: SEARCH.CURVE_POINTS }, (_, i) => xMin + ((xMax - xMin) * i) / steps);
+}
+
+/** Collects the bootstrap curves over a grid of x, each relative to its own value at xRef. */
+class BandCollector {
+  private readonly columns: Float64Array[];
+  private count = 0;
+
+  constructor(
+    private readonly grid: readonly number[],
+    private readonly x0: number,
+    private readonly xRef: number,
+    repeats: number,
+  ) {
+    this.columns = grid.map(() => new Float64Array(repeats));
+  }
+
+  add(shape: { b: number; c: number }): void {
+    const ref = shapeAt(shape, this.x0, this.xRef);
+    for (let g = 0; g < this.grid.length; g++) this.columns[g]![this.count] = shapeAt(shape, this.x0, this.grid[g]!) - ref;
+    this.count++;
+  }
+
+  band(fit: { b: number; c: number }): CurveBand {
+    const ref = shapeAt(fit, this.x0, this.xRef);
+    const tail = (1 - SEARCH.INTERVAL) / 2;
+    const sorted = this.count >= MIN_BOOTSTRAP ? this.columns.map((column) => column.slice(0, this.count).sort()) : null;
+    return {
+      sens: this.grid.map((x) => Math.exp(x)),
+      fitted: this.grid.map((x) => Math.exp(shapeAt(fit, this.x0, x) - ref)),
+      low: sorted ? sorted.map((column) => Math.exp(quantile(column, tail))) : null,
+      high: sorted ? sorted.map((column) => Math.exp(quantile(column, 1 - tail))) : null,
+    };
+  }
+}
+
+/** A sub-score read on its own, and what its bootstrap collects. */
+interface SubRead {
+  key: SubScoreKey;
+  reading: Reading;
+  value: (scores: SubScores) => number | null;
+  y: Float64Array;
+  gains: number[];
+  band: BandCollector | null;
 }
 
 export function estimate(sessions: readonly SessionInput[], options: EstimateOptions = {}): Estimate {
   const repeats = options.repeats ?? SEARCH.BOOTSTRAP_REPEATS;
   const current = options.current ?? sessions[sessions.length - 1]?.s0 ?? Number.NaN;
+  const xCurrent = Math.log(current);
   const scores = sessions.map((session) => session.blocks.map((block) => scoreUnits(block.units)));
-  const composites = scores.map((list) => compositeScores(list, 'move'));
-  const compositesTotal = scores.map((list) => compositeScores(list, 'total'));
-  const main = read(sessions, composites);
+  const weights = options.weights ?? SCORING.WEIGHTS;
+  const trendTerms = options.trendTerms ?? 1;
+  const composites = scores.map((list) => compositeScores(list, 'move', weights));
+  const compositesTotal = scores.map((list) => compositeScores(list, 'total', weights));
+  const main = read(sessions, composites, trendTerms);
   const { fit, design } = main;
 
   const usedOrigins = new Set((design?.used ?? []).map((i) => main.origin[i]!.join(':')));
@@ -317,6 +418,8 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
       const used = usedOrigins.has(`${s}:${i}`);
       const x = Math.log(block.sensitivity);
       const best = fit ? shapeAt(fit, fit.x0, xTarget) : 0;
+      // The block's score as it would have been in the middle of an average session.
+      const level = fit && own && used && composite !== null ? Math.log(composite) - own.a - trendAt(own, block.order) : null;
       return {
         sessionId: session.id,
         session: s,
@@ -326,16 +429,15 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
         composite,
         compositeTotal: compositesTotal[s]![i]!,
         used,
-        adjusted:
-          fit && own && used && composite !== null
-            ? Math.exp(Math.log(composite) - own.a - own.d * (block.order - (SEARCH.BLOCKS_PER_SESSION - 1) / 2) - best)
-            : null,
+        adjusted: level !== null ? Math.exp(level - best) : null,
         fitted: fit ? Math.exp(shapeAt(fit, fit.x0, x) - best) : null,
+        relative: fit && level !== null ? Math.exp(level - shapeAt(fit, fit.x0, xCurrent)) : null,
       };
     }),
   );
 
-  const checks = options.checks ? checksOf(sessions, scores, compositesTotal, asTarget(main)) : null;
+  const others = options.checks ? checksOf(sessions, scores, compositesTotal, asTarget(main), weights, trendTerms, xCurrent) : null;
+  const checks = others?.checks ?? null;
   const usedSessions = fit ? fit.sessions.map((entry) => sessions[entry.session]!) : [];
   const base = {
     sessions: usedSessions.length,
@@ -345,11 +447,10 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
     checks,
   };
   if (!fit || !design || !main.target) {
-    return { ...base, verdict: 'insufficient', fit: null, tested: null, target: null, recommended: null, peak: null, bestRange: null, gain: null, confidence: null, bootstrap: null };
+    return { ...base, verdict: 'insufficient', fit: null, tested: null, target: null, recommended: null, peak: null, bestRange: null, gain: null, confidence: null, bootstrap: null, curve: null };
   }
 
   const { xMin, xMax } = main;
-  const xCurrent = Math.log(current);
   const gainOf = (shape: { b: number; c: number }): number => Math.exp(shapeAt(shape, fit.x0, xTarget) - shapeAt(shape, fit.x0, xCurrent)) - 1;
 
   // Bootstrap: the trials of every block are drawn again, and everything after them is done again.
@@ -364,12 +465,40 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
   const fitted = new Set(design.sessions);
   const peaks: number[] = [];
   const gains: number[] = [];
+  const band = options.curves ? new BandCollector(gridOf(xMin, xMax), fit.x0, xCurrent, repeats) : null;
+  // The sub-scores are read from the same draws, so asking for them moves nothing in the answer.
+  // One whose own fit holds a session that the composite's fit leaves out is not drawn again.
+  const subs: SubRead[] = (others?.subs ?? [])
+    .filter(({ reading }) => reading.design !== null && reading.design.sessions.every((s) => fitted.has(s)))
+    .map(({ key, reading, value }) => ({
+      key,
+      reading,
+      value,
+      y: new Float64Array(reading.design!.used.length),
+      gains: [],
+      band: options.curves ? new BandCollector(gridOf(reading.xMin, reading.xMax), reading.fit!.x0, xCurrent, repeats) : null,
+    }));
   for (let r = 0; r < repeats; r++) {
     const again = sessions.map((_, s) => {
       if (!fitted.has(s)) return null;
       samplers[s]!.forEach((sampler, i) => sampler.sample(draw, drawn[s]![i]!));
-      return compositeScores(drawn[s]!, 'move');
+      return compositeScores(drawn[s]!, 'move', weights);
     });
+    for (const sub of subs) {
+      const own = sub.reading;
+      let whole = true;
+      own.design!.used.forEach((index, row) => {
+        const [s, i] = own.origin[index]!;
+        const value = sub.value(drawn[s]![i]!);
+        if (value === null || !(value > 0)) whole = false;
+        else sub.y[row] = Math.log(value);
+      });
+      if (!whole) continue;
+      const shape = shapeOf(own.design!, sub.y);
+      const x0 = own.fit!.x0;
+      sub.gains.push(Math.exp(shapeAt(shape, x0, own.target!.x) - shapeAt(shape, x0, xCurrent)) - 1);
+      sub.band?.add(shape);
+    }
     let complete = true;
     design.used.forEach((index, row) => {
       const [s, i] = main.origin[index]!;
@@ -381,11 +510,27 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
     const shape = shapeOf(design, y);
     peaks.push(locate(shape, fit.x0, xMin, xMax).x);
     gains.push(gainOf(shape));
+    band?.add(shape);
   }
   peaks.sort((a, b) => a - b);
   gains.sort((a, b) => a - b);
   const tail = (1 - SEARCH.INTERVAL) / 2;
-  const enough = peaks.length >= 20;
+  const enough = peaks.length >= MIN_BOOTSTRAP;
+
+  for (const sub of subs) {
+    const entry = checks?.subScores[sub.key];
+    const own = sub.reading;
+    if (!entry || !own.fit || !own.target) continue;
+    const x0 = own.fit.x0;
+    sub.gains.sort((a, b) => a - b);
+    if (sub.gains.length >= MIN_BOOTSTRAP) {
+      entry.gain = {
+        value: Math.exp(shapeAt(own.fit, x0, own.target.x) - shapeAt(own.fit, x0, xCurrent)) - 1,
+        interval: [quantile(sub.gains, tail), quantile(sub.gains, 1 - tail)],
+      };
+    }
+    entry.curve = sub.band?.band(own.fit) ?? null;
+  }
 
   const target: Target = { kind: main.target.kind, sens: Math.exp(main.target.x) };
   const gain = enough ? { value: gainOf(fit), interval: [quantile(gains, tail), quantile(gains, 1 - tail)] as [number, number] } : null;
@@ -420,6 +565,7 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
     gain,
     confidence: peak ? confidenceOf(peak.halfWidth, base.sessions, base.days) : null,
     bootstrap: { repeats, used: peaks.length },
+    curve: band?.band(fit) ?? null,
   };
 }
 
@@ -428,10 +574,13 @@ function checksOf(
   scores: SubScores[][],
   compositesTotal: Array<Array<number | null>>,
   main: Target | null,
-): EstimateChecks {
-  const totalTime = asTarget(read(sessions, compositesTotal));
+  weights: Weights,
+  trendTerms: TrendTerms,
+  xCurrent: number,
+): { checks: EstimateChecks; subs: Array<Pick<SubRead, 'key' | 'reading' | 'value'>> } {
+  const totalTime = asTarget(read(sessions, compositesTotal, trendTerms));
   const cleanScores = sessions.map((session) => session.blocks.map((block) => scoreUnits(withoutNoisy(block.units))));
-  const clean = asTarget(read(sessions, cleanScores.map((list) => compositeScores(list, 'move'))));
+  const clean = asTarget(read(sessions, cleanScores.map((list) => compositeScores(list, 'move', weights)), trendTerms));
   let flick = 0;
   let noisy = 0;
   for (const session of sessions) {
@@ -440,18 +589,39 @@ function checksOf(
       noisy += block.units.flick.filter((unit) => unit.noisy).length;
     }
   }
-  const alone = (name: 'flick' | 'tracking' | 'turn', basis: TimeBasis): (Target & { c: number }) | null => {
-    const reading = read(sessions, scores.map((list) => list.map((entry) => pick(entry, name, basis))));
+  const subs: Array<Pick<SubRead, 'key' | 'reading' | 'value'>> = [];
+  const alone = (key: SubScoreKey, name: SubScoreName, basis: TimeBasis): SubScoreReading | null => {
+    const value = (entry: SubScores): number | null => pick(entry, name, basis);
+    const reading = read(sessions, scores.map((list) => list.map(value)), trendTerms);
     const target = asTarget(reading);
-    return target && reading.fit ? { ...target, c: reading.fit.c } : null;
+    const { fit, design } = reading;
+    if (!target || !fit || !design) return null;
+    subs.push({ key, reading, value });
+    const atCurrent = shapeAt(fit, fit.x0, xCurrent);
+    const points: CurvePoint[] = design.used.map((index) => {
+      const point = reading.fitPoints[index]!;
+      const [s] = reading.origin[index]!;
+      const own = fit.sessions.find((entry) => entry.session === s)!;
+      return {
+        sessionId: sessions[s]!.id,
+        session: s,
+        order: point.order,
+        sensitivity: Math.exp(point.x),
+        relative: Math.exp(point.y - own.a - trendAt(own, point.order) - atCurrent),
+      };
+    });
+    return { ...target, c: fit.c, gain: null, curve: null, points };
   };
   return {
-    totalTime,
-    totalTimeAgrees: agree(main, totalTime),
-    withoutNoisy: clean,
-    withoutNoisyAgrees: agree(main, clean),
-    noisyShare: flick > 0 ? noisy / flick : null,
-    subScores: { flick: alone('flick', 'move'), flickTotal: alone('flick', 'total'), tracking: alone('tracking', 'move'), turn: alone('turn', 'move') },
+    checks: {
+      totalTime,
+      totalTimeAgrees: agree(main, totalTime),
+      withoutNoisy: clean,
+      withoutNoisyAgrees: agree(main, clean),
+      noisyShare: flick > 0 ? noisy / flick : null,
+      subScores: { flick: alone('flick', 'flick', 'move'), flickTotal: alone('flickTotal', 'flick', 'total'), tracking: alone('tracking', 'tracking', 'move'), turn: alone('turn', 'turn', 'move') },
+    },
+    subs,
   };
 }
 

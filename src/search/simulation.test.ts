@@ -8,12 +8,14 @@
  *
  * The scenarios of the second part take minutes and only inform the report. They run with
  *   npx vitest run --mode simulation src/search/simulation.test.ts --silent=false
+ * and those of the third part (how the trend within a session is shaped, and a third block at
+ * the current sensitivity) with --mode trend.
  */
 import { describe, expect, it } from 'vitest';
 import { SIMULATION } from '../config';
 import { Rng } from '../tasks/rng';
 import { quantile } from './estimate';
-import { DEFAULT_PLAYER, logPerformance, runProtocol, type PlayerModel } from './simulate';
+import { DEFAULT_PLAYER, logPerformance, runProtocol, trendProgress, type PlayerModel, type RunOptions, type TrendShape } from './simulate';
 
 const HARDWARE = { dpi: SIMULATION.DPI, mYaw: SIMULATION.M_YAW };
 const SESSIONS = 3;
@@ -35,12 +37,12 @@ interface Outcome {
 const ascending = (values: number[]): number[] => values.slice().sort((a, b) => a - b);
 
 /** The protocol played `runs` times; one outcome per number of sessions played. */
-function simulate(model: (pick: Rng) => PlayerModel, runs: number = SIMULATION.RUNS, firstSeed = FIRST_SEED): Outcome[] {
+function simulate(model: (pick: Rng) => PlayerModel, runs: number = SIMULATION.RUNS, firstSeed = FIRST_SEED, options: RunOptions = {}): Outcome[] {
   const outcomes = Array.from({ length: SESSIONS }, () => ({ errors: [] as number[], verdicts: {} as Record<string, number>, reported: 0, covered: 0, halves: [] as number[] }));
   const pick = new Rng(99);
   for (let run = 0; run < runs; run++) {
     const player = model(pick);
-    runProtocol(player, SIMULATION.S0, HARDWARE, SESSIONS, firstSeed + run).estimates.forEach((result, k) => {
+    runProtocol(player, SIMULATION.S0, HARDWARE, SESSIONS, firstSeed + run, options).estimates.forEach((result, k) => {
       const outcome = outcomes[k]!;
       outcome.verdicts[result.verdict] = (outcome.verdicts[result.verdict] ?? 0) + 1;
       if (result.target) outcome.errors.push(Math.log(result.target.sens / player.optimum));
@@ -65,7 +67,7 @@ function print(name: string, outcomes: Outcome[]): void {
   console.log(`== ${name}`);
   outcomes.forEach((o, k) => {
     console.log(
-      `   ${k + 1} session(s): answer ±${pct(o.spread)}, interval holds the peak in ${o.covered}/${o.reported} (${pct(o.covered / Math.max(1, o.reported))}), median interval ±${pct(o.medianHalfWidth)}, verdicts ${JSON.stringify(o.verdicts)}`,
+      `   ${k + 1} session(s): answer ±${pct(o.spread)} around ${pct(quantile(ascending(o.errors), 0.5))}, interval holds the peak in ${o.covered}/${o.reported} (${pct(o.covered / Math.max(1, o.reported))}), median interval ±${pct(o.medianHalfWidth)}, verdicts ${JSON.stringify(o.verdicts)}`,
     );
   });
 }
@@ -79,6 +81,20 @@ const nearby = (extra: Partial<PlayerModel> = {}) => (pick: Rng): PlayerModel =>
 const fixed = (optimum: number, extra: Partial<PlayerModel> = {}) => (): PlayerModel => ({ ...DEFAULT_PLAYER, optimum, ...extra });
 
 describe('the virtual player', () => {
+  it('gets better within a session by what the first real session showed: 9.4% from the first block to the sixth', () => {
+    expect(Math.exp(5 * DEFAULT_PLAYER.trendLogMean)).toBeCloseTo(1.094, 2);
+    expect(DEFAULT_PLAYER.trendShape).toBe('linear');
+    // Every shape starts at nothing and has come equally far at the sixth block.
+    for (const shape of ['linear', 'log', 'saturating'] as const) {
+      expect(trendProgress(shape, 0)).toBe(0);
+      expect(trendProgress(shape, 5)).toBeCloseTo(5, 12);
+    }
+    // The curved ones are ahead of the straight one in between: 39% and 63% of the way after one block.
+    expect(trendProgress('log', 1) / 5).toBeCloseTo(0.387, 3);
+    expect(trendProgress('saturating', 1) / 5).toBeCloseTo(0.636, 3);
+    expect(trendProgress('saturating', 6)).toBeLessThan(5.03);
+  });
+
   it('performs best at its optimum and loses 4% at a sensitivity 35% away', () => {
     const player = { ...DEFAULT_PLAYER, optimum: 1.25 };
     expect(logPerformance(player, 1.25)).toBeCloseTo(0, 12);
@@ -168,4 +184,38 @@ describe.runIf(import.meta.env.MODE === 'simulation')('simulation: for the repor
       print(`flat player without block-level scatter, seeds from ${FIRST_SEED + offset}`, simulate(fixed(SIMULATION.S0, { curvature: 0, blockLogSd: 0 }), SIMULATION.RUNS, FIRST_SEED + offset));
     }
   }, 3600000);
+});
+
+/** `--mode trend-linear`, `trend-log`, `trend-saturating`: one shape per run, so that the three can run side by side. */
+const studyShape = (['linear', 'log', 'saturating'] as const).find((shape) => import.meta.env.MODE === `trend-${shape}`) ?? null;
+
+describe.runIf(studyShape !== null)('simulation: the shape of the trend and a third block at S0', () => {
+  const trendShape: TrendShape = studyShape ?? 'linear';
+  const variants: Array<[string, RunOptions]> = [
+    ['six blocks (the protocol now)', {}],
+    ['six blocks, first three compared with the trend taken out', { planningTrend: SIMULATION.TREND_LOG_MEAN }],
+    ['seven blocks, S0 in the middle too', { layout: 'middle-s0' }],
+    ['seven blocks, S0 in the middle too, curved trend in the fit', { layout: 'middle-s0', estimate: { trendTerms: 2 } }],
+    ['seven blocks, S0 in the middle too, curved trend in the fit, trend taken out in planning', { layout: 'middle-s0', estimate: { trendTerms: 2 }, planningTrend: SIMULATION.TREND_LOG_MEAN }],
+    ['six blocks, S0 in place of the fifth block', { layout: 'middle-s0-six' }],
+  ];
+
+  it('compares them for a flat player, a player with a nearby peak and peaks 60% away', () => {
+    for (const [name, options] of variants) {
+      const label = `trend ${trendShape} | ${name}`;
+      print(`${label} | flat player, 1000 runs`, simulate(fixed(SIMULATION.S0, { curvature: 0, trendShape }), 1000, FIRST_SEED, options));
+      print(`${label} | peak within ±25% of S0`, simulate(nearby({ trendShape }), SIMULATION.RUNS, FIRST_SEED, options));
+      print(`${label} | peak at S0 × 1.6`, simulate(fixed(SIMULATION.S0 * 1.6, { trendShape }), SIMULATION.RUNS, FIRST_SEED, options));
+      print(`${label} | peak at S0 ÷ 1.6`, simulate(fixed(SIMULATION.S0 / 1.6, { trendShape }), SIMULATION.RUNS, FIRST_SEED, options));
+    }
+  }, 7200000);
+});
+
+describe.runIf(import.meta.env.MODE === 'trend-size')('simulation: the size of a straight trend', () => {
+  it('moves the answer only through the choice of the fourth and fifth block', () => {
+    for (const trendLogMean of [0, SIMULATION.TREND_LOG_MEAN, 2 * SIMULATION.TREND_LOG_MEAN]) {
+      print(`straight trend of ${pct(trendLogMean)} per block | flat player, 1000 runs`, simulate(fixed(SIMULATION.S0, { curvature: 0, trendLogMean }), 1000));
+      print(`straight trend of ${pct(trendLogMean)} per block, taken out in planning | flat player, 1000 runs`, simulate(fixed(SIMULATION.S0, { curvature: 0, trendLogMean }), 1000, FIRST_SEED, { planningTrend: trendLogMean }));
+    }
+  }, 7200000);
 });

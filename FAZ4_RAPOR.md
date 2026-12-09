@@ -1,6 +1,6 @@
 # Faz 4 Raporu — Puanlama, oturum protokolü, tahmin
 
-Tarih: 9 Aralık 2026. Aynı gün, kararlarından ve uçtan uca testten sonra güncellendi.
+Tarih: 9 Aralık 2026. Aynı gün, kararlarından ve uçtan uca testten sonra güncellendi. 10 Aralık 2026'da ilk gerçek oturumun bulguları ve eğilim çalışması eklendi (hemen aşağıdaki bölüm).
 
 ## Sonuç
 
@@ -11,7 +11,113 @@ Puanlama, eşit zorlukta bloklar, altı blokluk kör oturum, eğri uydurma, boot
 - **Oturumu gerçek mouse ile kimse oynamadı.** Tarayıcıdaki oturumu yapay oyuncu oynadı: fare kilidi taklit, hareketler betikten. Gerçek kilit, gerçek el ve 20 dakikalık süre ilk kez senin oturumunda görülecek.
 - Simülasyon: dört beklentiden üçü tutuyor. Dördüncüsü (düz oyuncuda "değiştirme" en az %80) 200 koşuda %81.5 / %80.0 / %79.5; 1000 koşuda %85.5 / %82.9 / %80.2. Gürültüye, eşiklere ve tohumlara dokunmadım; ayrıntı ve neden Simülasyon bölümünde.
 
-Faz 4'ün sonunda "Dur" var: ilk gerçek oturumu sen yapacaksın.
+Faz 4'ün sonunda "Dur" var: ilk gerçek oturumu sen yapacaksın. (9 Aralık'ta oynadın; bulgular bir sonraki bölümde. Aşağıdaki "kimse oynamadı" ve "ölçülmedi" satırları o günün durumudur.)
+
+## 10 Aralık: ilk gerçek oturumdan sonra
+
+İlk gerçek oturum 9 Aralık 2026'da oynandı (S0 0.45, 1600 DPI, 6 blok, hepsi geçerli). Ham dosya `faz4/cs2-sens-oturum-20261209-200020-sens0.45.json`; sonucu `src/session/realSession.test.ts` içinde sabit: puanlama, eğri ya da bootstrap değişirse test söyler. Bu bölümdeki her sayı o dosyadan yeniden hesaplandı.
+
+**Bağımsız denetimle karşılaştırma.** Fark yok; tek ayrışma kazanç aralığının uçlarında, onda bir-iki puan.
+
+| | Denetim | Bu kod |
+|---|---|---|
+| Bileşik, blok sırasıyla (sens 0.45, 0.333, 0.608, 0.388, 0.26, 0.45) | 0.936, 0.969, 0.953, 1.093, 1.026, 1.024 | aynı |
+| Tepe | 0.355 | 0.3554 |
+| Eğilim | +%2.2 / blok | +%2.19 / blok |
+| S0'a göre kazanç (%80 aralık) | +%1.3 (yaklaşık −%0.6 … +%3.7) | +%1.26 (−%0.85 … +%3.59) |
+| Sonuç | değiştirmene gerek yok | aynı |
+| Alt puanlar tek başına | flick alt uca (0.26), dönüş üst uca (0.608), takip 0.39 | flick alt uç 0.26, dönüş üst uç 0.608, takip tepe 0.394 |
+| Blok saçılması: bootstrap / eğrinin artıkları | %4.4 / %5.4 (2 serbestlik derecesi) | %4.4 / %5.4 |
+| Atılan iki deneme | 55 ve 84 ms | 55.3 ve 84.1 ms, ikisi de "erken hareket" |
+| Süre | 15.6 dakika | 15.57 dakika |
+
+Kazanç aralığındaki fark bootstrap çekilişlerinden: benim aralığım sabit tohumla (20261209) 1000 tekrardan geliyor; başka bir tohum uçları bu kadar oynatır.
+
+Denetimde olmayan üç okuma:
+
+- Tepenin %80 aralığı 0.26–0.490 (±%32). Alt ucu test edilen en düşük değer, o da adayların sınırı (100 cm/360). Sonuç kartı bunu söylüyor: "tepe bu ucun ötesinde olabilir … sonraki oturum o yöne genişleyemez".
+- Toplam süreyle (hedef → atış) tepe 0.365; kalkışı belirsiz denemeler (216 flick'in 12'si, %5.6) çıkarılınca 0.348. İkisi de ana tepeyle uyuşuyor.
+- Alt puanların kendi kazançları (Faz 5'te eklendi; mevcut sens'e göre, %80 aralık): flick 0.26'da +%5.0 (−%3.2 … +%14.1); takip 0.394'te +%1.1 (−%0.5 … +%3.1); dönüş 0.608'de +%6.7 (−%7.0 … +%25.8). **Üçünün aralığı da sıfırı içeriyor:** alt puanların ayrı yönlere çektiği görülüyor ama bu tek oturumdan hiçbirinin yönü güvenilir değil. Ağırlık kararını üç oturuma bırakman bununla uyumlu.
+
+**Isınma (açık soru 5).** Kendi ölçümüm seninkini doğruluyor. Her flick denemesinin toplam süresini, o bloktaki aynı koşulun (uzaklık × çap) ortalamasına oranladım; böylece koşulların sırası sonucu etkilemiyor. Blok içindeki üçte birlere göre süre: ilk 12 deneme +%0.1 (±%1.3), orta 12 +%1.6 (±%1.4), son 12 −%1.7 (±%1.3). Yalnızca sens'in değiştiği bloklarda (2–6) aynı tablo: −%0.0 / +%1.2 / −%1.2. İlk 12 deneme belirgin yavaş değil: 10 denemelik ısınma yetiyor, uzatmıyorum. Bir yan bulgu: ıskalar ilk üçte birde %2.8, son üçte birde %8.3 (±%3.3). Isınma eksikliği olsaydı tersi beklenirdi; blok sonuna doğru hızlanıp ıskalıyorsun. Tek oturum; sonrakilerde bakarım.
+
+**Blok saçılması (açık soru 1).** Bootstrap'in bir blok için öngördüğü saçılma %4.4, eğrinin artıkları %5.4. Artıkların 2 serbestlik derecesi var: gerçek saçılma %3.6 ile %17 arasındaki her değerle bağdaşır (%80 aralık). Fazladan blok saçılmasına kanıt yok, olmadığına da yok. Kararın gereği düzeltme eklemedim. Buna bağlı üç iş de bekliyor: "S0 tepe aralığının içindeyse değiştirme" ek koşulunun simülasyonu, kazancın iyimserliği ve ölçütün 1000 koşuda üç noktada aranması.
+
+**Öğrenme eğilimi: simülasyondaki varsayım güncellendi.** S0'ın iki bloğu arasında bileşik +%9.4, flick +%3.5, takip +%33.7 (kararlı hata 1.27° → 0.95°), dönüş +%8.4. Beş blokta +%9.4, blok başına +%1.8 eder (`ln(1.094) / 5 = 0.018`). Simülasyonda eğilimin ortalaması 0'dı; şimdi +%1.8 / blok (`SIMULATION.TREND_LOG_MEAN`). Oturumdan oturuma yayılımı (±%1) tek oturumdan ölçülemez; varsayım olarak kaldı.
+
+Ölçütler bu eğilimle yeniden koştu (200 koşu, tohum 1000–1199):
+
+| Beklenti | Önce (eğilim 0 ± %1) | Şimdi (eğilim +%1.8 ± %1) | |
+|---|---|---|---|
+| 3 oturum, tek oturumdan en az %20 dar | ±%13.4 → ±%10.6 → ±%7.9 | ±%13.2 → ±%10.8 → ±%8.0 (%39 dar); bildirilen aralık ±%13.3 → ±%9.6 → ±%8.2 | Tutuyor |
+| %80 aralığı gerçek tepeyi %65–90 içerir | %72.5 / %71.2 / %75.4 | 132/188 = %70.2, 138/192 = %71.9, 143/199 = %71.9 | Tutuyor |
+| Düz oyuncuda en az %80 "değiştirme" | %81.5 / %80.0 / %79.5 | **154/200 = %77.0, 157/200 = %78.5, 157/200 = %78.5** | **Tutmuyor; test iki noktada da kırmızı** |
+| Tepe aralık dışındaysa "genişlet" | 195 ve 192 / 200 | 195 ve 192 / 200 | Tutuyor |
+
+Eşiğe, gürültüye ve tohumlara dokunmadım. `npm test` bu yüzden bir hata ile bitiyor. 1000 koşuda düz oyuncu oranı %82.8 / %80.9 / %78.3 (önce %85.5 / %82.9 / %80.2).
+
+**Eğilim oranı neden düşürüyor.** Eğrinin kendisi doğrusal bir eğilimi ayırıyor: modelde oturuma özel bir eğilim terimi var ve S0 başta ve sonda oynanıyor. Etki başka yerden geliyor: 4. ve 5. bloğun değerleri, ilk üç bloğun ham puanı karşılaştırılarak seçiliyor ve S0 her zaman ilk oynanan. Eğilim yukarıysa iki komşu bir-iki blokluk avansla başlıyor, "en iyi" daha sık bir komşu çıkıyor ve oturum S0'dan uzağı test ediyor. Bunu ayrı bir koşuyla sınadım: ilk üç blok karşılaştırılmadan önce eğilim puanlardan çıkarılırsa oran, eğilim ne kadar büyük olursa olsun eğilimsiz durumla aynı kalıyor.
+
+| Doğrusal eğilim (blok başına) | Şimdiki protokol | İlk üç blok eğilim çıkarılarak karşılaştırılırsa |
+|---|---|---|
+| 0 | %85.8 / %83.4 / %80.1 | %85.8 / %83.4 / %80.1 |
+| +%1.8 (ölçülen) | %82.8 / %80.9 / %78.3 | %85.8 / %83.3 / %80.1 |
+| +%3.6 | %80.6 / %79.9 / %77.7 | %86.0 / %83.3 / %80.1 |
+
+Düz oyuncu, 1000 koşu, "değiştirme" payı 1 / 2 / 3 oturumda. Bir çekince: simülasyonda bu düzeltme eğilimin ortalamasını bilerek yapılıyor. Uygulamada o sayının bir yerden gelmesi gerekir: önceki oturumların ölçülen eğilimi, ilk oturumda ise sabit bir değer.
+
+**Eğilimin biçimi ve oturum ortasında üçüncü bir S0 bloğu** (`npm run simulate:trend`; dört koşu, her biri 8–13 dakika). Üç biçim denendi; üçü de 1. ve 6. blok arasında aynı toplam artışı verir: doğrusal, logaritmik (`ln(1 + sıra)`) ve hızlı doyan (ilk bloktan sonra artışın %63'ü, ikinciden sonra %86'sı tamam). Altı düzen:
+
+- Şimdiki: 6 blok.
+- 6 blok + planlamada eğilim düzeltmesi (yukarıdaki).
+- 7 blok: S0, iki komşu, **S0**, iki kapanış değeri, S0.
+- 7 blok + eğri eğilim terimi: modele oturuma özel ikinci bir eğilim terimi (sıranın karesi) eklenir. Üç S0 bloğu bu terimi ölçülebilir kılar; altı blokluk oturumda S0 yalnızca başta ve sonda olduğu için ölçülemez.
+- 7 blok + eğri terim + planlama düzeltmesi.
+- 6 blok, 5. blok yerine S0 (süre uzamasın diye bir test değerinden vazgeçmek).
+
+Düz oyuncu, "değiştirme" payı (%), 1 / 2 / 3 oturum; 1000 koşu:
+
+| Düzen | Doğrusal | Logaritmik | Hızlı doyan |
+|---|---|---|---|
+| Şimdiki: 6 blok | 82.8 / 80.9 / 78.3 | 78.7 / 75.5 / 70.4 | **74.0 / 68.4 / 59.2** |
+| 6 blok + planlama düzeltmesi | 85.8 / 83.3 / 80.1 | 81.3 / 77.0 / 71.7 | 75.6 / 69.6 / 59.8 |
+| 7 blok | 82.2 / 81.4 / 79.4 | 80.3 / 77.2 / 72.0 | 78.5 / 71.8 / 66.3 |
+| 7 blok + eğri eğilim terimi | 82.9 / 81.9 / 78.7 | 82.4 / 81.4 / 78.5 | 82.8 / 82.1 / 78.5 |
+| 7 blok + eğri terim + planlama düzeltmesi | 84.3 / 83.5 / 80.0 | 83.5 / 82.8 / 80.1 | 83.3 / 82.9 / 79.2 |
+| 6 blok, 5. blok yerine S0 | 81.4 / 83.5 / 81.6 | 76.0 / 80.0 / 75.4 | 69.6 / 74.5 / 67.5 |
+
+Tepesi S0'a yakın oyuncu: cevabın saçılması (±%, 1 / 2 / 3 oturum) ve aralığın gerçek tepeyi içerme oranı (%); 200 koşu:
+
+| Düzen | Doğrusal | Logaritmik | Hızlı doyan |
+|---|---|---|---|
+| Şimdiki: 6 blok | ±13.2 / 10.8 / 8.0; 70 / 72 / 72 | ±14.5 / 11.5 / 9.0; 68 / 72 / 72 | ±15.6 / 12.1 / 9.6; 71 / 73 / 72 |
+| 7 blok + eğri eğilim terimi | ±14.6 / 10.4 / 8.2; 69 / 68 / 71 | ±14.0 / 10.3 / 7.4; 69 / 70 / 74 | ±15.4 / 10.7 / 7.5; 70 / 72 / 79 |
+| 7 blok + eğri terim + planlama düzeltmesi | ±13.9 / 10.4 / 8.3; 69 / 66 / 71 | ±13.9 / 10.5 / 7.9; 71 / 68 / 73 | ±14.2 / 10.5 / 8.1; 71 / 72 / 78 |
+| 6 blok, 5. blok yerine S0 | ±15.5 / 12.5 / 9.1; 70 / 64 / 71 | ±15.3 / 12.1 / 9.4; 72 / 68 / 72 | ±17.3 / 13.9 / 10.2; 71 / 71 / 74 |
+
+Gerçek fark (optimum S0 × 1.6 ve S0 ÷ 1.6): **tek oturumda** "değiştirme" denerek kaçırılan pay (%), ×1.6 / ÷1.6; 200 koşu. İki oturumda bütün düzenlerde en çok %6, üç oturumda %0–1.
+
+| Düzen | Doğrusal | Logaritmik | Hızlı doyan |
+|---|---|---|---|
+| Şimdiki: 6 blok | 14.5 / 10.0 | 12.0 / 7.5 | 11.5 / 7.5 |
+| 6 blok + planlama düzeltmesi | 18.5 / 13.0 | 12.5 / 10.5 | 13.0 / 9.5 |
+| 7 blok | 11.5 / 9.0 | 10.5 / 7.5 | 9.0 / 7.0 |
+| 7 blok + eğri eğilim terimi | 14.5 / 9.5 | 12.0 / 8.5 | 11.5 / 9.0 |
+| 7 blok + eğri terim + planlama düzeltmesi | 19.5 / 11.5 | 15.0 / 12.0 | 14.0 / 11.5 |
+| 6 blok, 5. blok yerine S0 | 27.0 / 21.0 | 22.0 / 16.0 | 17.0 / 14.5 |
+
+Okumam:
+
+1. **Eğilim doğrusal değilse şimdiki protokol düz oyuncuya çok daha sık "değiştir" diyor ve oturum arttıkça kötüleşiyor** (hızlı doyan eğilimde %74 → %68 → %59). Öngördüğün şey bu: aradaki bloklar S0'a göre kayırılıyor ve doğrusal eğilim terimi bunu ayıramıyor. Aynı durumda gerçek bir farkın tahmini de kayıyor: optimum S0 × 1.6 iken medyan cevap %3.2–3.8 yukarıda, ÷ 1.6 iken %2.6–7.2 aşağıda.
+2. **Ortadaki S0 bloğu tek başına yetmiyor** (hızlı doyan: %78.5 / %71.8 / %66.3). Eğri eğilim terimiyle birlikte oran biçimden bağımsız oluyor: üç biçimde de yaklaşık %83 / %82 / %78.5. Yukarıdaki kayma da kalkıyor (medyan sapma en çok %2.2, üç oturumda %0.3).
+3. Bedeli bir blok: ilk oturum blok başına 2.6 dakika sürdü, yani oturum 15.6 yerine yaklaşık 18 dakika. Tepesi yakın oyuncuda tek oturumun cevabı biraz daha geniş (doğrusal eğilimde ±%13.2 yerine ±%14.6), üç oturumda aynı.
+4. 5. blok yerine S0 oynamak en kötü seçenek: bir test değeri kaybediliyor, tek oturumda gerçek farkın %15–27'si kaçıyor ve tahmin %17 kayıyor.
+5. Planlama düzeltmesi ayrı bir karar. Doğrusal eğilimde düz oyuncu oranını 3 puan yükseltiyor, ama tek oturumda gerçek farkı kaçırma payını da 0.5–5 puan artırıyor; eğilim doğrusal değilse tek başına işe yaramıyor.
+6. Hangi biçimin doğru olduğunu bu veri söylemiyor: altı blokluk oturumda S0 yalnızca iki kez var. Senin de bulduğun gibi biçim, ilk oturumun tepesini 0.355–0.368 arasında oynatıyor, kazancı değiştirmiyor. Takibin tek oturumda %34 iyileşmesi göreve alışmaya benziyor; alışma genellikle hızlı başlar, yavaşlar. Ama bu bir tahmin, ölçüm değil.
+
+Önerim: sonraki oturumlardan başlayarak **7 blok + eğri eğilim terimi**. Biçimi varsaymak yerine ölçer ve bedeli 2.6 dakikadır. Planlama düzeltmesini önermiyorum: kazancı küçük, bedeli var ve bir sabite dayanıyor. Karar senin; kodda protokol değişmedi. Bu seçenekler şu an yalnızca simülasyonda var (`RunOptions.layout`, `trendTerms`, `planningTrend`). Kabul edersen iki şey gerekir: oturum adımı yedi blok oynar; eski altı blokluk oturum eğri terimi taşıyamadığı için tahmin, eğilim terimi sayısını oturuma göre seçer (ilk oturumun için bir, yenileri için iki).
+
+**Bu çalışmada değişen kod.** `src/search/simulate.ts` (eğilimin biçimi, düzenler, planlama düzeltmesi), `fit.ts` ve `estimate.ts` (isteğe bağlı eğri eğilim terimi; uygulama kullanmıyor), `simulation.test.ts` (dört yeni kip), `config.ts` (ölçülen eğilim), `package.json` (`simulate:trend`). Uygulamanın oynattığı protokol ve verdiği cevap aynı: ilk oturumun sabitlenen sonucu değişmedi.
 
 ## 9 Aralık: kararlarından sonra
 
@@ -244,9 +350,10 @@ Simülasyon
 
 ## Açık sorular ve kararların
 
-1. **Blok düzeyindeki saçılma.** Karar: ilk gerçek oturumlardan ölçülecek (S0'ın iki bloğu ve eğrinin artıkları). Artıklar bootstrap'in öngördüğünden büyükse aralık artıklara göre genişletilecek. Aynı çalışmada şu ek koşul simülasyonda denenecek: S0, tepe konumunun %80 aralığının içindeyse sonuç "değiştirme" olsun. İki seçenek için düz oyuncu oranı ve gerçek farkı yakalama oranı (optimum × 1.6 ve ÷ 1.6) yan yana raporlanacak; kararı sen vereceksin. Kazancın, T aynı veriden seçildiği için iyimser çıkıp çıkmadığına da bakılacak. **Yapılmadı; gerçek oturum bekliyor.** Karşılaştırmanın bugünkü tabanı yukarıdaki tabloda: tek oturumda ×1.6'da 37, ÷1.6'da 27 koşu "değiştirme" diyor.
-2. **Düz oyuncu ölçütü.** Karar: şimdilik böyle kalsın; 1. sorudaki düzeltmeden sonra 1000 koşuda ve üç noktada da aranacak. **Yeni durum:** 4. ve 5. bloğun karıştırılmasından sonra 3 oturum noktası 159/200 ve test kırmızı (Simülasyon bölümü). Eşiğe dokunmadım.
+1. **Blok düzeyindeki saçılma.** (10 Aralık: ilk oturumda bootstrap %4.4, artıklar %5.4, 2 serbestlik derecesi; kanıt yok. Kararın: düzeltme şimdi eklenmesin, oturum sayısı artınca yeniden ölçülsün. Ek koşulun simülasyonu, kazancın iyimserliği ve 2. sorudaki 1000 koşu bu düzeltmeyle birlikte bekliyor.) Önceki karar: ilk gerçek oturumlardan ölçülecek (S0'ın iki bloğu ve eğrinin artıkları). Artıklar bootstrap'in öngördüğünden büyükse aralık artıklara göre genişletilecek. Aynı çalışmada şu ek koşul simülasyonda denenecek: S0, tepe konumunun %80 aralığının içindeyse sonuç "değiştirme" olsun. İki seçenek için düz oyuncu oranı ve gerçek farkı yakalama oranı (optimum × 1.6 ve ÷ 1.6) yan yana raporlanacak; kararı sen vereceksin. Kazancın, T aynı veriden seçildiği için iyimser çıkıp çıkmadığına da bakılacak. **Yapılmadı; gerçek oturum bekliyor.** Karşılaştırmanın bugünkü tabanı yukarıdaki tabloda: tek oturumda ×1.6'da 37, ÷1.6'da 27 koşu "değiştirme" diyor.
+2. **Düz oyuncu ölçütü.** Karar: şimdilik böyle kalsın; 1. sorudaki düzeltmeden sonra 1000 koşuda ve üç noktada da aranacak. **Yeni durum:** 4. ve 5. bloğun karıştırılmasından sonra 3 oturum noktası 159/200 ve test kırmızı (Simülasyon bölümü). Eşiğe dokunmadım. **10 Aralık:** ölçülen eğilimle 154 / 157 / 157 (200 koşu); test iki noktada da kırmızı. Eşik yine aynı.
 3. **Tek oturumda aralık uca dayanırsa.** Karar: ayrıca uyar. Yapıldı; bir ayrımla, aşağıda "Onayını bekleyen" başlığında.
-4. **Ağırlıklar (C).** İlk oturumun raporundan sonra.
-5. **Isınma.** İlk oturumun raporundan sonra: flick'in ilk ve son üçte birini karşılaştıracağım.
+4. **Ağırlıklar (C).** İlk oturumun raporundan sonra. **Kararın (10 Aralık):** şimdilik kalsın, üç oturumdan sonra bakılacak; sonuç ekranında her alt puanın eğrisi ayrı görünsün (Faz 5'te yapıldı).
+5. **Isınma.** İlk oturumun raporundan sonra: flick'in ilk ve son üçte birini karşılaştıracağım. **10 Aralık:** karşılaştırıldı; ilk 12 deneme son 12'den yavaş değil, 10 denemelik ısınma yetiyor.
 6. **Ağırlık ayarı ekranı.** Karar: Faz 5'te. Prompt'un Faz 5 listesine eklendi.
+7. **Üçüncü S0 bloğu ve eğri eğilim terimi (yeni, 10 Aralık).** Simülasyon sonucu ve önerim "10 Aralık" bölümünde; karar senin.

@@ -267,7 +267,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 
 **Dönüş puanı:** `1 / medyan süre`. Süre, hedefin belirmesinden isabete kadardır (saniye); kalkıştan isabete kadar değil (Bölüm 11, D).
 
-**Blok bileşik puanı:** her alt puan, o oturumdaki puanlı blokların ortalamasına bölünerek 1.0 çevresine getirilir, sonra ağırlıklı toplanır. Varsayılan ağırlıklar: flick 0.70, takip 0.20, dönüş 0.10. Ayarlardan değiştirilebilir; ayar ekranı Faz 5'te gelir. Ağırlıklar ilk gerçek oturumun raporundan sonra gözden geçirilecek; o yüzden sonuç her alt puanın sens'e göre değişimini ayrı ayrı gösterir (Bölüm 14).
+**Blok bileşik puanı:** her alt puan, o oturumdaki puanlı blokların ortalamasına bölünerek 1.0 çevresine getirilir, sonra ağırlıklı toplanır. Varsayılan ağırlıklar: flick 0.70, takip 0.20, dönüş 0.10. Ayarlardan değiştirilebilir; ayar ekranı Faz 5'te gelir. Ağırlıklar üç gerçek oturumdan sonra gözden geçirilecek (karar: 10 Aralık 2026). İlk oturumda alt puanlar ayrı yönlere çekti (flick alt uca, dönüş üst uca, takip 0.39'a), ama hiçbirinin kazanç aralığı sıfırın dışında değil; o yüzden sonuç her alt puanın sens'e göre eğrisini ayrı ayrı gösterir (Bölüm 14).
 
 **Bir bloğun puanlanması için** en az 18 puana giren flick denemesi, 5 saniye kararlı izleme ve 3 dönüş gerekir. Üç alt puandan biri hesaplanamıyorsa blok eğriye girmez.
 
@@ -284,7 +284,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 
 **Kayıt, dışa aktarma ve test blokları:**
 
-- "Ham bloğu dosyaya aktar" düğmesi seçili bloğu bütün mouse olayları ve takip örnekleriyle tek bir JSON dosyasına yazar. Dosya tarayıcının indirilenler klasörüne iner; hiçbir yere gönderilmez. Gerçek blokların dosyaları proje klasöründe `faz3/` altında tutulur; kalkış tanımı bunlarla ayarlanır ve bunlar birim testlerinde fikstür olur.
+- "Ham bloğu dosyaya aktar" düğmesi seçili bloğu bütün mouse olayları ve takip örnekleriyle tek bir JSON dosyasına yazar. Dosya tarayıcının indirilenler klasörüne iner; hiçbir yere gönderilmez. Gerçek blokların dosyaları proje klasöründe `faz3/` altında tutulur; kalkış tanımı bunlarla ayarlanır ve bunlar birim testlerinde fikstür olur. İlk gerçek oturumun dosyası `faz4/` altındadır; sonucu birim testinde sabittir.
 - Adres `?test-hooks` ile açılırsa sayfa iç nesnelerini uçtan uca teste açar; normal açılışta bunlar yoktur. O sayfada kaydedilen bloklar test bloğu olarak işaretlenir, normal açılan sayfada görünmez ve hiçbir sonuca girmez.
 - Profil silinince blokları ve oturumları da silinir; onay kutusu bunu söyler. Bloklar başka hiçbir yolla silinmez.
 - Oturum blokları "Deneme bloğu" listesinde gösterilmez; deneme blokları hiçbir tahmine girmez. Test kipinde (`?test-hooks`) kaydedilen oturumlar normal açılan sayfada görünmez ve tahmine girmez.
@@ -293,7 +293,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 
 ## 13. Sens arama protokolü
 
-**Bir oturum = 6 blok, yaklaşık 18–20 dakika.** S0 = şu an oynadığım sens. T = o ana kadarki birleşik tahmin.
+**Bir oturum = 6 blok, yaklaşık 16 dakika** (ilk gerçek oturum 15.6 dakika sürdü; ölçülmeden önceki tahmin 18–20 dakikaydı). S0 = şu an oynadığım sens. T = o ana kadarki birleşik tahmin.
 
 | Blok | İlk oturum | Sonraki oturumlar |
 |---|---|---|
@@ -411,15 +411,16 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
   - Tepesi olmayan (düz) oyuncuda vakaların en az %80'inde sonuç "değiştirme" olur.
   - Tepe test aralığının dışındaysa uygulama "aralığı genişlet" der.
 - [ ] Testi geçirmek için gürültüyü azaltma ya da eşikleri gevşetme. Geçmiyorsa nedenini raporla.
-- [ ] Sanal oyuncu: 1.25 sens, 800 DPI; denemeleri iki gerçek bloğumdaki gibi saçılır. Performansın sens'e bağlılığı `ln(performans) = −0.45 × ln(sens / optimum)²`, bloğun tümünü oynatan saçılma %3; ikisi de varsayımdır, ölçülmedi. Daralma ve kapsama, optimumun her koşuda S0'ın ±%25 (ln) çevresinden çekildiği senaryoda aranır; "genişlet" optimum S0 × 3 ve S0 ÷ 3 iken aranır.
-- [ ] Düz oyuncu ölçütü şimdilik 1 ve 3 oturum noktalarında aranır. (9 Aralık 2026, 4. ve 5. blok karıştırıldıktan sonra: 200 koşuda %81.5 / %80.0 / %79.5; 3 oturum noktası ölçütün bir koşu altında ve test kırmızı. 1000 koşuda %85.5 / %82.9 / %80.2. Eşik değişmedi.)
+- [ ] Sanal oyuncu: 1.25 sens, 800 DPI; denemeleri iki gerçek bloğumdaki gibi saçılır. Performansın sens'e bağlılığı `ln(performans) = −0.45 × ln(sens / optimum)²`, bloğun tümünü oynatan saçılma %3; ikisi de varsayımdır, ölçülmedi. Oturum içi eğilim ilk gerçek oturumdan ölçüldü: S0'ın iki bloğu arasında bileşik +%9.4, yani blok başına +%1.8; simülasyon bu ortalamayı kullanır (önce 0'dı). Eğilimin oturumdan oturuma yayılımı (±%1) ölçülmedi, varsayımdır. Daralma ve kapsama, optimumun her koşuda S0'ın ±%25 (ln) çevresinden çekildiği senaryoda aranır; "genişlet" optimum S0 × 3 ve S0 ÷ 3 iken aranır.
+- [ ] Düz oyuncu ölçütü şimdilik 1 ve 3 oturum noktalarında aranır. (9 Aralık 2026, 4. ve 5. blok karıştırıldıktan sonra: 200 koşuda %81.5 / %80.0 / %79.5; 3 oturum noktası ölçütün bir koşu altında ve test kırmızı. 1000 koşuda %85.5 / %82.9 / %80.2. Eşik değişmedi. 10 Aralık 2026, ölçülen eğilimle: 200 koşuda %77.0 / %78.5 / %78.5, test iki noktada da kırmızı; 1000 koşuda %82.8 / %80.9 / %78.3. Eşik yine değişmedi.)
 - [ ] Faz 4'ün oturum ekranı Faz 5'in sonuç ekranı değildir: grafik, DPI karşılıkları ve konsol komutu Faz 5'te gelir.
 - [ ] **Dur.** İlk gerçek oturumu ben yapacağım.
-- [ ] İlk gerçek oturumlardan sonra blok düzeyindeki saçılmayı ölç: S0'ın iki bloğu ve eğrinin artıkları. Artıklar bootstrap'in öngördüğünden büyükse aralığı artıklara göre genişlet.
+- [ ] İlk gerçek oturumlardan sonra blok düzeyindeki saçılmayı ölç: S0'ın iki bloğu ve eğrinin artıkları. Artıklar bootstrap'in öngördüğünden büyükse aralığı artıklara göre genişlet. (İlk oturum: bootstrap'in öngördüğü blok başına saçılma %4.4, eğrinin artıkları %5.4, 2 serbestlik derecesi. Fazladan saçılmaya kanıt yok; düzeltme eklenmedi. Oturum sayısı artınca yeniden ölçülecek; aşağıdaki üç madde o zamana kadar bekler.)
 - [ ] Aynı çalışmada şu ek koşulu simülasyonda dene: S0, tepe konumunun %80 aralığının içindeyse sonuç "değiştirme" olsun. İki seçenek için düz oyuncu oranını ve gerçek farkı yakalama oranını (optimum S0 × 1.6 ve S0 ÷ 1.6) yan yana raporla; kararı ben veririm.
 - [ ] Kazanç T sabitken hesaplanıyor ve T aynı veriden seçiliyor; kazancın bu yüzden iyimser çıkıp çıkmadığına bak.
 - [ ] Bu düzeltmeden sonra düz oyuncu ölçütünü 1000 koşuda ve üç noktada da (1, 2 ve 3 oturum) ara.
-- [ ] İlk oturumun raporundan sonra: ağırlıklar (her alt puanın tepesine bakarak) ve 10 denemelik ısınmanın sens değişimine yetip yetmediği (flick'in ilk ve son üçte biri).
+- [ ] İlk oturumun raporundan sonra: ağırlıklar (her alt puanın tepesine bakarak) ve 10 denemelik ısınmanın sens değişimine yetip yetmediği (flick'in ilk ve son üçte biri). (10 Aralık 2026: ağırlıklar üç oturumdan sonraya kaldı. Isınma: blokların ilk 12 flick'i son 12'sinden yavaş değil; 10 deneme yetiyor.)
+- [ ] Eğilim doğrusal değilse aradaki bloklar S0'a göre kayırılır. Eğilimin biçimi (doğrusal, logaritmik, hızlı doyan) ve oturum ortasına üçüncü bir S0 bloğu simülasyonda denendi (`npm run simulate:trend`); sonuç `FAZ4_RAPOR.md`'de. Protokol değişmedi; karar bende.
 
 **Faz 5 — Sonuç ve geçmiş**
 
