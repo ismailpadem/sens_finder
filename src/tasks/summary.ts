@@ -40,6 +40,12 @@ export interface FlickGroupSummary {
   medianReactionMs: number | null;
   /** Shortest reaction time among the trials that count. */
   minReactionMs: number | null;
+  /**
+   * Trials that count although the hand was still moving when the target appeared: their launch
+   * was found above a raised tremor level and is less certain. They are scored; their share is shown.
+   */
+  noisy: number;
+  noisyFraction: number | null;
 }
 
 export interface FlickConditionSummary extends FlickGroupSummary {
@@ -79,6 +85,7 @@ function flickGroup(trials: readonly FlickTrialRecord[]): FlickGroupSummary {
   const counted = trials.filter((t) => t.discarded === null);
   const hits = counted.filter((t) => t.shot?.hit === true).length;
   const reactions = counted.map((t) => t.reactionMs).filter(notNull);
+  const noisy = counted.filter((t) => t.launch?.noisy === true).length;
   return {
     trials: counted.length,
     hits,
@@ -86,6 +93,8 @@ function flickGroup(trials: readonly FlickTrialRecord[]): FlickGroupSummary {
     medianMovementMs: median(counted.map((t) => t.movementMs).filter(notNull)),
     medianReactionMs: median(reactions),
     minReactionMs: reactions.length > 0 ? Math.min(...reactions) : null,
+    noisy,
+    noisyFraction: counted.length > 0 ? noisy / counted.length : null,
   };
 }
 

@@ -182,8 +182,9 @@ export function BlockResult({ block, blocks }: { block: BlockRecord; blocks: Pic
             </table>
             <p className="note" data-flick-note>
               Sayılan deneme {summary.flick.trials} / {summary.flick.planned}; atılan {withReasons(summary.flick.discarded, summary.flick.discardedBy)}. En kısa
-              tepki süresi {ms(summary.flick.minReactionMs)}. Isınma: {summary.warmup.hits} / {summary.warmup.trials} isabet (puansız), atılan{' '}
-              {withReasons(summary.warmup.discarded, summary.warmup.discardedBy)}.
+              tepki süresi {ms(summary.flick.minReactionMs)}. Hedef belirirken el hareket hâlindeydi (kalkış daha belirsiz): {summary.flick.noisy} /{' '}
+              {summary.flick.trials} deneme ({pct(summary.flick.noisyFraction)}); bunlar sayılır. Isınma: {summary.warmup.hits} / {summary.warmup.trials} isabet
+              (puansız), atılan {withReasons(summary.warmup.discarded, summary.warmup.discardedBy)}.
             </p>
           </>
         ) : null}

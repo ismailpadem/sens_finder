@@ -217,18 +217,21 @@ Her görevden önce ekranın ortasında yönerge kartı çıkar; tıklayınca g�
 5. Titreme düzeyi o denemede, hedef belirmeden önceki 200 ms'den ölçülür (başlangıç tıklamasından sonraki ilk 100 ms hariç): pencere başına net sayımın mutlak değerinin 0.9 kantili. Bunun 1.5 katı alt düzeyi (%25) aşıyorsa alt düzey ona yükseltilir.
 6. Yavaş hareketlerde pencere, alt düzey en az 6 sayım edecek kadar genişler (en çok 41 ms).
 7. Tek raporla ya da tam hızla başlayan harekette kalkış, ilk ileri sayımın damgasıdır.
+8. Asıl hareketten önceki yavaş sürünme (60 ms'de 6 sayım gibi) kalkış sayılmaz; titremeden ayırt edilemez.
 
-Bu tanım benim ilk önerimden bir noktada ayrılır. Önerim, hızın bir eşiğin (tepe hızın %10'u ile titreme düzeyinden büyük olanı) altına son indiği andı. Onun yerine yükselişteki iki noktadan geriye uzatma kullanılır: sabit oranlı eşik kalkışı hareketin süresiyle orantılı geç gösterir ve küçük hareketlerde titremeyle aşılır. Tanım ve sabitleri geçicidir: ham blok dosyalarındaki gerçek veriyle ayarlanır ve aşağıdaki ölçütleri iki gerçek blokta geçince kesinleşir. Sabitlerin hepsi `src/config.ts` içindedir.
+Bu tanım benim ilk önerimden bir noktada ayrılır. Önerim, hızın bir eşiğin (tepe hızın %10'u ile titreme düzeyinden büyük olanı) altına son indiği andı. Onun yerine yükselişteki iki noktadan geriye uzatma kullanılır. İki gerçek blokta karşılaştırıldı: medyan fark 0–2 ms, ama eşik geçişi denemelerin onda birinde 26–46 ms'den fazla, en çok 70 ms geç kalıyor. Geriye uzatma kalır. Sabitlerin hepsi `src/config.ts` içindedir.
 
 Kalkış tanımının kabul ölçütleri:
 
 - Tepki süreleri hiçbir sınıra yığılmıyor.
 - "Erken hareket" blok başına en çok birkaç deneme.
 - Geçerli denemelerde 120 ms altı tepki yok.
-- Temiz bir harekete yapay titreme eklenince başlangıç 5 ms'den fazla kaymıyor.
+- Temiz bir harekete yapay titreme eklenince başlangıç: ±1 sayımlık titremede her uzaklıkta en çok 5 ms, ±2 sayımlık titremede 2.5° ve altındaki hareketlerde en çok 8 ms kayıyor.
 - Yavaş başlayan mikro harekette başlangıç geç kalmıyor.
 
-Sentetik veride ölçülen (9 Aralık 2026): ±1 sayımlık titremede kayma her uzaklıkta 5 ms'nin içinde. ±2 sayımlık titremede 8°'den itibaren 3 ms'nin içinde; 2.5°'de 6 ms'ye, 1°'de 8 ms'ye çıkıyor. Dördüncü ölçüt bu son iki durumda tutmuyor; karar gerçek titreme düzeyi ölçüldükten sonra verilecek.
+Tanım iki gerçek blokta (9 Aralık 2026; `faz3/` klasöründeki ham dosyalar) bu ölçütleri geçti ve kesinleşti. Eski tanımla kaydedilen blokta 18 "erken hareket"in hepsi kalktı: flick tepkileri en az 172 ms, medyan 232 ms. Yeni blokta atılan deneme yok, tepkiler 207–283 ms. Hiçbir sınırda yığılma yok. Bu iki dosya birim testlerinde fikstürdür.
+
+**Titreme düzeyi yüksek denemeler.** Gerçek veride tipik titreme pencere başına 1 sayımdır (medyan). Beklemelerin yaklaşık onda birinde ise el, hedef belirirken hâlâ belirgin hareket eder (200 ms'de 100–470 sayım). Alt düzeyin titreme yüzünden yükseltildiği denemeler işaretlenir; bu denemelerde kalkış daha belirsizdir. Puana girerler; payları blok raporunda görünür. Sonuç hesaplanırken bu denemeler çıkarılınca tepenin değişip değişmediğine de bakılır.
 
 **Atılan ve işaretli denemeler:**
 
@@ -370,7 +373,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - [ ] Tek sens ile "deneme bloğu" modu.
 - [ ] **Dur.** Deneme bloğunu oynayıp görev akışını onaylayacağım; puanlama onun üstüne kurulur.
 - [ ] Durak sonrası: kalkış tanımı, ham blok dışa aktarma, atılan deneme sayımları, test bloğu işareti, hedef rengi (Bölüm 8, 11, 12). **Dur.** İlk bloğu dışa aktarıp `faz3/` klasörüne koyacağım, sonra yeni bir blok oynayıp onu da aktaracağım.
-- [ ] Kalkış tanımını bu iki bloğun gerçek verisiyle ayarla, dosyaları birim testlerine fikstür yap. Bölüm 12'deki kabul ölçütleri iki blokta da geçiyorsa Faz 4'e başla; geçmiyorsa raporla.
+- [ ] Kalkış tanımını bu iki bloğun gerçek verisiyle ayarla, dosyaları birim testlerine fikstür yap. Bölüm 12'deki kabul ölçütleri iki blokta da geçiyorsa Faz 4'e başla; geçmiyorsa raporla. (9 Aralık 2026: geçti; sabitler değişmedi.)
 - [ ] Takip: kayıtlı örneklerden, hatanın ne kadarının yön değişiminden sonraki ilk 400 ms'de biriktiğini hesapla. Pay %60'ı aşıyorsa görev izlemeyi değil tepkiyi ölçüyor demektir; o zaman bacak süresini uzatmayı (örneğin 0.6–1.6 s) öner. Karar bende.
 
 **Faz 4 — Puanlama ve arama**

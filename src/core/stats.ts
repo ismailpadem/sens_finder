@@ -21,8 +21,12 @@ export function quantileSorted(sortedValues: readonly number[], p: number): numb
   return sortedValues[index] ?? null;
 }
 
+/** The middle value; with an even number of values, the mean of the two in the middle. */
 export function median(values: readonly number[]): number | null {
-  return quantileSorted(sorted(values), 0.5);
+  const s = sorted(values);
+  const n = s.length;
+  if (n === 0) return null;
+  return n % 2 === 1 ? s[(n - 1) / 2]! : (s[n / 2 - 1]! + s[n / 2]!) / 2;
 }
 
 /** (max - min) / mean, or null when it is undefined. */

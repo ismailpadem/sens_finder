@@ -283,3 +283,35 @@ Uçtan uca testi koşturmamı istersen CS2 kapalıyken söylemen yeterli.
 2. Yukarıdaki sekiz okuma ve seçim: hangileri kalsın?
 3. 1d'nin dördüncü ölçütü (5 ms): güçlü titremede 1°–2.5°'lik hareketlerde tutmuyor. Gerçek titreme düzeyini görünce yeniden soracağım.
 
+## Kapanış (9 Aralık 2026, iki ham dosyadan sonra)
+
+İki ham blok dosyası `faz3/` klasöründe ve birim testlerinde fikstür (`src/tasks/realBlocks.test.ts`). Dışa aktarma düğmesi Chrome'da çalıştı. Oynanışa itirazın yok.
+
+**Kalkış tanımı gerçek veride.** Senin bağımsız denetiminle aynı sonucu buldum:
+
+| | İlk blok (kural 1 ile kaydedildi) | İkinci blok (kural 2 ile kaydedildi) |
+|---|---|---|
+| Mouse olayı | 82 728 | 70 463 |
+| Kayıttaki "erken hareket" | 18 (flick 13, ısınma 2, dönüş 3) | 0 |
+| Kural 2 ile atılan | 0 | 0 |
+| Flick tepki süresi | en az 172, medyan 232, en çok 444 ms | 207–283 ms, medyan 233 ms |
+| Sınıra yığılma | yok | yok |
+| Hedef belirirken eli hareketli deneme | 48 girişimin 6'sı | 36 denemenin 6'sı |
+
+- Eskiden −25…−19 ms'ye yapışan 10 flick girişiminin tepkileri şimdi 184–444 ms arasında dağılıyor.
+- İkinci blokta ham olaylardan yeniden hesaplanan kalkışlar, oynanırken kaydedilenlerle bire bir aynı.
+- Tipik titreme pencere başına 1 sayım (medyan); bazı beklemelerde el hâlâ yolda (pencere başına onlarca sayım).
+- Sabitleri değiştirmedim: ölçütler iki blokta da geçiyor ve eşik geçişiyle karşılaştırman geriye uzatmayı destekliyor.
+
+**Kararların** (prompt'a işlendi): geriye uzatma kalıyor; 1d'nin dördüncü ölçütü ±1 sayımda 5 ms, ±2 sayımda 2.5° ve altında 8 ms; eli hareketli ("noisy") denemeler puana giriyor ve payları blok özetinde, raporunda ve sonuç kartında görünüyor; %15 kuralı blok düzeyinde; yolun dörtte birini almadan yapılan atış atılıyor; hedef rengi için ayar yok; okumalarım 2, 4, 7 ve 8 kalıyor.
+
+**Bu kapanışta değişenler:**
+
+- `src/tasks/reanalyse.ts`: kayıtlı bir denemenin kalkışını ham olaylardan yeniden bulur. Eski kuralla kaydedilmiş bloklar bugünkü kuralla okunabiliyor.
+- `src/tasks/trackingError.ts`: takip hatasını yön değişiminden sonra geçen süreye göre ayırır. İki blokta ilk 400 ms sürenin %51 ve %49'u, hatanın %67 ve %61'i; pencere içinde ortalama hata 2.84° ve 2.39°, dışında 1.51° ve 1.49°. Senin sayıların.
+- **Medyan hesabı düzeltildi.** Çift sayıda değerde ortadaki iki değerin ortalaması alınıyor; önce üstteki alınıyordu. Blok özetlerindeki medyanlar bu yüzden çok az değişir (ilk blokta flick tepki medyanı 233.6 yerine 231.9 ms). Kare süresi medyanı ve geç kare sınırı bundan etkilenmedi.
+
+**Uçtan uca test:** yine koşturulmadı; süreç listesinde `cs2.exe` vardı. 13 yeni kontrol hâlâ çalıştırılmamış duruyor.
+
+Birim testleri: 26 dosya, 318 test, hepsi geçti. Faz 4 değişikliklerin (dönüşte toplam süre, takipte 0.6–1.6 s bacak ve kararlı izleme hatası, alt puanların ayrı gösterimi) Faz 4 raporunda.
+
