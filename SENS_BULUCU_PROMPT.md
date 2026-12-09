@@ -8,6 +8,8 @@ Güncelleme (9 Aralık 2026): Faz 0 ölçümlerinden sonra kural 3 ile Bölüm 5
 
 Güncelleme (9 Aralık 2026, Faz 2 durağı): ilk gerçek kalibrasyondan sonra Bölüm 6, 8, 9, 10, 11, 14, 15, 16 ve 18 değişti. Dayamalı ölçümler zorunlu olmaktan çıktı. Değişikliklerin listesi `FAZ2_RAPOR.md` dosyasının sonundadır.
 
+Güncelleme (9 Aralık 2026, Faz 3 durağı): ilk gerçek deneme bloğundan sonra Bölüm 8, 11, 12, 13 ve 15 değişti. Hareketin başladığı an yeniden tanımlandı (Bölüm 12, "kalkış"); Faz 3 raporundaki 3–16 numaralı seçimler onaylandı ve ilgili bölümlere işlendi. Değişikliklerin listesi `FAZ3_RAPOR.md` dosyasının "Durak sonrası" bölümündedir.
+
 ## 1. Ne yapıyoruz
 
 - **Ürün:** Bilgisayarımda yerel çalışan bir nişan testi uygulaması. Mouse hareketini CS2 ile bire bir aynı şekilde dönüşe çevirir, beni farklı sens değerlerinde test eder ve hangi sens aralığında en iyi nişan aldığımı ölçümle bulur.
@@ -114,6 +116,7 @@ CS2 ile eşleşme "sayım → derece" üzerinden kurulur. DPI yalnızca cm hesab
 - **Nişangâh:** sahneyle aynı tuvale çizilir ki esnetmede o da essin. Sabit nişangâh; uzunluk, boşluk, kalınlık, renk, nokta ayarlanır.
 - **Sahne:** sade. Koyu nötr zemin, ufuk çizgisi, derinlik hissi için basit bir duvar ya da ızgara. Hedefler yüksek kontrastlı küreler. Silah modeli, efekt, gölge, son işleme yok.
 - **Hedefler:** kameradan 1000 birim uzaktaki küre yüzeyine yerleştirilir; boyut açısal çapla tanımlanır. Vuruş testi ışın–küre kesişimiyle yapılır. Sekme ve dağılma yok; mermi nişangâhın tam ortasına gider.
+- **Hedef rengi nişangâh rengine göre seçilir;** nişangâh, üstüne geldiği hedefte seçilebilmelidir. Turuncu, nişangâh rengine yeterince uzaksa (CIE76 renk farkı en az 120) kalır; değilse adaylardan (turuncu, macenta, sarı) nişangâha en uzak olan kullanılır. Sarı nişangâhta hedef macenta olur. Başlangıç noktası mavi, isabet yeşil, ıska gridir.
 - **Performans:** testler tam ekranda çalışır, kare süreleri kaydedilir. `powerPreference: "high-performance"` iste. Hedef, monitörün yenileme hızında takılmadan çalışmak.
 - **Ekrandaki yazılar:** yönerge ve ilerleme yazıları tuvalin üstündeki ayrı bir katmandadır; esnetilmez. Puanlı deneme sürerken ekranın ortasında yazı olmaz; ilerleme bilgisi kenarda ve küçük durur.
 
@@ -158,11 +161,14 @@ Yeni profilde mevcut sens alanı, eski profildeki el hızını koruyan değerle 
 
 Puanlı hiçbir testte dayama, cetvel ya da sabit mesafe yoktur. Testler serbest elle, kendi tutuşumla yapılır.
 
-**A. Isınma** — 10 flick hedefi, puansız.
+Her görevden önce ekranın ortasında yönerge kartı çıkar; tıklayınca görev başlar. Kart ilk 0.7 saniyede tıklamayı almaz; önceki görevin son tıklaması kartı kapatmasın diye. Tek sens ile oynanan "deneme bloğu"ndaki sens profile yazılmaz.
+
+**A. Isınma** — 10 flick hedefi, puansız. Zaman damgası denetimi (Bölüm 7) burada yapılır. Denetime veri yetmezse ısınma 5 deneme uzar, en çok 4 kez; yine yetmezse denetim geçmemiş sayılır.
 
 **B. Flick** — ana görev, 36 puanlı deneme.
 
-- Akış: ufuk hizasında bir başlangıç noktası belirir, nişangâhı üstüne getirip tıklarım. 300–700 ms rastgele beklemeden sonra hedef belirir. Hedefe gidip tek atış yaparım; isabet de ıska da denemeyi bitirir.
+- Akış: ufuk hizasında bir başlangıç noktası belirir, nişangâhı üstüne getirip tıklarım. 300–700 ms rastgele beklemeden sonra hedef belirir. Hedefe gidip tek atış yaparım; isabet de ıska da denemeyi bitirir. Hedef belirmeden yapılan tıklama yok sayılır.
+- Başlangıç noktası görev boyunca aynı yerde durur. Hedefin uzaklığı ve yönü, başlangıç noktasının merkezinden değil nişangâhın tıklama anındaki yerinden ölçülür; yoksa 1.15° çaplı noktanın kenarından tıklanınca 1°'lik bir hedef 0.5° ya da 1.5° uzakta olurdu.
 - Koşullar: her biri 6 deneme, yarısı sağa yarısı sola, sıra rastgele.
 
 | Koşul | Uzaklık | Hedef çapı |
@@ -176,23 +182,60 @@ Puanlı hiçbir testte dayama, cetvel ya da sabit mesafe yoktur. Testler serbest
 
 - Yön yataydan en fazla ±15° sapar; CS2'de düşmanlar ufuk hizasındadır.
 - 0.57°, 1.15° ve 2.29°, yaklaşık 10 birim çapındaki bir kafanın 1000, 500 ve 250 birim uzaktan görünümüne denk gelir. Kafa ölçüsü yaklaşık bir kabuldür.
-- Hareket süresi (MT) = atış anı − hareketin başladığı an. Tepki süresi ayrı kaydedilir, puana girmez. Tepki süresi 100 ms'den kısaysa deneme atılır ve sona eklenir.
+- Hareket süresi (MT) = atış anı − hareketin başladığı an (kalkış; tanımı Bölüm 12'de). Tepki süresi = kalkış − hedefin belirdiği an; ayrı kaydedilir, puana girmez.
+- **Erken hareket:** kalkış hedef belirdikten sonraki 100 ms içindeyse (ya da hedeften önceyse) deneme atılır ve sona eklenir. Hedef belirirken süren el titremesi tek başına atma nedeni değildir.
+- Süre sınırı 4 saniyedir: atış gelmezse deneme atılır ve sona eklenir. Hedefe doğru hareket bulunamayan atış da atılır. Görev başına en çok 12 yineleme yapılır; aşılırsa blok "eksik" nedeniyle şüpheli olur. Yinelenen deneme aynı uzaklık, yön ve beklemeyle gelir.
+- Bildirim: atıştan sonra hedef 0.15 saniye yeşil (isabet) ya da gri (ıska) kalır. Ses yok. Atılan denemenin nedeni köşede yazar.
 - Yönerge ekranda yazar: "Olabildiğince hızlı ol ama ıskalama."
 
 **C. Takip** — 3 tur, her biri 12 saniye.
 
 - 2.29° çaplı hedef ufuk hizasında sağa sola hareket eder. Açısal hız 12–27°/s (215–250 birim/s koşan bir oyuncunun 500–1000 birim uzaktan görünümü). 0.4–1.2 saniyede bir rastgele yön değişimi, dönüşte kısa yavaşlama.
+- Yön her seferinde tersine döner; dönüşte hız 150 ms içinde doğrusal değişir. Hedef, turun başladığı yerden ±40°'den fazla uzaklaşmaz: sınıra yaklaşınca o bacak önce kısalır, sonra yavaşlar, ama 0.4 saniyenin ve 12°/s'nin altına inmez. Tur, baktığım yerde başlar.
 - Her turun ilk 2 saniyesi puansız.
 - Ölçüm: ortalama açısal hata ve nişangâhın hedef üstünde kaldığı sürenin oranı.
+- Bacak süresi (0.4–1.2 s) ilk gerçek bloktan sonra sorgulandı; karar Bölüm 15'teki hesaba bağlı.
 
 **D. Geniş dönüş** — 6 deneme.
 
-- Hedef 90°, 135° ya da 180° yanda ya da arkada belirir (her açı bir sağ bir sol). Ekrandaki ok yönü gösterir. Hedef çapı 4.59°.
-- Ölçüm: hareket başlangıcından isabete kadar geçen süre. Iska denemeyi bitirmez.
+- Hedef 90°, 135° ya da 180° yanda ya da arkada, ufuk hizasında belirir (her açı bir sağ bir sol). Ekrandaki ok yönü gösterir. Hedef çapı 4.59°.
+- Ölçüm: hareket başlangıcından (kalkış) isabete kadar geçen süre. Iska denemeyi bitirmez.
+- Flick'teki 300–700 ms bekleme, kalkış tanımı ve 100 ms kuralı burada da geçerlidir. Süre sınırı 10 saniyedir.
+- Bir sonraki başlangıç noktası baktığım yere konur; geri dönmem gerekmez. Dönüşler bir yönde üst üste gelebilir (en çok 405°). Bu yüzden yönerge kartı şunu da yazar: "Her denemeden önce mouse'u mousepad'in ortasına al."
+- Ok nişangâhın üstünde, ekran yüksekliğinin %16'sı kadar yukarıda durur; hedef nişangâha 30°'den yakınken gizlenir.
 
 ## 12. Ölçüm ve puanlama
 
-**Her denemede saklanacak ham veri:** sens, `m_yaw`, koşul, hedef konumu ve çapı, zaman damgalı mouse olayları (dx, dy), hedefin belirdiği an, hareket başlangıcı, atış anı, atış hatası (hedef merkezine göre; hareket ekseni boyunca işaretli ve toplam), isabet ya da ıska, denemedeki en uzun kare süresi, "şüpheli" işareti, rastgelelik tohumu.
+**Her denemede saklanacak ham veri:** sens, `m_yaw`, koşul, hedef konumu ve çapı, zaman damgalı mouse olayları (dx, dy), hedefin belirdiği an, hareket başlangıcı (kalkış) ve nasıl bulunduğu, atış anı, atış hatası (hedef merkezine göre; hareket ekseni boyunca işaretli ve toplam), isabet ya da ıska, denemedeki en uzun kare süresi, "şüpheli" işareti, rastgelelik tohumu.
+
+**Hareketin başladığı an (kalkış).** İlk gerçek blokta (9 Aralık 2026) eski tanım tutmadı. O tanım, aralarında 25 ms'den uzun boşluk olmayan sayım dizisinin ilk raporunu başlangıç sayıyordu. Beklerken elim tam durmuyor; aralıksız gelen küçük sayımlar titremeyi asıl harekete bağladı. 69 girişimin 18'i "erken hareket" diye atıldı ve atılan 13 flick'in 10'unda tepki süresi arama penceresinin sınırına (−25…−19 ms) yığıldı. Yeni tanım, titreme sürerken asıl hareketin kalkışını bulur:
+
+1. Her mouse raporu, nişangâhtan hedefe giden eksene izdüşürülür. Hız, 11 ms'lik kayan pencerede eksen boyunca net sayımdır. Bu yalnızca çözümlemedir; saklanan ham olaylar değişmez.
+2. Çapa: hedef belirdikten sonra, hedefe doğru ilerlemenin hedef uzaklığının %25'ine ilk ulaştığı an. Çapa yoksa deneme "hedefe doğru hareket yok" nedeniyle atılır.
+3. Tepe hız, çapaya kadar ulaşılan en yüksek hızdır; sonraki düzeltmeler ve ikinci hamleler tanımı etkilemez.
+4. Yükselişte iki nokta alınır: hızın tepe hızın %25'ini son geçtiği an ve %75'ine ilk ulaştığı an. Kalkış, bu iki noktadan geçen doğrunun hız sıfıra indiği andır.
+5. Titreme düzeyi o denemede, hedef belirmeden önceki 200 ms'den ölçülür (başlangıç tıklamasından sonraki ilk 100 ms hariç): pencere başına net sayımın mutlak değerinin 0.9 kantili. Bunun 1.5 katı alt düzeyi (%25) aşıyorsa alt düzey ona yükseltilir.
+6. Yavaş hareketlerde pencere, alt düzey en az 6 sayım edecek kadar genişler (en çok 41 ms).
+7. Tek raporla ya da tam hızla başlayan harekette kalkış, ilk ileri sayımın damgasıdır.
+
+Bu tanım benim ilk önerimden bir noktada ayrılır. Önerim, hızın bir eşiğin (tepe hızın %10'u ile titreme düzeyinden büyük olanı) altına son indiği andı. Onun yerine yükselişteki iki noktadan geriye uzatma kullanılır: sabit oranlı eşik kalkışı hareketin süresiyle orantılı geç gösterir ve küçük hareketlerde titremeyle aşılır. Tanım ve sabitleri geçicidir: ham blok dosyalarındaki gerçek veriyle ayarlanır ve aşağıdaki ölçütleri iki gerçek blokta geçince kesinleşir. Sabitlerin hepsi `src/config.ts` içindedir.
+
+Kalkış tanımının kabul ölçütleri:
+
+- Tepki süreleri hiçbir sınıra yığılmıyor.
+- "Erken hareket" blok başına en çok birkaç deneme.
+- Geçerli denemelerde 120 ms altı tepki yok.
+- Temiz bir harekete yapay titreme eklenince başlangıç 5 ms'den fazla kaymıyor.
+- Yavaş başlayan mikro harekette başlangıç geç kalmıyor.
+
+Sentetik veride ölçülen (9 Aralık 2026): ±1 sayımlık titremede kayma her uzaklıkta 5 ms'nin içinde. ±2 sayımlık titremede 8°'den itibaren 3 ms'nin içinde; 2.5°'de 6 ms'ye, 1°'de 8 ms'ye çıkıyor. Dördüncü ölçüt bu son iki durumda tutmuyor; karar gerçek titreme düzeyi ölçüldükten sonra verilecek.
+
+**Atılan ve işaretli denemeler:**
+
+- Atılan denemeler (erken hareket, hedefe doğru hareket yok, süre doldu) ham kayıtta nedenleriyle kalır ama puana girmez. Blok başına sayıları nedenleriyle gösterilir.
+- Atılan denemeler planlanan puanlı denemelerin %15'ini aşarsa blok şüpheli olur. Planlanan: 36 flick + 6 dönüş = 42 deneme; ısınma sayılmaz.
+- Deneme işaretleri: sıçrama, sırası bozuk olay (olay anına göre sonuçlandırılan atışta) ve geç kare (deneme sırasında blok medyanının 1.5 katını aşan kare).
+- Sıçrama ve sırası bozuk olay işaretli denemeler puana girmez. Geç kare işaretli deneme, o kare medyanın 3 katını aşıyorsa puana girmez.
 
 **Flick puanı — throughput (bit/s), ISO 9241-9 yaklaşımı:**
 
@@ -204,6 +247,8 @@ Ae_i  = hareket ekseni boyunca gerçekten kat edilen açı
 IDe_i = log2(Ae_i / We_i + 1)
 TP    = ortalama(IDe_i) / ortalama(MT_i)
 ```
+
+Flick puanı iki süreyle de hesaplanır: MT olarak hareket süresi (kalkış → atış) ve toplam süre (hedefin belirmesi → atış). Toplam süre, kalkışın nerede sayıldığına bağlı değildir. Eğri (Bölüm 13) ikisine de uydurulur; iki eğrinin tepesi uyuşmuyorsa uyarı verilir.
 
 Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış da, isabetli ama yavaş atış da puanı düşürür. ISO'daki standart sapma yerine RMS kullanılır; böylece sürekli aşma ya da kısa kalma da hataya dahil olur. Açı farkları için yaw ve pitch farklarını düzlem koordinatı say; hedefler ufka yakın olduğu için yeterlidir.
 
@@ -220,7 +265,13 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - Düzeltme sayısı: hareket başlangıcı ile atış arasındaki hız tepelerinin sayısı.
 - Bu eşikler deneyseldir; ayarlanabilir sabit olarak tut.
 
-**Geçerlilik kontrolleri:** Ham girdi yoksa, zaman damgası denetimi (Bölüm 7) geçmediyse, blok sırasında kilit kaybedildiyse, karelerin %2'sinden fazlası medyan kare süresinin 1.5 katını aştıysa ya da isabet oranı %60'ın altındaysa blok "şüpheli" işaretlenir ve nedeni bana söylenir. Eşik 1.5 kattır, çünkü tek bir kaçan kare neredeyse tam iki kat sürer ve "iki katını aşma" koşuluna takılmayabilir. İsabet %100 ise blok geçerlidir ama "daha hızlı deneyebilirsin" ipucu verilir.
+**Geçerlilik kontrolleri:** Ham girdi yoksa, zaman damgası denetimi (Bölüm 7) geçmediyse, blok sırasında kilit kaybedildiyse, karelerin %2'sinden fazlası medyan kare süresinin 1.5 katını aştıysa, isabet oranı %60'ın altındaysa, atılan denemeler planlananın %15'ini aştıysa ya da yineleme sınırı dolduğu için denemeler eksik kaldıysa blok "şüpheli" işaretlenir ve nedeni bana söylenir. Eşik 1.5 kattır, çünkü tek bir kaçan kare neredeyse tam iki kat sürer ve "iki katını aşma" koşuluna takılmayabilir. İsabet %100 ise blok geçerlidir ama "daha hızlı deneyebilirsin" ipucu verilir. Yarıda bırakılan blok o ana kadarki kaydıyla saklanır ve şüpheli işaretlenir; ilk denemeden önce bırakılırsa kayıt tutulmaz.
+
+**Kayıt, dışa aktarma ve test blokları:**
+
+- "Ham bloğu dosyaya aktar" düğmesi seçili bloğu bütün mouse olayları ve takip örnekleriyle tek bir JSON dosyasına yazar. Dosya tarayıcının indirilenler klasörüne iner; hiçbir yere gönderilmez. Gerçek blokların dosyaları proje klasöründe `faz3/` altında tutulur; kalkış tanımı bunlarla ayarlanır ve bunlar birim testlerinde fikstür olur.
+- Adres `?test-hooks` ile açılırsa sayfa iç nesnelerini uçtan uca teste açar; normal açılışta bunlar yoktur. O sayfada kaydedilen bloklar test bloğu olarak işaretlenir, normal açılan sayfada görünmez ve hiçbir sonuca girmez.
+- Profil silinince blokları da silinir; onay kutusu bunu söyler. Bloklar başka hiçbir yolla silinmez.
 
 ## 13. Sens arama protokolü
 
@@ -246,6 +297,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - Adaylar 15–100 cm/360 aralığının dışına çıkmaz.
 - Sırası belli olmayan bloklar rastgele sıralanır.
 - **Kör test:** blok sırasında sens değeri ve çarpanı gösterilmez, yalnızca "Blok 3/6" yazar. Değerler oturum sonunda açıklanır.
+- **Eşit zorluk:** bir oturumdaki bloklar eşit zorluktadır. Flick'te aynı uzaklık ve eğim kümesi, takipte aynı bacak (hız, süre) kümesi kullanılır; sıra karıştırılır, yön aynalanır.
 - Bloklar arasında 25 saniyelik mola (geri sayım, atlanabilir).
 - Oturum yarıda kesilirse biten bloklar saklanır.
 
@@ -317,10 +369,14 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - [ ] Ham deneme kaydı, IndexedDB'ye yazma.
 - [ ] Tek sens ile "deneme bloğu" modu.
 - [ ] **Dur.** Deneme bloğunu oynayıp görev akışını onaylayacağım; puanlama onun üstüne kurulur.
+- [ ] Durak sonrası: kalkış tanımı, ham blok dışa aktarma, atılan deneme sayımları, test bloğu işareti, hedef rengi (Bölüm 8, 11, 12). **Dur.** İlk bloğu dışa aktarıp `faz3/` klasörüne koyacağım, sonra yeni bir blok oynayıp onu da aktaracağım.
+- [ ] Kalkış tanımını bu iki bloğun gerçek verisiyle ayarla, dosyaları birim testlerine fikstür yap. Bölüm 12'deki kabul ölçütleri iki blokta da geçiyorsa Faz 4'e başla; geçmiyorsa raporla.
+- [ ] Takip: kayıtlı örneklerden, hatanın ne kadarının yön değişiminden sonraki ilk 400 ms'de biriktiğini hesapla. Pay %60'ı aşıyorsa görev izlemeyi değil tepkiyi ölçüyor demektir; o zaman bacak süresini uzatmayı (örneğin 0.6–1.6 s) öner. Karar bende.
 
 **Faz 4 — Puanlama ve arama**
 
-- [ ] Puanlama fonksiyonları (Bölüm 12) ve sentetik veriyle birim testleri.
+- [ ] Puanlama fonksiyonları (Bölüm 12) ve sentetik veriyle birim testleri. Flick puanı iki süreyle; atılan ve işaretli denemeler Bölüm 12'deki kurallarla puan dışında.
+- [ ] Bir oturumdaki bloklar eşit zorlukta (Bölüm 13).
 - [ ] Oturum protokolü, kör test, molalar (Bölüm 13).
 - [ ] Eğri uydurma, bootstrap, karar kuralları.
 - [ ] Simülasyon testi. Gerçek en iyi sens'i bilinen sanal bir oyuncu modeli kur (ters U biçimli, gürültülü performans). Gürültüyü, tek oturumun önerisi yaklaşık ±%10–15 oynayacak düzeyde ayarla. Protokolü 200 kez koştur. Beklenenler:

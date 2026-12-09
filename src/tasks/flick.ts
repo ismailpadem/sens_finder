@@ -12,7 +12,7 @@ import { TASKS } from '../config';
 import type { InputCore, MoveInfo } from '../input/inputCore';
 import type { ButtonInfo } from '../input/recorder';
 import { offsetDirection, rayHitsTarget } from './geometry';
-import { findMovementStart } from './movement';
+import { axisToTarget, findLaunch, type Launch } from './movement';
 import type { Rng } from './rng';
 import type { Direction, SceneModel, TargetModel } from './scene';
 import { resolveShot, type PendingShot, type ShotRecord, type TaskContext } from './shot';
@@ -78,7 +78,7 @@ export function planWarmup(rng: Rng, count: number, firstIndex = 0): FlickPlan[]
 export function discardNote(reason: DiscardReason, repeated: boolean): string {
   const what: Record<DiscardReason, string> = {
     'early-start': 'Erken hareket',
-    'no-movement': 'Hareket algılanmadı',
+    'no-movement': 'Hedefe doğru hareket algılanmadı',
     timeout: 'Süre doldu',
   };
   return `${what[reason]}: ${repeated ? 'deneme sona eklendi.' : 'deneme sayılmadı.'}`;
@@ -217,13 +217,19 @@ export class FlickTask {
 
   private resolve(trial: Queued, pending: PendingShot, now: number, core: InputCore): void {
     const shot = resolveShot(core.log, pending, this.origin, this.target, trial.plan.diameterDeg, this.context);
-    // A run of reports that was already under way when the target appeared counts as a start before it.
-    const notBefore = this.onsetT - TASKS.MOVE_IDLE_GAP_MS;
-    const start = findMovementStart(core.log, this.armIndex, pending.logIndex, notBefore, this.context.gateCounts);
+    const launch = findLaunch(core.log, {
+      from: this.armIndex,
+      to: core.log.length,
+      armT: this.armT,
+      onsetT: this.onsetT,
+      endT: shot.t,
+      ...axisToTarget(this.origin, this.target, this.context.conversion),
+    });
+    // Tremor while the target appears is no reason to discard; a launch sooner than a reaction can be is.
     let discarded: DiscardReason | null = null;
-    if (start === null || start.t > shot.t) discarded = 'no-movement';
-    else if (start.t - this.onsetT < TASKS.MIN_REACTION_MS) discarded = 'early-start';
-    this.close(trial, now, core, shot, start === null || start.t > shot.t ? null : start.t, discarded);
+    if (launch === null) discarded = 'no-movement';
+    else if (launch.t - this.onsetT < TASKS.MIN_REACTION_MS) discarded = 'early-start';
+    this.close(trial, now, core, shot, launch, discarded);
   }
 
   private close(
@@ -231,10 +237,11 @@ export class FlickTask {
     now: number,
     core: InputCore,
     shot: ShotRecord | null,
-    movementStartT: number | null,
+    launch: Launch | null,
     discarded: DiscardReason | null,
   ): void {
     const { plan } = trial;
+    const movementStartT = launch === null ? null : launch.t;
     const flags: TrialFlag[] = [];
     if (this.jump) flags.push('jump');
     if (shot && shot.resolution === 'event' && (shot.lateEvents > 0 || shot.earlyEvents > 0)) flags.push('event-order');
@@ -252,6 +259,7 @@ export class FlickTask {
       armT: this.armT,
       onsetT: this.onsetT,
       movementStartT,
+      launch,
       reactionMs: movementStartT === null ? null : movementStartT - this.onsetT,
       movementMs: movementStartT === null || shot === null ? null : shot.t - movementStartT,
       shot,

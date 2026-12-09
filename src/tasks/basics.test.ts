@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SCENE, TASKS } from '../config';
+import { SCENE } from '../config';
 import { offsetDirection, rayHitsTarget, separationDeg, shotError } from './geometry';
-import { findMovementStart, movementGateCounts, type EventsView } from './movement';
+import type { EventsView } from './movement';
 import { Rng, streamFor } from './rng';
 import { shotDirection, shotOrder, type PendingShot } from './shot';
 
@@ -115,63 +115,6 @@ describe('angles and the hit test', () => {
     expect(t.yawDeg).toBeLessThan(100);
     expect(t.pitchDeg).toBeLessThan(1);
     expect(Math.abs(t.pitchDeg - 1)).toBeCloseTo(20 * Math.sin((15 * Math.PI) / 180), 10);
-  });
-});
-
-describe('start of a movement', () => {
-  it('gives the gate as hand travel, the same at every sensitivity', () => {
-    // 0.1 mm at 1600 DPI is 6.3 counts; at 400 DPI it would be 1.6, so the floor of 2 counts applies.
-    expect(movementGateCounts(1600)).toBeCloseTo(6.299, 3);
-    expect(movementGateCounts(400)).toBe(TASKS.MOVE_START_MIN_COUNTS);
-  });
-
-  it('starts at the first report of the run that reaches the gate', () => {
-    const events = log([
-      [100, 1, 0],
-      [101, 2, 0],
-      [102, 3, 0],
-      [103, 4, 0],
-    ]);
-    expect(findMovementStart(events, 0, 4, 0, 6)).toEqual({ index: 0, t: 100 });
-  });
-
-  it('does not take tremor for a movement', () => {
-    const events = log([
-      [100, 1, 0], // a lone count
-      [160, -1, 0], // another one, much later
-      [300, 2, 1], // the movement
-      [301, 3, 1],
-      [302, 4, 2],
-    ]);
-    expect(findMovementStart(events, 0, 5, 0, 6)).toEqual({ index: 2, t: 300 });
-  });
-
-  it('judges a run by its net travel: back-and-forth jitter never reaches the gate', () => {
-    const rows: Array<[number, number, number]> = [];
-    for (let i = 0; i < 40; i++) rows.push([100 + i, i % 2 === 0 ? 2 : -2, 0]);
-    expect(findMovementStart(log(rows), 0, rows.length, 0, 6)).toBeNull();
-  });
-
-  it('ignores reports before the given time and reports without movement', () => {
-    const events = log([
-      [50, 9, 0],
-      [51, 9, 0],
-      [200, 0, 0], // a button change
-      [240, 5, 0],
-      [241, 5, 0],
-    ]);
-    expect(findMovementStart(events, 0, 5, 100, 6)).toEqual({ index: 3, t: 240 });
-    expect(findMovementStart(events, 0, 5, 0, 6)).toEqual({ index: 0, t: 50 });
-  });
-
-  it('splits runs at a pause of the idle gap', () => {
-    const gap = TASKS.MOVE_IDLE_GAP_MS;
-    const events = log([
-      [100, 3, 0],
-      [100 + gap, 3, 0], // exactly the gap: a new run
-      [101 + gap, 3, 0],
-    ]);
-    expect(findMovementStart(events, 0, 3, 0, 6)).toEqual({ index: 1, t: 100 + gap });
   });
 });
 

@@ -20,12 +20,12 @@ const onStorageBlocked = (): void => {
   );
 };
 
-createServices(onStorageBlocked).then(
+// Only for the development check (scripts/smoke.mjs): its simulated player has to know where the targets are.
+const testMode = new URLSearchParams(window.location.search).has('test-hooks');
+
+createServices(onStorageBlocked, testMode).then(
   (services) => {
-    // Only for the development check (scripts/smoke.mjs): its simulated player has to know where the targets are.
-    if (new URLSearchParams(window.location.search).has('test-hooks')) {
-      (window as unknown as { __services?: typeof services }).__services = services;
-    }
+    if (testMode) (window as unknown as { __services?: typeof services }).__services = services;
     root.render(
       <StrictMode>
         <App services={services} />

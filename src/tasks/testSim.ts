@@ -184,7 +184,6 @@ export function playBlock(
     seed: 20261209,
     conversion: { sensitivity: 1, mYaw: 0.022 },
     resolution: 'event',
-    declaredDpi: 800,
     checkTimestamps: true,
     ...block,
   };

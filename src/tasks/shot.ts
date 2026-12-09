@@ -93,8 +93,6 @@ export function shotDirection(
 export interface TaskContext {
   conversion: AimConversion;
   resolution: ShotResolution;
-  /** Net travel, in counts, that makes a run of reports a movement. */
-  gateCounts: number;
 }
 
 /** One shot as it is stored with its trial (spec section 12). */

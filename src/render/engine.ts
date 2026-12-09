@@ -32,6 +32,7 @@ import type { AimState } from '../core/input';
 import { verticalFovDeg } from '../core/math';
 import type { SceneModel, TargetKind } from '../tasks/scene';
 import { crosshairRects, type CrosshairShape } from './crosshair';
+import { pickTargetColor } from './targetColor';
 
 const RAD_PER_DEG = Math.PI / 180;
 
@@ -338,6 +339,8 @@ export class Engine {
     this.layoutArrow();
     this.crosshair.clear();
     this.crosshairMaterial.color.set(this.view.crosshair.color);
+    // The crosshair must stand out on the target it is aimed at.
+    this.targetMaterials.target.color.setHex(pickTargetColor(this.view.crosshair.color));
     for (const rect of crosshairRects(this.view.crosshair, this.bufferHeight)) {
       const mesh = new Mesh(this.crosshairGeometry, this.crosshairMaterial);
       mesh.scale.set(rect.width, rect.height, 1);

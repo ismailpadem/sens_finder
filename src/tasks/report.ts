@@ -1,10 +1,11 @@
 /** "Blok raporunu kopyala": one block as a compact JSON document. Keys are English. */
 import { roundTo } from '../core/stats';
 import type { BlockRecord } from '../storage/blocks';
+import type { Launch } from './movement';
 import type { ShotRecord } from './shot';
 import { summarizeBlock } from './summary';
 
-export const BLOCK_REPORT_FORMAT = 1;
+export const BLOCK_REPORT_FORMAT = 2;
 
 const r = (value: number | null, decimals = 3): number | null => (value === null ? null : roundTo(value, decimals));
 
@@ -17,6 +18,22 @@ function shotRow(shot: ShotRecord): Record<string, unknown> {
     lagMs: r(shot.lagMs),
     lateEvents: shot.lateEvents,
     earlyEvents: shot.earlyEvents,
+  };
+}
+
+/** How the launch was found, as times after the target appeared. */
+function launchRow(launch: Launch | null | undefined, onsetT: number): Record<string, unknown> | null {
+  if (!launch) return null;
+  return {
+    footMs: r(launch.footT - onsetT, 1),
+    lowMs: r(launch.lowT - onsetT, 1),
+    highMs: r(launch.highT - onsetT, 1),
+    anchorMs: r(launch.anchorT - onsetT, 1),
+    peakCountsPerMs: r(launch.peak),
+    noiseCountsPerMs: r(launch.noise),
+    windowMs: launch.windowMs,
+    noisy: launch.noisy,
+    sinceArm: launch.sinceArm,
   };
 }
 
@@ -46,7 +63,8 @@ export function buildBlockReport(record: BlockRecord, generatedAt: string): Reco
       declaredDpi: record.declaredDpi,
       view: record.view,
       shotResolution: record.shotResolution,
-      moveGateCounts: r(record.moveGateCounts),
+      movementStartRule: record.movementStartRule ?? 1,
+      test: record.test === true,
       eventCount: record.eventCount,
     },
     validity: record.validity,
@@ -55,7 +73,7 @@ export function buildBlockReport(record: BlockRecord, generatedAt: string): Reco
     frames: record.frames,
     input: record.input,
     summary: summarizeBlock(record),
-    warmup: record.warmup.map((t) => ({ hit: t.shot?.hit ?? null, discarded: t.discarded })),
+    warmup: record.warmup.map((t) => ({ hit: t.shot?.hit ?? null, reactionMs: r(t.reactionMs, 1), discarded: t.discarded })),
     flick: record.flick.map((t) => ({
       condition: t.conditionId,
       side: t.side,
@@ -66,10 +84,13 @@ export function buildBlockReport(record: BlockRecord, generatedAt: string): Reco
       foreperiodMs: r(t.foreperiodMs, 0),
       reactionMs: r(t.reactionMs, 1),
       movementMs: r(t.movementMs, 1),
+      // From the target's appearance to the shot: does not depend on where the movement is said to start.
+      totalMs: t.shot ? r(t.shot.t - t.onsetT, 1) : null,
       discarded: t.discarded,
       flags: t.flags,
       maxFrameMs: r(t.maxFrameMs, 2),
       shot: t.shot ? shotRow(t.shot) : null,
+      launch: launchRow(t.launch, t.onsetT),
     })),
     tracking: record.tracking.map((round) => ({
       round: round.round,
@@ -87,6 +108,8 @@ export function buildBlockReport(record: BlockRecord, generatedAt: string): Reco
       attempt: t.attempt,
       reactionMs: r(t.reactionMs, 1),
       turnMs: r(t.turnMs, 1),
+      totalMs: t.hitT === null ? null : r(t.hitT - t.onsetT, 1),
+      launch: launchRow(t.launch, t.onsetT),
       misses: t.misses,
       discarded: t.discarded,
       flags: t.flags,

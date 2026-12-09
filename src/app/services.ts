@@ -17,6 +17,11 @@ export interface Services {
   env: EnvironmentInfo;
   /** Whether the browser promised not to evict the stored data; null when it would not say. */
   storagePersisted: boolean | null;
+  /**
+   * True when the page was opened with ?test-hooks: the development check may be playing.
+   * Blocks recorded then are marked and stay out of the results of a normally opened page.
+   */
+  testMode: boolean;
 }
 
 export function viewSettings(settings: ProfileSettings): ViewSettings {
@@ -28,7 +33,7 @@ export function viewSettings(settings: ProfileSettings): ViewSettings {
 }
 
 /** @param onStorageBlocked called when an older version of the app, open in another tab, holds the database */
-export async function createServices(onStorageBlocked: (() => void) | null = null): Promise<Services> {
+export async function createServices(onStorageBlocked: (() => void) | null = null, testMode = false): Promise<Services> {
   const db = await openDb(undefined, undefined, onStorageBlocked);
   const core = new InputCore();
   const engine = new Engine(core.aim, viewSettings(defaultSettings()));
@@ -49,5 +54,6 @@ export async function createServices(onStorageBlocked: (() => void) | null = nul
     runner,
     env: collectEnvironment(engine),
     storagePersisted,
+    testMode,
   };
 }

@@ -82,7 +82,7 @@ export const SCENE = {
     horizon: 0x4a5664,
     post: 0x394350,
     marker: 0xff9f1a,
-    /** Test targets: bright against the dark scene and unlike the default green crosshair. */
+    /** Test targets when no crosshair colour is known; see TARGET_COLORS. */
     target: 0xff6a1f,
     /** The start point of a trial, and the same point once its click was accepted. */
     start: 0x4fb7ff,
@@ -92,6 +92,13 @@ export const SCENE = {
     miss: 0x6f7884,
     arrow: 0xe6e9ee,
   },
+  /**
+   * Test targets are bright against the dark scene and unlike the start point (blue) and the
+   * hit and miss colours (green, grey). The first colour is used unless the crosshair's colour
+   * is closer to it than the distance below (CIE76); then the one furthest from the crosshair is.
+   */
+  TARGET_COLORS: [0xff6a1f, 0xff4fc8, 0xffd21f],
+  TARGET_COLOR_MIN_DISTANCE: 120,
   /** Direction arrow of the wide-turn task: length and height above the crosshair, as fractions of the frame height. */
   ARROW_LENGTH_FRACTION: 0.1,
   ARROW_OFFSET_FRACTION: 0.16,
@@ -205,15 +212,36 @@ export const TASKS = {
   FEEDBACK_MS: 150,
 
   /**
-   * Start of a movement: the first report of an uninterrupted run of reports in which the mouse
-   * travels at least this far. Given as hand travel, so that it means the same at every
-   * sensitivity; converted to counts with the declared DPI. It only keeps tremor from counting
-   * as a movement; the start time is the first report of the run, not the moment the gate is passed.
+   * Start of a movement, the "launch" (src/tasks/movement.ts). A waiting hand sends counts all
+   * the time, so the start is searched backwards from a moment that surely lies inside the movement.
+   * Net counts towards the target are summed in a window of this width that slides in 1 ms steps.
    */
-  MOVE_START_TRAVEL_MM: 0.1,
-  MOVE_START_MIN_COUNTS: 2,
-  /** A pause between reports at least this long ends a run. */
-  MOVE_IDLE_GAP_MS: 25,
+  LAUNCH_WINDOW_MS: 11,
+  /**
+   * A slow movement sends few counts per window. The window is widened, up to the maximum,
+   * until the lower of the two points below is worth at least this many counts.
+   */
+  LAUNCH_MIN_COUNTS_AT_LOW: 6,
+  LAUNCH_MAX_WINDOW_MS: 41,
+  /** The anchor: the crosshair has covered this share of the way to the target. */
+  LAUNCH_ANCHOR_FRACTION: 0.25,
+  /**
+   * Two points on the rise of the speed, as shares of the movement's peak speed. The line
+   * through them, drawn back to speed zero, gives the launch.
+   */
+  LAUNCH_LOW_FRACTION: 0.25,
+  LAUNCH_HIGH_FRACTION: 0.75,
+  /**
+   * Tremor level of a trial: this quantile of the absolute net counts per window during the
+   * baseline. When the factor times that level lies above the lower point, the lower point is raised to it.
+   */
+  LAUNCH_NOISE_QUANTILE: 0.9,
+  LAUNCH_NOISE_FACTOR: 1.5,
+  /** The baseline is the last part of the wait before the target, without the time right after the click on the start point. */
+  LAUNCH_BASELINE_MS: 200,
+  LAUNCH_BASELINE_GUARD_MS: 100,
+  /** A block in which more than this share of the planned scored trials was discarded is marked suspicious. */
+  MAX_DISCARD_FRACTION: 0.15,
 
   /** C. Tracking. */
   TRACK_ROUNDS: 3,

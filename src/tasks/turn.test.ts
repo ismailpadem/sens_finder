@@ -6,7 +6,7 @@ import type { TaskContext } from './shot';
 import { Sim } from './testSim';
 import { planTurns, TurnTask, type TurnPlan } from './turn';
 
-const context: TaskContext = { conversion: { sensitivity: 2, mYaw: 0.022 }, resolution: 'event', gateCounts: 4 };
+const context: TaskContext = { conversion: { sensitivity: 2, mYaw: 0.022 }, resolution: 'event' };
 
 const plan = (over: Partial<TurnPlan> = {}): TurnPlan => ({ planIndex: 0, angleDeg: 135, side: 1, foreperiodMs: 500, ...over });
 

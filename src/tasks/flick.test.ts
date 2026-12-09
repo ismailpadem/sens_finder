@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TASKS } from '../config';
 import { FlickTask, planFlick, planWarmup, type FlickPlan } from './flick';
+import { drift, reach, record, tremor, type Motion } from './handSim';
 import { Rng } from './rng';
 import type { TargetModel } from './scene';
 import type { ShotResolution, TaskContext } from './shot';
@@ -9,7 +10,6 @@ import { Sim } from './testSim';
 const context = (resolution: ShotResolution = 'event'): TaskContext => ({
   conversion: { sensitivity: 1, mYaw: 0.022 },
   resolution,
-  gateCounts: 4,
 });
 
 const plan = (over: Partial<FlickPlan> = {}): FlickPlan => ({
@@ -375,6 +375,60 @@ describe('flick trial', () => {
     expect(task.done).toBe(false);
     expect(task.progress()).toEqual({ done: 1, total: 2 });
     expect(kinds(task)).toEqual(['start']);
+  });
+});
+
+describe('flick trial with a hand that never rests', () => {
+  /**
+   * One trial at 0.45 sens: the hand trembles and drifts from the click on the start point on,
+   * and reaches for the target `reactionMs` after it appeared. Reports come once per millisecond.
+   */
+  function restless(reactionMs: number, noise: Motion[]): FlickTask {
+    const conversion = { sensitivity: 0.45, mYaw: 0.022 };
+    const task = new FlickTask([plan({ distanceDeg: 7.92, diameterDeg: 2.29 })], { conversion, resolution: 'event' });
+    const sim = new Sim(task, conversion);
+    task.begin(sim.core);
+    sim.frame();
+    sim.aimAt(shown(task, 'start')!);
+    sim.click();
+    const armT = sim.now;
+    const onsetT = armT + 400;
+    // 7.92° is 800 counts at this sensitivity.
+    const rows = record(armT, onsetT + reactionMs + 420, [...noise, reach(onsetT + reactionMs, 200, 800)]).rows;
+    let next = 0;
+    for (let t = armT + 1; t <= onsetT + reactionMs + 420; t++) {
+      sim.now = t;
+      while (next < rows.length && rows[next]![0] <= t) {
+        const [stamp, dx, dy] = rows[next++]!;
+        sim.move(dx, dy, 1, stamp);
+      }
+      if ((t - armT) % 4 === 0) sim.frame();
+    }
+    sim.click();
+    sim.advance(4);
+    sim.frame();
+    return task;
+  }
+
+  const noise = [tremor(1.5, 9, 30), tremor(1.5, 11, 140, 90), drift(14, -9)];
+
+  it('does not discard the trial: tremor while the target appears is no early start', () => {
+    const record0 = restless(230, noise).records[0]!;
+    expect(record0.discarded).toBeNull();
+    expect(record0.shot!.hit).toBe(true);
+    // The reach started 230 ms after the target; the launch is dated at the foot of its rise.
+    expect(record0.reactionMs!).toBeGreaterThan(224);
+    expect(record0.reactionMs!).toBeLessThan(250);
+    expect(record0.launch!.noise).toBeGreaterThan(0);
+    expect(record0.launch!.sinceArm).toBe(false);
+    expect(record0.movementMs! + record0.reactionMs!).toBeCloseTo(record0.shot!.t - record0.onsetT, 9);
+  });
+
+  it('still discards a launch that came sooner than a reaction can', () => {
+    const record0 = restless(60, noise).records[0]!;
+    expect(record0.discarded).toBe('early-start');
+    expect(record0.reactionMs!).toBeGreaterThan(50);
+    expect(record0.reactionMs!).toBeLessThan(80);
   });
 });
 

@@ -140,6 +140,7 @@ export function App({ services }: { services: Services }): ReactNode {
               env={env}
               runner={runner}
               blocks={blocks}
+              testMode={services.testMode}
               onPatch={state.patchCalibration}
               onOpenCalibration={() => setScreen('calibration')}
             />

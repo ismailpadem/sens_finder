@@ -22,7 +22,7 @@
 // pointer lock and fullscreen. While it runs, the headless browser reads the physical mouse,
 // so it is used only when the user has said so and CS2 is closed; it needs --user-approved too.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findChrome } from './chrome-path.mjs';
@@ -274,7 +274,7 @@ const SIMULATION = `(() => {
     const aim = recorder.core.aim;
     const yawPer = options.sens * options.mYaw;
     const pitchPer = options.sens * 0.022;
-    const stats = { trialFrames: 0, centreTextFrames: 0, arrowFrames: 0, cards: [], edges: [], stoppedAt: null };
+    const stats = { trialFrames: 0, centreTextFrames: 0, arrowFrames: 0, cards: [], cardTexts: [], edges: [], stoppedAt: null };
     sim.playStats = stats;
     const countsTo = (d) => ({ dx: Math.round((d.yawDeg - aim.yawDeg) / yawPer), dy: Math.round(-(d.pitchDeg - aim.pitchDeg) / pitchPer) });
     /** Moves towards d by at most cap counts on the longer axis; true when the crosshair is on it afterwards. */
@@ -316,6 +316,7 @@ const SIMULATION = `(() => {
         if (cardSince === null) {
           cardSince = performance.now();
           stats.cards.push(card.querySelector('.stage-panel-title').firstElementChild.textContent);
+          stats.cardTexts.push(card.innerText);
         }
         if (performance.now() - cardSince > 900) {
           click();
@@ -466,7 +467,7 @@ const storedBlocks = () =>
         db.close();
         resolve({
           version: db.version,
-          blocks: blocks.result.map((b) => ({ status: b.status, eventCount: b.eventCount, flick: b.flick.length, profileId: b.profileId })),
+          blocks: blocks.result.map((b) => ({ id: b.id, status: b.status, eventCount: b.eventCount, flick: b.flick.length, profileId: b.profileId, test: b.test, format: b.format, rule: b.movementStartRule })),
           events: events.result.map((e) => ({ t: e.t.length, dx: e.dx.constructor.name })),
         });
       };
@@ -735,6 +736,21 @@ try {
   check('a block in which every shot hits is not flagged for its hit rate', block !== null && block.reasons.every((r) => r === 'late-frames'), JSON.stringify(block?.reasons));
   check('the timestamp check of the warm-up passed', (block?.text ?? '').includes('Zaman damgası denetimi\nGeçti.') || /Zaman damgası denetimi\s+Geçti\./.test(block?.text ?? ''), lineOf(block?.text ?? '', 'Ayrıklık'));
   await shot('block-result');
+  check(
+    'the wide-turn card asks to bring the mouse back to the middle of the pad before every trial',
+    (stats.cardTexts.find((t) => t.includes('Geniş dönüş')) ?? '').includes('mousepad’in ortasına al'),
+    (stats.cardTexts.find((t) => t.includes('Geniş dönüş')) ?? '').replace(/\s+/g, ' ').slice(0, 160),
+  );
+  check(
+    'the result counts the discarded trials against the limit of 15% of the planned ones',
+    block !== null && /Puanlı 42 denemeye karşı \d+/.test(block.text) && block.text.includes('sınır %15 (6 deneme)'),
+    lineOf(block?.text ?? '', 'Puanlı 42'),
+  );
+  check('the result names the rule the movement start was found with', (block?.text ?? '').includes('kalkış tanımıyla bulundu (kural 2)'));
+  check(
+    'a page opened with ?test-hooks says that its blocks are test blocks',
+    (await evaluate(`document.querySelector('[data-test-mode]') !== null`)) && (block?.text ?? '').includes('Bu bir test bloğu.'),
+  );
 
   await clickButton('Blok raporunu kopyala');
   await sleep(400);
@@ -749,12 +765,73 @@ try {
     blockReport.flick.every((t) => t.reactionMs >= 100 && t.movementMs > 0 && typeof t.shot.alongDeg === 'number' && t.shot.lateEvents === 0),
     JSON.stringify(blockReport.flick[0]),
   );
+  check(
+    'every flick row also carries the time from the target to the shot and how the launch was found',
+    blockReport.block.movementStartRule === 2 &&
+      blockReport.block.test === true &&
+      blockReport.flick.every((t) => Math.abs(t.totalMs - (t.reactionMs + t.movementMs)) < 0.25 && t.launch !== null && t.launch.footMs <= t.launch.anchorMs),
+    JSON.stringify(blockReport.flick[0]?.launch),
+  );
   let stored = await storedBlocks();
   check(
     'blocks are stored with their mouse events, as 16-bit counts',
     stored.version === 2 && stored.blocks.length === 3 && stored.events.length === 3 && stored.events.every((e, i) => e.dx === 'Int16Array' && e.t > 0) && stored.blocks.some((b) => b.status === 'completed' && b.flick >= 36),
     JSON.stringify(stored),
   );
+  check(
+    'blocks recorded on the ?test-hooks page are marked as test blocks',
+    stored.blocks.every((b) => b.test === true && b.format === 2 && b.rule === 2),
+    JSON.stringify(stored.blocks.map((b) => [b.test, b.format, b.rule])),
+  );
+
+  // "Ham bloğu dosyaya aktar": the browser's own download, into a folder of this run.
+  const downloadDir = mkdtempSync(join(tmpdir(), 'sens-bulucu-indirme-'));
+  let downloadsSet = false;
+  for (const method of ['Browser.setDownloadBehavior', 'Page.setDownloadBehavior']) {
+    try {
+      await send(method, { behavior: 'allow', downloadPath: downloadDir });
+      downloadsSet = true;
+      break;
+    } catch {
+      // The other spelling of the same command.
+    }
+  }
+  check('the download folder of this run can be set', downloadsSet);
+  if (downloadsSet) {
+    await clickButton('Ham bloğu dosyaya aktar');
+    let exportedName = null;
+    for (let i = 0; i < 100 && exportedName === null; i++) {
+      await sleep(100);
+      exportedName = readdirSync(downloadDir).find((name) => name.endsWith('.json')) ?? null;
+    }
+    await sleep(300);
+    const exported = exportedName === null ? null : JSON.parse(readFileSync(join(downloadDir, exportedName), 'utf8'));
+    const completed = stored.blocks.find((b) => b.status === 'completed');
+    check(
+      'the raw export is a local file named after the block',
+      exportedName !== null && /^cs2-sens-blok-\d{8}-\d{6}-sens1\.1\.json$/.test(exportedName),
+      String(exportedName),
+    );
+    check(
+      'the raw export holds the block and every one of its mouse events',
+      exported !== null &&
+        exported.exportKind === 'block-raw' &&
+        exported.block.id === completed?.id &&
+        exported.events.count === completed?.eventCount &&
+        exported.events.t.length === exported.events.count &&
+        exported.events.dx.length === exported.events.count &&
+        exported.events.dy.length === exported.events.count &&
+        exported.events.t.every((t, i, all) => i === 0 || t >= all[i - 1] - 50) &&
+        exported.block.flick.length >= 36 &&
+        exported.block.flick.every((t) => t.launch !== undefined) &&
+        exported.block.tracking.length === 3 &&
+        exported.block.tracking.every((round) => round.samples.t.length > 100 && round.samples.aimYawDeg.length === round.samples.t.length),
+      exported === null ? 'no file' : `${exported.events.count} events, ${exported.block.flick.length} flick rows, ${exported.block.tracking.map((round) => round.samples.t.length).join('/')} tracking samples`,
+    );
+    const exportNote = await evaluate(`document.querySelector('[data-export-note]')?.innerText ?? ''`);
+    check('the page says which file was written', exportedName !== null && exportNote.includes(exportedName), exportNote);
+  }
+  rmSync(downloadDir, { recursive: true, force: true });
   await clickButton('Kalibrasyon');
   await sleep(300);
 
@@ -907,6 +984,28 @@ try {
     block !== null && block.status === 'completed' && (block.flickTotal ?? '').startsWith('36 / 36') && listed.length === 3,
     listed.join(' | '),
   );
+  check('test blocks are labelled in the list', listed.every((text) => text.includes('· test')), listed.join(' | '));
+
+  // The same profile on a normally opened page: the blocks a script played are not among its results.
+  await send('Page.navigate', { url });
+  await sleep(2000);
+  await clickButton('Deneme bloğu');
+  await sleep(500);
+  const normalPage = await evaluate(`({
+    result: document.querySelector('[data-block-result]') !== null,
+    listed: document.querySelectorAll('.card select option').length,
+    banner: document.querySelector('[data-test-mode]') !== null,
+    hooks: '__services' in window,
+  })`);
+  check(
+    'on a normally opened page the test blocks are not shown and the test hooks are absent',
+    !normalPage.result && normalPage.listed === 0 && !normalPage.banner && !normalPage.hooks,
+    JSON.stringify(normalPage),
+  );
+  stored = await storedBlocks();
+  check('the test blocks themselves stay stored', stored.blocks.length === 3 && stored.events.length === 3);
+  await send('Page.navigate', { url: pageUrl });
+  await sleep(2000);
   await clickButton('Kalibrasyon');
   await sleep(400);
 

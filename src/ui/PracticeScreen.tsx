@@ -15,7 +15,10 @@ import { startingSensitivity, type Profile } from '../storage/profiles';
 import { BlockStep } from '../tasks/block';
 import { buildBlockReport } from '../tasks/report';
 import type { ShotRecord, ShotResolution } from '../tasks/shot';
-import { summarizeBlock, type SuspectReason } from '../tasks/summary';
+import { pickTargetColor } from '../render/targetColor';
+import { PLANNED, summarizeBlock, type DiscardCounts, type SuspectReason } from '../tasks/summary';
+import { downloadText } from './download';
+import { exportRawBlock } from './exportBlock';
 import { Card, CopyButton, Field, num, parseNumber, Pill } from './parts';
 import { useRunnerBusy } from './StageHost';
 
@@ -24,6 +27,8 @@ export interface PracticeScreenProps {
   env: EnvironmentInfo;
   runner: Runner;
   blocks: BlockStore;
+  /** The page was opened with ?test-hooks: blocks are marked as test blocks. */
+  testMode: boolean;
   onPatch: (patch: (calibration: CalibrationRecord) => CalibrationRecord) => Promise<void>;
   onOpenCalibration: () => void;
 }
@@ -55,8 +60,21 @@ function timestampText(verdict: TimestampVerdict): string {
   return `${distinct} Güncellik: medyan fark ${verdict.fresh.medianLagMs ?? '—'} ms (sınır ${verdict.fresh.limitMs} ms).`;
 }
 
+/** "erken hareket 2, süre doldu 1"; empty when nothing was discarded. */
+function discardText(by: DiscardCounts): string {
+  const parts = [
+    by['early-start'] > 0 ? `erken hareket ${by['early-start']}` : '',
+    by['no-movement'] > 0 ? `hedefe doğru hareket yok ${by['no-movement']}` : '',
+    by.timeout > 0 ? `süre doldu ${by.timeout}` : '',
+  ].filter((part) => part !== '');
+  return parts.join(', ');
+}
+
+const withReasons = (count: number, by: DiscardCounts): string => (count > 0 ? `${count} (${discardText(by)})` : '0');
+
 function reasonText(reason: SuspectReason, block: BlockRecord): string {
-  const hitRate = summarizeBlock(block).flick.hitRate;
+  const summary = summarizeBlock(block);
+  const hitRate = summary.flick.hitRate;
   switch (reason) {
     case 'timestamp-check':
       return `Zaman damgası denetimi geçmedi, puanlı deneme başlatılmadı. ${block.timestampCheck ? timestampText(block.timestampCheck) : ''} Uygulamayı Chrome ile aç.`;
@@ -68,6 +86,8 @@ function reasonText(reason: SuspectReason, block: BlockRecord): string {
       return `Flick isabet oranı ${pct(hitRate)}; sınır ${pct(TASKS.MIN_HIT_RATE)}. Biraz yavaşla.`;
     case 'incomplete':
       return 'Atılan denemelerin bir kısmı yinelenemedi; blok eksik kaldı.';
+    case 'too-many-discards':
+      return `Puanlı ${summary.discards.planned} denemeye karşı ${withReasons(summary.discards.discarded, summary.discards.by)} deneme atıldı; sınır planlananın ${pct(TASKS.MAX_DISCARD_FRACTION)} kadarı.`;
   }
 }
 
@@ -78,8 +98,14 @@ function blockLabel(block: BlockRecord): string {
   return block.validity.suspect ? 'şüpheli' : 'geçerli';
 }
 
-function BlockResult({ block }: { block: BlockRecord }): ReactNode {
+export function BlockResult({ block, blocks }: { block: BlockRecord; blocks: Pick<BlockStore, 'events'> }): ReactNode {
   const summary = useMemo(() => summarizeBlock(block), [block]);
+  const [exportNote, setExportNote] = useState<string | null>(null);
+
+  const exportRaw = (): void => {
+    setExportNote(null);
+    void exportRawBlock(block, blocks, isoNow(), downloadText).then((outcome) => setExportNote(outcome.note));
+  };
   const shots: ShotRecord[] = [
     ...block.warmup.map((t) => t.shot),
     ...block.flick.map((t) => t.shot),
@@ -154,9 +180,10 @@ function BlockResult({ block }: { block: BlockRecord }): ReactNode {
                 </tr>
               </tbody>
             </table>
-            <p className="note">
-              Sayılan deneme {summary.flick.trials} / {summary.flick.planned}; atılıp yinelenen {summary.flick.discarded}. Isınma: {summary.warmup.hits} /{' '}
-              {summary.warmup.trials} isabet (puansız).
+            <p className="note" data-flick-note>
+              Sayılan deneme {summary.flick.trials} / {summary.flick.planned}; atılan {withReasons(summary.flick.discarded, summary.flick.discardedBy)}. En kısa
+              tepki süresi {ms(summary.flick.minReactionMs)}. Isınma: {summary.warmup.hits} / {summary.warmup.trials} isabet (puansız), atılan{' '}
+              {withReasons(summary.warmup.discarded, summary.warmup.discardedBy)}.
             </p>
           </>
         ) : null}
@@ -223,7 +250,7 @@ function BlockResult({ block }: { block: BlockRecord }): ReactNode {
               </tbody>
             </table>
             <p className="note">
-              Iska atış: {summary.turns.misses}; atılıp yinelenen deneme: {summary.turns.discarded}.
+              Iska atış: {summary.turns.misses}; atılan deneme: {withReasons(summary.turns.discarded, summary.turns.discardedBy)}.
             </p>
           </>
         ) : null}
@@ -258,18 +285,39 @@ function BlockResult({ block }: { block: BlockRecord }): ReactNode {
           </dd>
           <dt>Ham veri</dt>
           <dd>
-            {block.eventCount} mouse olayı ve tüm denemeler bu tarayıcıda kayıtlı. Tohum {block.seed}; hareket başlangıcı eşiği {num(block.moveGateCounts, 1)} sayım.
+            {block.eventCount} mouse olayı ve tüm denemeler bu tarayıcıda kayıtlı. Tohum {block.seed}.{' '}
+            {(block.movementStartRule ?? 1) === 1
+              ? `Hareket başlangıcı eski tanımla bulundu (kesintisiz sayım dizisi, eşik ${num(block.moveGateCounts ?? 0, 1)} sayım); bu blokta “erken hareket” sayıları güvenilir değil.`
+              : 'Hareket başlangıcı kalkış tanımıyla bulundu (kural 2).'}
+            {block.test === true ? ' Bu bir test bloğu.' : ''}
+          </dd>
+          <dt>Atılan denemeler</dt>
+          <dd data-discards>
+            Puanlı {summary.discards.planned} denemeye karşı {withReasons(summary.discards.discarded, summary.discards.by)}; sınır {pct(TASKS.MAX_DISCARD_FRACTION)} (
+            {Math.floor(TASKS.MAX_DISCARD_FRACTION * (PLANNED.flick + PLANNED.turns))} deneme).
           </dd>
         </dl>
         <div className="actions">
           <CopyButton label="Blok raporunu kopyala" text={() => JSON.stringify(buildBlockReport(block, isoNow()), null, 1)} />
+          <button type="button" data-export-raw onClick={exportRaw}>
+            Ham bloğu dosyaya aktar
+          </button>
+          {exportNote ? (
+            <span className="message" data-export-note>
+              {exportNote}
+            </span>
+          ) : null}
         </div>
+        <p className="note">
+          Rapor özetleri ve deneme satırlarını taşır. Ham blok dosyası buna ek olarak bütün mouse olaylarını ve takip örneklerini içerir; tarayıcının indirilenler
+          klasörüne yazılır, hiçbir yere gönderilmez.
+        </p>
       </div>
     </Card>
   );
 }
 
-export function PracticeScreen({ profile, env, runner, blocks, onPatch, onOpenCalibration }: PracticeScreenProps): ReactNode {
+export function PracticeScreen({ profile, env, runner, blocks, testMode, onPatch, onOpenCalibration }: PracticeScreenProps): ReactNode {
   const { settings, calibration } = profile;
   const busy = useRunnerBusy(runner);
   const status = useMemo(() => requiredStatus(evaluateChecks(calibration, env)), [calibration, env]);
@@ -280,7 +328,7 @@ export function PracticeScreen({ profile, env, runner, blocks, onPatch, onOpenCa
 
   useEffect(() => {
     let cancelled = false;
-    blocks.listForProfile(profile.id).then(
+    blocks.listForProfile(profile.id, testMode).then(
       (found) => {
         if (cancelled) return;
         setList(found);
@@ -293,7 +341,7 @@ export function PracticeScreen({ profile, env, runner, blocks, onPatch, onOpenCa
     return () => {
       cancelled = true;
     };
-  }, [blocks, profile.id]);
+  }, [blocks, profile.id, testMode]);
 
   const sens = parseNumber(sensText);
   const valid = sens >= SETUP.SENSITIVITY_RANGE[0] && sens <= SETUP.SENSITIVITY_RANGE[1];
@@ -310,7 +358,6 @@ export function PracticeScreen({ profile, env, runner, blocks, onPatch, onOpenCa
       seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
       conversion,
       resolution,
-      declaredDpi: settings.declaredDpi,
       // A practice block stands alone, so it is the first block of its own session.
       checkTimestamps: true,
     });
@@ -337,7 +384,10 @@ export function PracticeScreen({ profile, env, runner, blocks, onPatch, onOpenCa
           screenWidth: env.screen.width,
           screenHeight: env.screen.height,
           devicePixelRatio: env.devicePixelRatio,
+          crosshairColor: settings.crosshair.color,
+          targetColor: `#${pickTargetColor(settings.crosshair.color).toString(16).padStart(6, '0')}`,
         },
+        test: testMode,
       });
       try {
         await blocks.save(record, events);
@@ -353,6 +403,12 @@ export function PracticeScreen({ profile, env, runner, blocks, onPatch, onOpenCa
   return (
     <div className="screen">
       <Card title="Deneme bloğu">
+        {testMode ? (
+          <p className="banner banner-warn" data-test-mode>
+            Test kipi (adres ?test-hooks ile açıldı): bu sayfada kaydedilen bloklar test bloğu olarak işaretlenir ve normal açılan sayfada sonuçlar arasında
+            görünmez.
+          </p>
+        ) : null}
         <p>
           Tek bir sens ile bir blok: görev akışını denemek içindir, puan vermez. Testler serbest elle, kendi tutuşunla yapılır; dayama, cetvel ya da sabit mesafe
           yoktur. Blok yaklaşık 2.5 dakika sürer; her görevden önce ekranda yönergesi çıkar ve tıklayınca başlar.
@@ -415,6 +471,7 @@ export function PracticeScreen({ profile, env, runner, blocks, onPatch, onOpenCa
                 {list.map((b) => (
                   <option key={b.id} value={b.id}>
                     {localTime(b.startedAt)} · sens {b.sensitivity} · {blockLabel(b)}
+                    {b.test === true ? ' · test' : ''}
                   </option>
                 ))}
               </select>
@@ -423,7 +480,7 @@ export function PracticeScreen({ profile, env, runner, blocks, onPatch, onOpenCa
         </Card>
       ) : null}
 
-      {selected ? <BlockResult key={selected.id} block={selected} /> : null}
+      {selected ? <BlockResult key={selected.id} block={selected} blocks={blocks} /> : null}
     </div>
   );
 }

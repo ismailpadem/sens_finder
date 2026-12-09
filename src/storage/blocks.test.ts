@@ -6,13 +6,14 @@ import type { BlockResult } from '../tasks/types';
 import { BlockStore, makeBlockRecord, type BlockMeta } from './blocks';
 import { getAll, openDb, STORES } from './db';
 
-const meta = (id: string, profileId: string, startedAt: string): BlockMeta => ({
+const meta = (id: string, profileId: string, startedAt: string, test = false): BlockMeta => ({
   id,
   profileId,
   startedAt,
   endedAt: startedAt,
   declaredDpi: 1600,
   view: { aspectMode: '4:3-stretched', internalResolution: [1280, 960], screenWidth: 1920, screenHeight: 1080, devicePixelRatio: 1 },
+  test,
 });
 
 let played: BlockResult | null = null;
@@ -38,6 +39,9 @@ describe('block record', () => {
     expect(record.flick).toHaveLength(36);
     expect(record.sensitivity).toBe(1);
     expect(record.declaredDpi).toBe(1600);
+    expect(record.format).toBe(2);
+    expect(record.movementStartRule).toBe(2);
+    expect(record.test).toBe(false);
   });
 });
 
@@ -77,6 +81,31 @@ describe('block storage', () => {
     expect((await store.listForProfile('p1')).map((b) => b.id)).toEqual(['b3', 'b1']);
     expect((await store.listForProfile('p2')).map((b) => b.id)).toEqual(['b2']);
     expect(await store.listForProfile('p3')).toEqual([]);
+    db.close();
+  });
+
+  it('keeps the blocks of a test page out of the list unless a test page asks', async () => {
+    const db = await openDb(new IDBFactory(), 'blocks-test-flag');
+    const store = new BlockStore(db);
+    for (const [id, at, test] of [
+      ['real', '2026-12-09T10:00:00.000Z', false],
+      ['scripted', '2026-12-09T11:00:00.000Z', true],
+    ] as const) {
+      const { record, events } = makeBlockRecord(result(), meta(id, 'p1', at, test));
+      await store.save(record, events);
+    }
+    expect((await store.listForProfile('p1')).map((b) => b.id)).toEqual(['real']);
+    expect((await store.listForProfile('p1', true)).map((b) => b.id)).toEqual(['scripted', 'real']);
+    // A block stored before the flag existed is a real one.
+    const { record, events } = makeBlockRecord(result(), meta('old', 'p1', '2026-12-08T10:00:00.000Z'));
+    const { test: _test, ...old } = record;
+    await store.save(old, events);
+    expect((await store.listForProfile('p1')).map((b) => b.id)).toEqual(['real', 'old']);
+    // The mouse reports of a test block are stored like any other, and go with the profile.
+    expect(await store.events('scripted')).toBeDefined();
+    await store.removeForProfile('p1');
+    expect(await store.listForProfile('p1', true)).toEqual([]);
+    expect(await store.events('scripted')).toBeUndefined();
     db.close();
   });
 

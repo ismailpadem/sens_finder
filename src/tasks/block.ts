@@ -16,7 +16,7 @@ import { TimestampCheck, type TimestampVerdict } from '../core/timestamps';
 import type { EventLog, InputCore, MoveInfo } from '../input/inputCore';
 import type { ButtonInfo } from '../input/recorder';
 import { FlickTask, planFlick, planWarmup } from './flick';
-import { movementGateCounts } from './movement';
+import { MOVEMENT_START_RULE } from './movement';
 import { streamFor } from './rng';
 import { EMPTY_SCENE, type SceneModel } from './scene';
 import type { ShotResolution, TaskContext } from './shot';
@@ -30,8 +30,6 @@ export interface BlockOptions {
   conversion: AimConversion;
   /** How shots are resolved; follows the click-while-moving test of the calibration. */
   resolution: ShotResolution;
-  /** For the movement-start gate, which is given as hand travel. */
-  declaredDpi: number;
   /** True for the first block of a session: the timestamp check runs during the warm-up (spec section 7). */
   checkTimestamps: boolean;
 }
@@ -89,6 +87,7 @@ function cards(): Record<'warmup' | 'flick' | 'track' | 'turn', Card> {
       title: 'D. Geniş dönüş',
       progress: `${turnTrials} deneme, puanlı`,
       lines: [
+        'Her denemeden önce mouse’u mousepad’in ortasına al.',
         `Mavi noktaya tıkla. Ok hangi yönü gösterirse o yöne dön: hedef ${TASKS.TURN_ANGLES_DEG.join('°, ')}° uzakta belirir.`,
         'Deneme hedefi vurana kadar sürer; ıska denemeyi bitirmez.',
       ],
@@ -164,11 +163,7 @@ export class BlockStep implements Step<BlockResult> {
   private readonly frameDeltas: number[] = [];
 
   constructor(private readonly options: BlockOptions) {
-    this.context = {
-      conversion: options.conversion,
-      resolution: options.resolution,
-      gateCounts: movementGateCounts(options.declaredDpi),
-    };
+    this.context = { conversion: options.conversion, resolution: options.resolution };
   }
 
   begin(): void {}
@@ -411,7 +406,7 @@ export class BlockStep implements Step<BlockResult> {
       sensitivity: this.options.conversion.sensitivity,
       mYaw: this.options.conversion.mYaw,
       shotResolution: this.options.resolution,
-      moveGateCounts: this.context.gateCounts,
+      movementStartRule: MOVEMENT_START_RULE,
       startedT: this.startedT ?? this.lastFrameT,
       endedT: this.lastFrameT,
       timestampCheck: this.timestampVerdict,

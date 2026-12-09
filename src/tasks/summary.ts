@@ -5,7 +5,7 @@
  */
 import { TASKS } from '../config';
 import { median } from '../core/stats';
-import type { BlockResult, FlickTrialRecord } from './types';
+import type { BlockResult, DiscardReason, FlickTrialRecord } from './types';
 
 export type SuspectReason =
   /** The timestamp check of the warm-up did not pass. */
@@ -17,7 +17,12 @@ export type SuspectReason =
   /** Flick hit rate below TASKS.MIN_HIT_RATE. */
   | 'low-hit-rate'
   /** Trials are missing: too many had to be discarded. */
-  | 'incomplete';
+  | 'incomplete'
+  /** More than TASKS.MAX_DISCARD_FRACTION of the planned scored trials were discarded. */
+  | 'too-many-discards';
+
+/** Discarded trials by reason. */
+export type DiscardCounts = Record<DiscardReason, number>;
 
 export interface BlockValidity {
   suspect: boolean;
@@ -33,6 +38,8 @@ export interface FlickGroupSummary {
   hitRate: number | null;
   medianMovementMs: number | null;
   medianReactionMs: number | null;
+  /** Shortest reaction time among the trials that count. */
+  minReactionMs: number | null;
 }
 
 export interface FlickConditionSummary extends FlickGroupSummary {
@@ -44,8 +51,8 @@ export interface FlickConditionSummary extends FlickGroupSummary {
 }
 
 export interface BlockSummary {
-  warmup: FlickGroupSummary & { discarded: number };
-  flick: FlickGroupSummary & { planned: number; discarded: number; conditions: FlickConditionSummary[] };
+  warmup: FlickGroupSummary & { discarded: number; discardedBy: DiscardCounts };
+  flick: FlickGroupSummary & { planned: number; discarded: number; discardedBy: DiscardCounts; conditions: FlickConditionSummary[] };
   tracking: {
     planned: number;
     rounds: Array<{ round: number; meanErrorDeg: number | null; onTargetFraction: number | null }>;
@@ -57,10 +64,13 @@ export interface BlockSummary {
     planned: number;
     trials: number;
     discarded: number;
+    discardedBy: DiscardCounts;
     misses: number;
     medianTurnMs: number | null;
     byAngle: Array<{ angleDeg: number; trials: number; medianTurnMs: number | null }>;
   };
+  /** Over the scored tasks (flick and wide turn): discarded trials against planned ones. */
+  discards: { planned: number; discarded: number; fraction: number; by: DiscardCounts };
 }
 
 const notNull = (value: number | null): value is number => value !== null;
@@ -68,16 +78,26 @@ const notNull = (value: number | null): value is number => value !== null;
 function flickGroup(trials: readonly FlickTrialRecord[]): FlickGroupSummary {
   const counted = trials.filter((t) => t.discarded === null);
   const hits = counted.filter((t) => t.shot?.hit === true).length;
+  const reactions = counted.map((t) => t.reactionMs).filter(notNull);
   return {
     trials: counted.length,
     hits,
     hitRate: counted.length > 0 ? hits / counted.length : null,
     medianMovementMs: median(counted.map((t) => t.movementMs).filter(notNull)),
-    medianReactionMs: median(counted.map((t) => t.reactionMs).filter(notNull)),
+    medianReactionMs: median(reactions),
+    minReactionMs: reactions.length > 0 ? Math.min(...reactions) : null,
   };
 }
 
-const discardedCount = (trials: ReadonlyArray<{ discarded: unknown }>): number => trials.filter((t) => t.discarded !== null).length;
+type Discardable = ReadonlyArray<{ discarded: DiscardReason | null }>;
+
+const discardedCount = (trials: Discardable): number => trials.filter((t) => t.discarded !== null).length;
+
+function discardedBy(...lists: Discardable[]): DiscardCounts {
+  const counts: DiscardCounts = { 'early-start': 0, 'no-movement': 0, timeout: 0 };
+  for (const list of lists) for (const t of list) if (t.discarded !== null) counts[t.discarded]++;
+  return counts;
+}
 
 export const PLANNED = {
   flick: TASKS.FLICK_CONDITIONS.length * TASKS.FLICK_TRIALS_PER_CONDITION,
@@ -97,12 +117,15 @@ export function summarizeBlock(block: Pick<BlockResult, 'warmup' | 'flick' | 'tr
   }
   const turns = block.turns.filter((t) => t.discarded === null);
   const turnTimes = (list: typeof turns): number[] => list.map((t) => t.turnMs).filter(notNull);
+  const scoredPlanned = PLANNED.flick + PLANNED.turns;
+  const scoredDiscarded = discardedCount(block.flick) + discardedCount(block.turns);
   return {
-    warmup: { ...flickGroup(block.warmup), discarded: discardedCount(block.warmup) },
+    warmup: { ...flickGroup(block.warmup), discarded: discardedCount(block.warmup), discardedBy: discardedBy(block.warmup) },
     flick: {
       ...flickGroup(block.flick),
       planned: PLANNED.flick,
       discarded: discardedCount(block.flick),
+      discardedBy: discardedBy(block.flick),
       conditions: TASKS.FLICK_CONDITIONS.map((c) => ({
         conditionId: c.id,
         label: c.label,
@@ -122,12 +145,19 @@ export function summarizeBlock(block: Pick<BlockResult, 'warmup' | 'flick' | 'tr
       planned: PLANNED.turns,
       trials: turns.length,
       discarded: discardedCount(block.turns),
+      discardedBy: discardedBy(block.turns),
       misses: turns.reduce((sum, t) => sum + t.misses, 0),
       medianTurnMs: median(turnTimes(turns)),
       byAngle: TASKS.TURN_ANGLES_DEG.map((angleDeg) => {
         const list = turns.filter((t) => t.angleDeg === angleDeg);
         return { angleDeg, trials: list.length, medianTurnMs: median(turnTimes(list)) };
       }),
+    },
+    discards: {
+      planned: scoredPlanned,
+      discarded: scoredDiscarded,
+      fraction: scoredDiscarded / scoredPlanned,
+      by: discardedBy(block.flick, block.turns),
     },
   };
 }
@@ -144,6 +174,8 @@ export function blockValidity(block: Pick<BlockResult, 'status' | 'frames' | 'wa
   const complete =
     summary.flick.trials >= PLANNED.flick && block.tracking.length >= PLANNED.tracking && summary.turns.trials >= PLANNED.turns;
   if (block.status === 'completed' && !complete) reasons.push('incomplete');
+  // Discarded trials are repeated, but a block that needed many repeats was not played as planned.
+  if (summary.discards.fraction > TASKS.MAX_DISCARD_FRACTION) reasons.push('too-many-discards');
   return {
     suspect: reasons.length > 0,
     reasons,

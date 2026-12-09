@@ -49,7 +49,7 @@ describe('block', () => {
   });
 
   it('writes nothing in the middle of the screen while anything is on the stage', () => {
-    const step = new BlockStep({ seed: 7, conversion: { sensitivity: 1, mYaw: 0.022 }, resolution: 'event', declaredDpi: 800, checkTimestamps: true });
+    const step = new BlockStep({ seed: 7, conversion: { sensitivity: 1, mYaw: 0.022 }, resolution: 'event', checkTimestamps: true });
     const sim = new Sim(step);
     let checked = 0;
     play(sim, step, {
@@ -67,7 +67,7 @@ describe('block', () => {
   });
 
   it('shows the instruction card for a moment before a click can start the task', () => {
-    const step = new BlockStep({ seed: 7, conversion: { sensitivity: 1, mYaw: 0.022 }, resolution: 'event', declaredDpi: 800, checkTimestamps: true });
+    const step = new BlockStep({ seed: 7, conversion: { sensitivity: 1, mYaw: 0.022 }, resolution: 'event', checkTimestamps: true });
     const sim = new Sim(step);
     sim.frame();
     const epoch = step.hudEpoch;
@@ -259,7 +259,7 @@ describe('block validity', () => {
   });
 
   it('keeps nothing when the block is left before the first trial', () => {
-    const step = new BlockStep({ seed: 1, conversion: { sensitivity: 1, mYaw: 0.022 }, resolution: 'event', declaredDpi: 800, checkTimestamps: true });
+    const step = new BlockStep({ seed: 1, conversion: { sensitivity: 1, mYaw: 0.022 }, resolution: 'event', checkTimestamps: true });
     const sim = new Sim(step);
     sim.run(400);
     expect(step.aborted(sim.core)).toBeNull();

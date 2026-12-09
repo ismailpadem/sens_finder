@@ -9,8 +9,11 @@ import { blockValidity, type BlockValidity } from '../tasks/summary';
 import type { BlockResult, StoredEvents } from '../tasks/types';
 import { BLOCKS_BY_PROFILE, STORES } from './db';
 
-/** Version of the stored shape. */
-export const BLOCK_FORMAT = 1;
+/**
+ * Version of the stored shape.
+ * 1: movement start by rule 1 (`moveGateCounts`). 2: by the launch (`movementStartRule`, `launch` per trial), and `test`.
+ */
+export const BLOCK_FORMAT = 2;
 
 /** The picture the block was played on. */
 export interface BlockView {
@@ -19,6 +22,9 @@ export interface BlockView {
   screenWidth: number;
   screenHeight: number;
   devicePixelRatio: number;
+  /** '#rrggbb' of the crosshair and of the test targets, which follow it (blocks of format 2 on). */
+  crosshairColor?: string;
+  targetColor?: string;
 }
 
 export interface BlockRecord extends Omit<BlockResult, 'events'> {
@@ -39,6 +45,11 @@ export interface BlockRecord extends Omit<BlockResult, 'events'> {
   validity: BlockValidity;
   /** Number of mouse reports stored for this block. */
   eventCount: number;
+  /**
+   * True for a block recorded on a page opened with ?test-hooks, where a script may have played.
+   * Such a block is never listed among the results of a normally opened page.
+   */
+  test?: boolean;
 }
 
 export interface BlockMeta {
@@ -48,6 +59,7 @@ export interface BlockMeta {
   endedAt: string;
   declaredDpi: number;
   view: BlockView;
+  test: boolean;
 }
 
 /** Splits what a block produced into the record and its mouse reports, which are stored apart. */
@@ -95,11 +107,16 @@ export class BlockStore {
     return done;
   }
 
-  /** Newest first. */
-  async listForProfile(profileId: string): Promise<BlockRecord[]> {
+  /**
+   * Newest first.
+   * @param includeTest also the blocks recorded on a test page; only a test page asks for them
+   */
+  async listForProfile(profileId: string, includeTest = false): Promise<BlockRecord[]> {
     const index = this.db.transaction(STORES.blocks, 'readonly').objectStore(STORES.blocks).index(BLOCKS_BY_PROFILE);
     const all = await requested(index.getAll(profileId) as IDBRequest<BlockRecord[]>);
-    return all.sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
+    return all
+      .filter((block) => includeTest || block.test !== true)
+      .sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
   }
 
   events(id: string): Promise<StoredEvents | undefined> {

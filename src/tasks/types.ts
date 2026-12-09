@@ -6,14 +6,15 @@
 import type { FrameStats } from '../core/frames';
 import type { TimestampVerdict } from '../core/timestamps';
 import type { InputCounters } from '../input/inputCore';
+import type { Launch } from './movement';
 import type { Direction } from './scene';
 import type { ShotRecord, ShotResolution } from './shot';
 
 /** Why a trial does not count. It is kept in the record and repeated at the end of its task. */
 export type DiscardReason =
-  /** Movement began less than TASKS.MIN_REACTION_MS after the target appeared: a guess. */
+  /** The movement was launched less than TASKS.MIN_REACTION_MS after the target appeared: a guess. */
   | 'early-start'
-  /** A shot without any movement. */
+  /** A shot without a movement towards the target. */
   | 'no-movement'
   | 'timeout';
 
@@ -48,8 +49,10 @@ export interface FlickTrialRecord {
   armT: number;
   /** Frame time at which the target was first drawn. */
   onsetT: number;
-  /** Timestamp of the first mouse report of the movement; null when none was found. */
+  /** When the movement was launched; null when none was found. */
   movementStartT: number | null;
+  /** How the launch was found. Absent in blocks recorded with movement-start rule 1. */
+  launch?: Launch | null;
   /** movementStartT − onsetT. Recorded, never scored. */
   reactionMs: number | null;
   /** Shot time − movementStartT: the movement time (MT). */
@@ -119,6 +122,7 @@ export interface TurnTrialRecord {
   /** Frame time at which the arrow and the target were first drawn. */
   onsetT: number;
   movementStartT: number | null;
+  launch?: Launch | null;
   reactionMs: number | null;
   /** Every shot of the trial; a miss does not end it. */
   shots: ShotRecord[];
@@ -160,8 +164,10 @@ export interface BlockResult {
   sensitivity: number;
   mYaw: number;
   shotResolution: ShotResolution;
-  /** Net travel, in counts, that counted as the start of a movement. */
-  moveGateCounts: number;
+  /** Rule that found the start of each movement (MOVEMENT_START_RULE). Absent in blocks recorded with rule 1. */
+  movementStartRule?: number;
+  /** Rule 1 only: net travel, in counts, that counted as the start of a movement. */
+  moveGateCounts?: number;
   /** Frame times of the first and the last frame of the block. */
   startedT: number;
   endedT: number;

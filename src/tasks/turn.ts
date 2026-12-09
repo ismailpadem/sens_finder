@@ -13,7 +13,7 @@ import type { InputCore, MoveInfo } from '../input/inputCore';
 import type { ButtonInfo } from '../input/recorder';
 import { discardNote } from './flick';
 import { rayHitsTarget, separationDeg } from './geometry';
-import { findMovementStart } from './movement';
+import { axisToTarget, findLaunch, type Launch } from './movement';
 import type { Rng } from './rng';
 import type { Direction, SceneModel, TargetModel } from './scene';
 import { resolveShot, type PendingShot, type ShotRecord, type TaskContext } from './shot';
@@ -140,7 +140,7 @@ export class TurnTask {
         const shot = resolveShot(core.log, pending, this.origin, this.target, TASKS.TURN_DIAMETER_DEG, this.context);
         this.shots.push(shot);
         if (shot.hit) {
-          this.closeWithHit(trial, pending, shot, now, core);
+          this.closeWithHit(trial, shot, now, core);
           return;
         }
       }
@@ -168,14 +168,19 @@ export class TurnTask {
     return { targets, arrow };
   }
 
-  private closeWithHit(trial: Queued, pending: PendingShot, shot: ShotRecord, now: number, core: InputCore): void {
-    const notBefore = this.onsetT - TASKS.MOVE_IDLE_GAP_MS;
-    const start = findMovementStart(core.log, this.armIndex, pending.logIndex, notBefore, this.context.gateCounts);
-    const startT = start === null || start.t > shot.t ? null : start.t;
+  private closeWithHit(trial: Queued, shot: ShotRecord, now: number, core: InputCore): void {
+    const launch = findLaunch(core.log, {
+      from: this.armIndex,
+      to: core.log.length,
+      armT: this.armT,
+      onsetT: this.onsetT,
+      endT: shot.t,
+      ...axisToTarget(this.origin, this.target, this.context.conversion),
+    });
     let discarded: DiscardReason | null = null;
-    if (startT === null) discarded = 'no-movement';
-    else if (startT - this.onsetT < TASKS.MIN_REACTION_MS) discarded = 'early-start';
-    this.close(trial, now, core, shot, startT, discarded);
+    if (launch === null) discarded = 'no-movement';
+    else if (launch.t - this.onsetT < TASKS.MIN_REACTION_MS) discarded = 'early-start';
+    this.close(trial, now, core, shot, launch, discarded);
   }
 
   private close(
@@ -183,10 +188,11 @@ export class TurnTask {
     now: number,
     core: InputCore,
     hit: ShotRecord | null,
-    movementStartT: number | null,
+    launch: Launch | null,
     discarded: DiscardReason | null,
   ): void {
     const { plan } = trial;
+    const movementStartT = launch === null ? null : launch.t;
     const flags: TrialFlag[] = [];
     if (this.jump) flags.push('jump');
     if (this.shots.some((s) => s.resolution === 'event' && (s.lateEvents > 0 || s.earlyEvents > 0))) flags.push('event-order');
@@ -202,6 +208,7 @@ export class TurnTask {
       armT: this.armT,
       onsetT: this.onsetT,
       movementStartT,
+      launch,
       reactionMs: movementStartT === null ? null : movementStartT - this.onsetT,
       shots: this.shots,
       misses: this.shots.filter((s) => !s.hit).length,
