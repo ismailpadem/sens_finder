@@ -1,3 +1,4 @@
+import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
 // Cross-origin isolation gives the page a 5 µs timer in Chrome instead of 100 µs
@@ -21,6 +22,7 @@ const contentSecurityPolicy = [
 ].join('; ');
 
 export default defineConfig({
+  plugins: [react()],
   server: {
     host: '127.0.0.1',
     port: 5173,
@@ -36,9 +38,11 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: true,
+    // three.js and React in one local file; nothing is downloaded, so the size is not a concern.
+    chunkSizeWarningLimit: 1500,
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
   },
 });
