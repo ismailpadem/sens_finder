@@ -5,8 +5,8 @@ import { summarizeDpi } from '../core/calibration';
 import { openDb } from './db';
 import {
   applySettings,
+  carriedSensitivity,
   defaultSettings,
-  effectiveDpi,
   hasMeasurements,
   identityChanged,
   ProfileStore,
@@ -162,11 +162,34 @@ describe('applySettings', () => {
   });
 });
 
-describe('effectiveDpi', () => {
-  it('is the declared DPI until one has been measured', () => {
-    const profile = applySettings(null, settings(), NOW, newId).profile;
-    expect(effectiveDpi(profile)).toBe(1600);
-    expect(effectiveDpi(measured(profile))).toBeCloseTo((18151 / 30) * 2.54, 1);
+describe('carriedSensitivity', () => {
+  it('keeps the hand speed at another DPI: old sens × old DPI ÷ new DPI', () => {
+    const old = settings({ declaredDpi: 1600, currentSensitivity: 0.45 });
+    expect(carriedSensitivity(old, 800)).toBe(0.9);
+    expect(carriedSensitivity(old, 400)).toBe(1.8);
+    expect(carriedSensitivity(old, 3200)).toBe(0.225);
+    // A new mouse at the same DPI keeps the same sensitivity.
+    expect(carriedSensitivity(old, 1600)).toBe(0.45);
+  });
+
+  it('rounds to four decimals', () => {
+    expect(carriedSensitivity(settings({ declaredDpi: 1600, currentSensitivity: 1.1 }), 1150)).toBe(1.5304);
+  });
+
+  it('has nothing to offer without an old sensitivity or a usable DPI', () => {
+    expect(carriedSensitivity(settings({ currentSensitivity: null }), 800)).toBeNull();
+    expect(carriedSensitivity(settings(), Number.NaN)).toBeNull();
+    expect(carriedSensitivity(settings(), 16)).toBeNull();
+  });
+
+  it('opening a new profile for a new DPI leaves the old profile and its measurements alone', () => {
+    const first = measured(applySettings(null, settings({ declaredDpi: 1600, currentSensitivity: 0.45 }), NOW, newId).profile);
+    const carried = carriedSensitivity(first.settings, 800)!;
+    const { profile, created } = applySettings(first, settings({ declaredDpi: 800, currentSensitivity: carried }), LATER, newId);
+    expect(created).toBe(true);
+    expect(profile.settings.currentSensitivity).toBe(0.9);
+    expect(first.settings.currentSensitivity).toBe(0.45);
+    expect(first.calibration.dpi).not.toBeNull();
   });
 });
 

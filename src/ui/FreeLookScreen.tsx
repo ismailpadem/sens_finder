@@ -4,7 +4,7 @@ import type { Runner } from '../app/runner';
 import { FreeLookStep } from '../calibration/steps';
 import { SETUP } from '../config';
 import { cmPer360, countsPer360 } from '../core/math';
-import { effectiveDpi, startingSensitivity, type Profile } from '../storage/profiles';
+import { startingSensitivity, type Profile } from '../storage/profiles';
 import { Card, Field, num, parseNumber } from './parts';
 import { useRunnerBusy } from './StageHost';
 
@@ -16,7 +16,7 @@ export function FreeLookScreen({ profile, runner }: { profile: Profile; runner: 
 
   const sens = parseNumber(sensText);
   const valid = sens >= SETUP.SENSITIVITY_RANGE[0] && sens <= SETUP.SENSITIVITY_RANGE[1];
-  const dpi = effectiveDpi(profile);
+  const dpi = settings.declaredDpi;
 
   const start = (): void => {
     if (!valid) return;
@@ -47,7 +47,7 @@ export function FreeLookScreen({ profile, runner }: { profile: Profile; runner: 
         </div>
         {valid ? (
           <p className="note">
-            {num(cmPer360(dpi, sens, settings.mYaw), 2)} cm/360 ({num(dpi, 0)} DPI ile), 360° = {num(countsPer360(sens, settings.mYaw), 1)} sayım.
+            {num(cmPer360(dpi, sens, settings.mYaw), 2)} cm/360 (beyan edilen DPI’a göre: {dpi}), 360° = {num(countsPer360(sens, settings.mYaw), 1)} sayım.
           </p>
         ) : null}
         <div className="actions">

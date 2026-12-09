@@ -5,6 +5,7 @@
  */
 import { CALIBRATION, FRAMES } from '../config';
 import { netCounts, turnResidualDeg, type Stroke } from '../core/calibration';
+import { spreadFraction } from '../core/stats';
 import { analyzeClick, summarizeClickOrder, type ClickAnalysis, type ClickOrderSummary, type ClickRecord } from '../core/clickOrder';
 import { frameStats } from '../core/frames';
 import { estimateGridMs, median, roundTo } from '../core/stats';
@@ -168,6 +169,8 @@ export interface StrokePhase {
   label: string;
   count: number;
   instruction: string;
+  /** When given, the stage shows how much the strokes of this phase differ, against this limit. */
+  spreadLimit?: number;
 }
 
 export interface StrokeStepResult {
@@ -260,12 +263,28 @@ export class StrokeStep implements Step<StrokeStepResult> {
     const lines = [phase.instruction];
     if (this.held) lines.push(`Sayım: ${fmt(netCounts(this.sumDx, this.sumDy), 0)}`);
     else if (this.lastLine) lines.push(`Son: ${this.lastLine}`);
+    const spread = this.phaseSpread();
+    if (spread) lines.push(spread);
     return {
       title: this.title,
       progress: this.complete ? 'Tamamlandı' : `${label}${done + 1} / ${phase.count}`,
       lines,
       hint: EXIT_HINT,
     };
+  }
+
+  /** How much the strokes of the phase shown on the stage differ, once there are two of them. */
+  private phaseSpread(): string | null {
+    // After the last stroke of a phase the stage already shows the next one; look at the phase just finished then.
+    let index = Math.min(this.phaseIndex, this.phases.length - 1);
+    if (this.strokes[index]!.length === 0 && index > 0) index--;
+    const limit = this.phases[index]!.spreadLimit;
+    const done = this.strokes[index]!;
+    if (limit === undefined || done.length < 2) return null;
+    const spread = spreadFraction(done.map((s) => netCounts(s.dx, s.dy))) ?? 0;
+    const label = this.phases[index]!.label ? `${this.phases[index]!.label}: ` : '';
+    const verdict = spread > limit ? ' Kaydırmalar aynı yolu kat etmiyor.' : '';
+    return `${label}tekrarlar arası fark %${fmt(spread * 100, 1)} (sınır %${fmt(limit * 100, 1)}).${verdict}`;
   }
 
   result(): StrokeStepResult | null {
@@ -337,7 +356,7 @@ export class TurnStep implements Step<TurnStepResult> {
   frame(): void {}
 
   hud(core: InputCore): HudModel {
-    const lines = ['Mouse’u dayamaya yasla, sol tuşu basılı tut, öteki dayamaya kaydır, bırak.', 'Nişangâh turuncu işarete geri dönmeli.'];
+    const lines = ['Mouse’u dayamaya yasla, sol tuşu basılı tut, öteki dayamaya kaydır, bırak.', 'Ekrana göre durma: mouse dayamaya değince bırak.'];
     if (this.held) lines.push(`Dönüş: ${fmt(Math.abs(core.aim.yawDeg), 1)}°`);
     else if (this.lastLine) lines.push(`Son: ${this.lastLine}`);
     return {

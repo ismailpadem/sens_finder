@@ -1,9 +1,12 @@
 // Development check: drives the whole setup and calibration flow in a headless Chrome.
 //
-//   node scripts/smoke.mjs [url] [screenshot-dir] [--real-lock]
+//   node scripts/smoke.mjs [url] [screenshot-dir] [--real-lock --user-approved]
 //
 // The app must already be served (npm run dev, or Baslat.bat --no-open for the built version).
 // A throwaway browser profile is used; nothing touches the real Chrome profile.
+//
+// The run refuses to start while cs2.exe is in the process list (spec section 18). Only the
+// list of process names is read.
 //
 // The pointer lock is simulated: a script injected by this harness (not part of the app)
 // replaces requestPointerLock and delivers synthetic pointer events. A real raw lock is not
@@ -12,15 +15,27 @@
 // the step logic, the storage and the headers, not the browser's input path.
 //
 // --real-lock adds one short check with the real API: a single click must give both the raw
-// pointer lock and fullscreen. Keep the physical mouse still while it runs.
+// pointer lock and fullscreen. While it runs, the headless browser reads the physical mouse,
+// so it is used only when the user has said so and CS2 is closed; it needs --user-approved too.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findChrome } from './chrome-path.mjs';
+import { endToEndBlocker } from './process-guard.mjs';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const realLock = process.argv.includes('--real-lock');
+
+const blocker = endToEndBlocker();
+if (blocker) {
+  console.error(`smoke: not started. ${blocker}`);
+  process.exit(3);
+}
+if (realLock && !process.argv.includes('--user-approved')) {
+  console.error('smoke: --real-lock reads the physical mouse. It runs only when the user has asked for it: add --user-approved.');
+  process.exit(3);
+}
 const url = args[0] ?? 'http://127.0.0.1:4173/';
 const shotDir = args[1] ?? null;
 const DEBUG_PORT = 9333;
@@ -253,6 +268,13 @@ const typeInto = async (label, text) => {
   await send('Input.insertText', { text });
 };
 
+const fieldValue = (label) =>
+  evaluate(`(() => {
+    const field = [...document.querySelectorAll('label.field')].find((l) => l.querySelector('.field-label').textContent.startsWith(${JSON.stringify(label)}));
+    return field?.querySelector('input')?.value ?? null;
+  })()`);
+const requiredReady = () => evaluate(`document.querySelector('[data-required-ready]')?.dataset.requiredReady ?? null`);
+
 const selectOption = (label, value) =>
   evaluate(`(() => {
     const field = [...document.querySelectorAll('label.field')].find((l) => l.querySelector('.field-label').textContent.startsWith(${JSON.stringify(label)}));
@@ -402,16 +424,59 @@ try {
   check('distinct timestamps pass the timestamp check', states['timestamps'] === 'pass', lineOf(await cardText('1.'), 'Zaman damgası denetimi:'));
   check('sub-events add up to the main events', states['event-integrity'] === 'pass');
   check('frame pacing is measured', ['pass', 'fail'].includes(states['frame-pacing']), lineOf(await cardText('1.'), 'Kare süreleri:'));
-  const info = await cardText('6.');
+  const info = await cardText('3.');
   const rate = Number(/([\d.]+) olay\/s; medyan aralık/.exec(info)?.[1]);
   check('report rate is read from the sub-events', Math.abs(rate - 1000) < 60, lineOf(info, 'medyan aralık'));
+  check('tests stay blocked until the click test is done', (await requiredReady()) === 'no', lineOf(await cardText('Özet'), 'zorunlu madde'));
 
-  // Step 2: DPI between two stops.
+  // Step 2: clicks while moving. Required, freehand.
   await clickButton('Başlat', '2.');
+  await waitRunning();
+  await sim('clicks(30, true)');
+  await waitIdle(4000);
+  await sleep(300);
+  check(
+    'click-order test: older movements delivered after the click are found, and shots fall back to timestamps',
+    (await checkStates())['click-order'] === 'warn' && (await cardText('2.')).includes('damgaya göre'),
+    lineOf(await cardText('2.'), 'Olay sırası:'),
+  );
+  await clickButton('Yeniden ölç', '2.');
+  await waitRunning();
+  await sim('clicks(30)');
+  await waitIdle(4000);
+  await sleep(300);
+  states = await checkStates();
+  check('click-order test: clicks delivered in order pass', states['click-order'] === 'pass', lineOf(await cardText('2.'), 'Olay sırası:'));
+  check(
+    'the required checks alone let tests start; the optional ones are only a note',
+    (await requiredReady()) === 'yes' && ['dpi', 'turn-app', 'turn-cs2', 'acceleration'].every((id) => states[id] === 'pending'),
+    lineOf(await cardText('Özet'), 'zorunlu madde'),
+  );
+  await shot('required-done');
+
+  // Step 4 (optional): DPI between two stops.
+  await clickButton('Başlat', '4.');
   await sleep(200);
-  check('the DPI test asks for the distance first', (await cardText('2.')).includes('Önce iki dayama arasındaki yolu gir'));
+  check('the DPI test asks for the distance first', (await cardText('4.')).includes('Önce iki dayama arasındaki yolu gir'));
   await typeInto('İki dayama arasında', String(STOP_CM));
-  await clickButton('Başlat', '2.');
+
+  // Strokes that do not repeat, like the first real calibration: 1712 → 1481 DPI at a mean near 1600.
+  await clickButton('Başlat', '4.');
+  await waitRunning();
+  for (const [i, factor] of [1.07, 1.06, 0.979, 0.974, 0.926].entries()) {
+    await sim(`stroke(${(i % 2 === 0 ? -1 : 1) * Math.round(STROKE_COUNTS * factor)}, 400, 60)`);
+  }
+  await waitIdle(4000);
+  await sleep(300);
+  states = await checkStates();
+  check(
+    'DPI test: strokes that do not repeat give no DPI, even when their mean is right',
+    states['dpi'] === 'inconclusive' && states['dpi-repeatability'] === 'warn' && (await requiredReady()) === 'yes',
+    lineOf(await cardText('4.'), 'Gerçek DPI:'),
+  );
+  await shot('dpi-inconclusive');
+
+  await clickButton('Yeniden ölç', '4.');
   await waitRunning();
   for (let i = 0; i < 5; i++) {
     const direction = i % 2 === 0 ? 1 : -1;
@@ -421,17 +486,17 @@ try {
   await waitIdle(4000);
   await sleep(300);
   states = await checkStates();
-  const dpiCard = await cardText('2.');
+  const dpiCard = await cardText('4.');
   const measured = Number(/Ortalama ([\d.]+) DPI/.exec(dpiCard)?.[1]);
   check('DPI test: five strokes give 1600 DPI', Math.abs(measured - 1600.2) < 0.15, `measured ${measured}`);
   check('DPI test: verdict, repeatability and rotation pass', states['dpi'] === 'pass' && states['dpi-repeatability'] === 'pass' && states['mouse-rotation'] === 'pass', lineOf(dpiCard, 'Gerçek DPI:'));
   check('DPI test: shows the rotation of the mouse', dpiCard.includes('0.91°'));
   await shot('dpi-result');
 
-  // Step 3: 360° check with the sensitivity derived from the strokes.
-  const sens360 = Number(/gereken sens: ([\d.]+)/.exec(await cardText('3.'))?.[1]);
+  // Step 5 (optional, informal): 360° check with the sensitivity derived from the strokes.
+  const sens360 = Number(/gereken sens: ([\d.]+)/.exec(await cardText('5.'))?.[1]);
   check('360° check: sensitivity is derived from the strokes', sens360 === 0.8659, `sens360 ${sens360}`);
-  await clickButton('Uygulamada dene', '3.');
+  await clickButton('Uygulamada dene', '5.');
   await waitRunning();
   for (let i = 0; i < 3; i++) {
     await sim(`stroke(${(i % 2 === 0 ? 1 : -1) * STROKE_COUNTS}, 0, 150)`);
@@ -440,60 +505,62 @@ try {
   await waitIdle(4000);
   await sleep(300);
   states = await checkStates();
-  const turnCard = await cardText('3.');
-  check('360° check: the crosshair returns to the marker', states['turn-app'] === 'pass', lineOf(turnCard, 'Kalan açılar'));
+  const turnCard = await cardText('5.');
+  check(
+    '360° check: a turn that lands on the marker is reported as informal, not as a pass',
+    states['turn-app'] === 'inconclusive' && turnCard.includes('Gayriresmî') && turnCard.includes('360.0°, 360.0°, 360.0°'),
+    lineOf(turnCard, 'Kalan açılar'),
+  );
   check('360° check: shows the CS2 command with four decimals', turnCard.includes('sensitivity 0.8659'));
   check('360° check: reminds to restore the own sensitivity', turnCard.includes('sensitivity 1.1'));
   await selectOption('CS2’de nişangâh', 'yes');
   await typeInto('Tahmini sapma', '4');
-  await clickButton('CS2 sonucunu kaydet', '3.');
+  await clickButton('CS2 sonucunu kaydet', '5.');
   await sleep(300);
-  check('360° check: the CS2 result is recorded by hand', (await checkStates())['turn-cs2'] === 'pass');
+  check('360° check: the CS2 result is recorded by hand, as informal', (await checkStates())['turn-cs2'] === 'inconclusive');
 
-  // A stroke that is 10% short must fail the 360° check.
-  await clickButton('Yeniden dene', '3.');
+  // A stroke that is 10% short shows as a warning.
+  await clickButton('Yeniden dene', '5.');
   await waitRunning();
   for (let i = 0; i < 3; i++) await sim(`stroke(${Math.round(STROKE_COUNTS * 0.9)}, 0, 120)`);
   await waitIdle(4000);
   await sleep(300);
-  check('360° check: a turn that is 36° short fails', (await checkStates())['turn-app'] === 'fail', lineOf(await cardText('3.'), 'Kalan açılar'));
-  await clickButton('Yeniden dene', '3.');
+  check('360° check: a turn that is 36° short warns', (await checkStates())['turn-app'] === 'warn', lineOf(await cardText('5.'), 'Kalan açılar'));
+  await clickButton('Yeniden dene', '5.');
   await waitRunning();
   for (let i = 0; i < 3; i++) await sim(`stroke(${STROKE_COUNTS}, 0, 120)`);
   await waitIdle(4000);
   await sleep(300);
   await shot('turn-result');
 
-  // Step 4: acceleration. Same counts slow and fast pass; 5% more counts when fast warn.
-  await clickButton('Başlat', '4.');
+  // Step 6 (optional): acceleration. Same counts slow and fast pass; 5% more counts when fast warn.
+  await clickButton('Başlat', '6.');
   await waitRunning();
   for (let i = 0; i < 3; i++) await sim(`stroke(${(i % 2 === 0 ? 1 : -1) * STROKE_COUNTS}, 0, 400)`);
   for (let i = 0; i < 3; i++) await sim(`stroke(${(i % 2 === 0 ? -1 : 1) * STROKE_COUNTS}, 0, 60)`);
   await waitIdle(4000);
   await sleep(300);
-  check('acceleration check: equal counts pass', (await checkStates())['acceleration'] === 'pass', lineOf(await cardText('4.'), 'İvme kontrolü:'));
-  await clickButton('Yeniden ölç', '4.');
+  check('acceleration check: equal counts pass', (await checkStates())['acceleration'] === 'pass', lineOf(await cardText('6.'), 'İvme kontrolü:'));
+  await clickButton('Yeniden ölç', '6.');
   await waitRunning();
   for (let i = 0; i < 3; i++) await sim(`stroke(${STROKE_COUNTS}, 0, 400)`);
   for (let i = 0; i < 3; i++) await sim(`stroke(${Math.round(STROKE_COUNTS * 1.05)}, 0, 60)`);
   await waitIdle(4000);
   await sleep(300);
-  check('acceleration check: 5% more counts when fast warn', (await checkStates())['acceleration'] === 'warn', lineOf(await cardText('4.'), 'İvme kontrolü:'));
+  check('acceleration check: 5% more counts when fast warn', (await checkStates())['acceleration'] === 'warn', lineOf(await cardText('6.'), 'İvme kontrolü:'));
 
-  // Step 5: clicks while moving.
-  await clickButton('Başlat', '5.');
+  // Fast strokes that scatter, like the first real calibration: the means are close by coincidence.
+  await clickButton('Yeniden ölç', '6.');
   await waitRunning();
-  await sim('clicks(30, true)');
+  for (let i = 0; i < 3; i++) await sim(`stroke(${STROKE_COUNTS}, 0, 400)`);
+  for (const factor of [0.86, 0.925, 1.29]) await sim(`stroke(${Math.round(STROKE_COUNTS * factor)}, 0, 60)`);
   await waitIdle(4000);
   await sleep(300);
-  check('click-order test: older movements delivered after the click fail', (await checkStates())['click-order'] === 'fail', lineOf(await cardText('5.'), 'Olay sırası:'));
-  await clickButton('Yeniden ölç', '5.');
-  await waitRunning();
-  await sim('clicks(30)');
-  await waitIdle(4000);
-  await sleep(300);
-  states = await checkStates();
-  check('click-order test: clicks delivered in order pass', states['click-order'] === 'pass', lineOf(await cardText('5.'), 'Olay sırası:'));
+  check(
+    'acceleration check: strokes that scatter inside one speed give "inconclusive", not a pass',
+    (await checkStates())['acceleration'] === 'inconclusive',
+    lineOf(await cardText('6.'), 'İvme kontrolü:'),
+  );
   await shot('calibration-done');
 
   // Report.
@@ -503,6 +570,14 @@ try {
   check('report is JSON with every section', ['environment', 'profile', 'checks', 'calibration', 'thresholds'].every((k) => k in report));
   check('report holds all five measurements', ['motion', 'dpi', 'turn', 'accel', 'clickOrder'].every((k) => report.calibration[k] !== null));
   check('report names the graphics card and isolation', typeof report.environment.gpu?.renderer === 'string' && report.environment.crossOriginIsolated === true);
+  check(
+    'report separates required from optional and calls no stop-to-stop result a pass that is not one',
+    report.required.ready === true &&
+      report.checks.filter((c) => c.required).length === 8 &&
+      report.checks.find((c) => c.id === 'turn-app').state === 'inconclusive' &&
+      report.checks.find((c) => c.id === 'acceleration').state === 'inconclusive',
+    JSON.stringify(report.required),
+  );
 
   // Losing the lock ends a step without a result.
   await clickButton('Yeniden ölç', '1.');
@@ -518,7 +593,7 @@ try {
   await clickButton('Kalibrasyon');
   await sleep(400);
   states = await checkStates();
-  check('profile and calibration survive a reload', states['dpi'] === 'pass' && states['turn-app'] === 'pass' && states['turn-cs2'] === 'pass' && states['click-order'] === 'pass');
+  check('profile and calibration survive a reload', states['dpi'] === 'pass' && states['turn-app'] === 'inconclusive' && states['turn-cs2'] === 'inconclusive' && states['click-order'] === 'pass' && states['timestamps'] === 'pass', JSON.stringify(states));
 
   // Changing m_yaw keeps the profile but drops the 360° result, which was computed for the old value.
   await clickButton('Kurulum');
@@ -531,9 +606,29 @@ try {
   states = await checkStates();
   check('a new m_yaw drops the 360° result and keeps the DPI', states['turn-app'] === 'pending' && states['dpi'] === 'pass');
 
-  // A hardware change opens a new profile and leaves the old one alone.
+  // A new DPI opens a new profile; the sensitivity that keeps the hand speed is offered and can be changed.
   await clickButton('Kurulum');
   await sleep(300);
+  check('cm/360 is computed from the declared DPI and says so', (await cardText('Bu ayarların karşılığı')).includes('beyan edilen DPI’a göre: 1600'));
+  await typeInto('Mouse DPI', '800');
+  await sleep(200);
+  check(
+    'a new DPI offers the equivalent sensitivity: old sens × old DPI ÷ new DPI',
+    (await fieldValue('Mevcut CS2 sens')) === '2.2' && (await cardText('CS2 ayarları')).includes('1.1 × 1600 ÷ 800 = 2.2') && (await evaluate('document.body.innerText')).includes('yeni bir profil açılacak'),
+    `sens field ${await fieldValue('Mevcut CS2 sens')}`,
+  );
+  await typeInto('Mouse DPI', '1600');
+  await sleep(200);
+  check('back at the old DPI the old sensitivity returns', (await fieldValue('Mevcut CS2 sens')) === '1.1');
+  await typeInto('Mevcut CS2 sens', '1.3');
+  await typeInto('Mouse DPI', '800');
+  await sleep(200);
+  check('a sensitivity typed by hand is not overwritten', (await fieldValue('Mevcut CS2 sens')) === '1.3');
+  await typeInto('Mouse DPI', '1600');
+  await typeInto('Mevcut CS2 sens', '1.1');
+  await sleep(200);
+
+  // A hardware change opens a new profile and leaves the old one alone.
   await typeInto('Mousepad', 'Other Pad');
   await sleep(200);
   check('a hardware change announces a new profile', (await evaluate('document.body.innerText')).includes('yeni bir profil açılacak'));

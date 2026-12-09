@@ -106,6 +106,7 @@ export function App({ services }: { services: Services }): ReactNode {
             <SetupScreen
               key={creating ? 'new' : (active?.id ?? 'first')}
               profile={creating ? null : active}
+              basis={creating ? (active?.settings ?? null) : null}
               notice={saveNotice}
               onPreview={setPreview}
               onSave={async (settings) => {

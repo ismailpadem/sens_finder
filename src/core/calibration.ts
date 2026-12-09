@@ -174,6 +174,14 @@ export interface AccelSummary {
   difference: number;
   /** How many times faster the fast strokes were. */
   speedRatio: number;
+  /** (max − min) / mean of the counts within each speed. */
+  slowSpread: number;
+  fastSpread: number;
+  /**
+   * True when the strokes of one speed scatter more than CALIBRATION.ACCEL_MAX_GROUP_SPREAD.
+   * The means are then not comparable and neither of the two verdicts below is given.
+   */
+  inconclusive: boolean;
   /** True when the count difference exceeds CALIBRATION.ACCEL_MAX_DIFF. */
   accelerationSuspected: boolean;
   /** True when the fast strokes were not clearly faster, so the check says little. */
@@ -182,8 +190,14 @@ export interface AccelSummary {
 
 export function summarizeAccel(slow: readonly Stroke[], fast: readonly Stroke[]): AccelSummary {
   if (slow.length === 0 || fast.length === 0) throw new RangeError('summarizeAccel needs strokes at both speeds');
-  const slowMeanCounts = mean(slow.map((s) => netCounts(s.dx, s.dy)))!;
-  const fastMeanCounts = mean(fast.map((s) => netCounts(s.dx, s.dy)))!;
+  const slowCounts = slow.map((s) => netCounts(s.dx, s.dy));
+  const fastCounts = fast.map((s) => netCounts(s.dx, s.dy));
+  const slowMeanCounts = mean(slowCounts)!;
+  const fastMeanCounts = mean(fastCounts)!;
+  // The scatter inside each speed comes first: only repeatable strokes can be compared.
+  const slowSpread = spreadFraction(slowCounts) ?? 0;
+  const fastSpread = spreadFraction(fastCounts) ?? 0;
+  const inconclusive = slowSpread > CALIBRATION.ACCEL_MAX_GROUP_SPREAD || fastSpread > CALIBRATION.ACCEL_MAX_GROUP_SPREAD;
   const slowMeanMs = mean(slow.map((s) => s.durationMs))!;
   const fastMeanMs = mean(fast.map((s) => s.durationMs))!;
   const difference = (fastMeanCounts - slowMeanCounts) / ((fastMeanCounts + slowMeanCounts) / 2);
@@ -195,7 +209,10 @@ export function summarizeAccel(slow: readonly Stroke[], fast: readonly Stroke[])
     fastMeanMs,
     difference,
     speedRatio,
-    accelerationSuspected: Math.abs(difference) > CALIBRATION.ACCEL_MAX_DIFF,
-    speedsTooClose: speedRatio < CALIBRATION.ACCEL_MIN_SPEED_RATIO,
+    slowSpread,
+    fastSpread,
+    inconclusive,
+    accelerationSuspected: !inconclusive && Math.abs(difference) > CALIBRATION.ACCEL_MAX_DIFF,
+    speedsTooClose: !inconclusive && speedRatio < CALIBRATION.ACCEL_MIN_SPEED_RATIO,
   };
 }

@@ -6,6 +6,8 @@ Not: Ondalık ayırıcı olarak nokta kullanıldı (kodla aynı olsun diye). "Sa
 
 Güncelleme (9 Aralık 2026): Faz 0 ölçümlerinden sonra kural 3 ile Bölüm 5, 7, 9, 12 ve 16 değişti. Değişikliklerin listesi `FAZ0_RAPOR.md` dosyasının sonundadır.
 
+Güncelleme (9 Aralık 2026, Faz 2 durağı): ilk gerçek kalibrasyondan sonra Bölüm 6, 8, 9, 10, 11, 14, 15, 16 ve 18 değişti. Dayamalı ölçümler zorunlu olmaktan çıktı. Değişikliklerin listesi `FAZ2_RAPOR.md` dosyasının sonundadır.
+
 ## 1. Ne yapıyoruz
 
 - **Ürün:** Bilgisayarımda yerel çalışan bir nişan testi uygulaması. Mouse hareketini CS2 ile bire bir aynı şekilde dönüşe çevirir, beni farklı sens değerlerinde test eder ve hangi sens aralığında en iyi nişan aldığımı ölçümle bulur.
@@ -84,7 +86,7 @@ Birim testlerinde kullanılacak doğrulama değerleri (`m_yaw` = 0.022):
 
 4:3 esnetilmiş notu: Görüntü yatayda 1.333 kat esner. Dönüş miktarı değişmez ama ekranda yatay hareket daha hızlı görünür. Bazı oyuncular bunu dengelemek için `m_yaw 0.0165` kullanır. Bu yüzden `m_yaw` sorulur ve aynen uygulanır.
 
-CS2 ile eşleşme "sayım → derece" üzerinden kurulur. DPI yalnızca cm hesabında kullanılır; bu hesapta kalibrasyonda ölçülen gerçek DPI esas alınır.
+CS2 ile eşleşme "sayım → derece" üzerinden kurulur. DPI yalnızca cm hesabında kullanılır; bu hesapta beyan edilen DPI kullanılır ve cm/360 değerinin yanına "beyan edilen DPI'a göre" notu düşülür.
 
 ## 7. Mouse girdisi
 
@@ -113,32 +115,48 @@ CS2 ile eşleşme "sayım → derece" üzerinden kurulur. DPI yalnızca cm hesab
 - **Sahne:** sade. Koyu nötr zemin, ufuk çizgisi, derinlik hissi için basit bir duvar ya da ızgara. Hedefler yüksek kontrastlı küreler. Silah modeli, efekt, gölge, son işleme yok.
 - **Hedefler:** kameradan 1000 birim uzaktaki küre yüzeyine yerleştirilir; boyut açısal çapla tanımlanır. Vuruş testi ışın–küre kesişimiyle yapılır. Sekme ve dağılma yok; mermi nişangâhın tam ortasına gider.
 - **Performans:** testler tam ekranda çalışır, kare süreleri kaydedilir. `powerPreference: "high-performance"` iste. Hedef, monitörün yenileme hızında takılmadan çalışmak.
+- **Ekrandaki yazılar:** yönerge ve ilerleme yazıları tuvalin üstündeki ayrı bir katmandadır; esnetilmez. Puanlı deneme sürerken ekranın ortasında yazı olmaz; ilerleme bilgisi kenarda ve küçük durur.
 
 ## 9. Kalibrasyon ve tanılama ekranı
 
-Testlerden önce bir kez yapılır, sonuçlar profile kaydedilir.
+Testlerden önce bir kez yapılır, sonuçlar profile kaydedilir. İki bölümdür: zorunlu denetimler ve isteğe bağlı dayamalı ölçümler.
 
-1. **Ham girdi ve zaman damgası kontrolü:** kilit ham modda verildi mi? Zaman damgaları Bölüm 7'deki denetimi geçiyor mu?
-2. **Gerçek DPI (dayama testi):** mousepad'e, sığan en uzun düz mesafeyi verecek şekilde iki sabit dayama koyarım (kitap, kutu). Mouse'un bir dayamadan ötekine kat ettiği yolu cetvelle bir kez ölçüp girerim; uygulama mesafe varsaymaz. Sol tuş basılıyken mouse'u bir dayamadan ötekine kaydırırım, uygulama sayımları toplar. Beş tekrarın ortalaması alınır.
+**Zorunlu denetimler.** Hepsi serbest hareketle yapılır; dayama, cetvel ya da sabit mesafe istemez. Bunlar ölçülmeden ya da geçmeden puanlı test başlamaz. Uyarılar engel değildir.
+
+1. **Ham girdi ve zaman damgası kontrolü** (8 saniyelik serbest hareket): kilit ham modda verildi mi? Zaman damgaları Bölüm 7'deki denetimi (ayrıklık ve güncellik) geçiyor mu? Olay bütünlüğü: alt hareketlerin toplamı her olayda ana olaya eşit mi, sayımlar tam sayı mı, sıçrama var mı? Aynı ölçüm polling rate'i, yenileme hızını ve kare düzenini verir.
+2. **Olay sırası testi (hareket halinde tıklama):** mouse durmadan daire çizerken yaklaşık 30 kez tıklarım. Her tıklama için kaydedilir: (a) tıklamadan önce teslim edilen son alt hareketin damgası ile tıklama damgası arasındaki boşluk; (b) tıklamadan sonra teslim edilip damgası tıklamadan eski olan alt hareketlerin sayısı ve sayım toplamı; (c) tıklama damgası ile işleyicinin çalıştığı an arasındaki fark. Geçme ölçütü: (b) tüm tıklamalarda sıfır. Geçmezse Bölüm 7'deki damgaya göre sonuçlandırma devreye girer; bu bir engel değildir. En az 20 tıklama hareket halinde yapılmamışsa ölçüm geçersizdir ve yinelenir.
+3. **Bilgi paneli:** saniyedeki olay sayısı (polling rate), ölçülen yenileme hızı, zaman damgası çözünürlüğü ve denetim değerleri, `crossOriginIsolated` durumu, tarayıcının kullandığı ekran kartı. Kare süreleri tam ekranda, ham kilit açıkken ve gerçek sahneyle ölçülür. Yenileme hızı 120 Hz altındaysa, ekran kartı Intel UHD görünüyorsa ya da `crossOriginIsolated` yanlışsa uyar.
+
+Zorunlu maddeler: ham girdi, zaman damgası denetimi, olay bütünlüğü, yenileme hızı, kare düzeni, izolasyon, ekran kartı, olay sırası.
+
+**İsteğe bağlı dayamalı ölçümler.** İki sabit dayama ve cetvel ister. Yapılmaları gerekmez; hiçbir testi engellemez ve hiçbir hesaba girmez. İlk gerçek kalibrasyonda (9 Aralık 2026) kaydırmalar %14 oynadı: el kısıtlandığı için aynı yolu tekrarlamak güç. Bu yüzden sonuçlar yalnızca tekrarlar tutarlıysa "geçti" yazılır; değilse "belirsiz" yazılır.
+
+4. **Gerçek DPI (dayama testi):** mousepad'e, sığan en uzun düz mesafeyi verecek şekilde iki sabit dayama koyarım (kitap, kutu). Mouse'un bir dayamadan ötekine kat ettiği yolu cetvelle bir kez ölçüp girerim; uygulama mesafe varsaymaz. Sol tuş basılıyken mouse'u bir dayamadan ötekine kaydırırım, uygulama sayımları toplar. Beş tekrar yapılır.
    - DPI yalnızca dx'ten değil, net yer değiştirmenin büyüklüğünden hesaplanır: `DPI = √(Σdx² + Σdy²) / (mesafe_cm / 2.54)`.
    - Mouse'u hareket yönüne göre kaç derece eğik tuttuğum (`atan2(Σdy, Σdx)`) her tekrarda gösterilir. Açı 8°'yi aşarsa uyarılır; bu açıda yatay sayımın %1'i kaybolur.
-   - Tekrarlar arası fark %1.5'i aşarsa ölçümü yinelemem istenir.
-   - Beyan edilen DPI'dan sapma ±%7 içindeyse normaldir. Sapma 1.25, 1.5 ya da 2 kat gibi bir orana yakınsa birim hatası vardır; nedenini bul.
-3. **360° doğrulaması (aynı iki dayamayla):** uygulama, iki dayama arasındaki hareketin tam 360° etmesi için gereken sens'i hesaplar: `sens360 = 360 / (|Σdx| × m_yaw)`. Σdx, dayama testindeki yatay sayımların ortalamasıdır. Sahnede bir işaret durur; bu sens ile bir dayamadan ötekine gidince nişangâh işarete geri dönmelidir. Uygulama kalan açıyı derece olarak gösterir. Sonra aynı değeri CS2 konsoluna yazıp (aynı `m_yaw` ile) aynı hareketi yaparım; orada da nişangâh başlangıç noktasına dönmelidir. İki tarafta da sapma tam turun %3'ünü (yaklaşık 11°) geçmemeli. Bu karşılaştırma DPI ölçümüne ve cetvel okumasına bağlı değildir. Ekran CS2'ye yazılacak komutu en az dört ondalıkla verir, sonucu kaydetmem için alan sunar ve testten sonra kendi sens'imi geri yazmamı hatırlatır (`sensitivity <mevcut sens>`).
-4. **İvme kontrolü:** aynı iki dayama arasında üç kez yavaş, üç kez hızlı kaydırırım. Sayım farkı %3'ü geçerse "mouse yazılımında ivme açık olabilir" uyarısı.
-5. **Olay sırası testi (hareket halinde tıklama):** mouse durmadan daire çizerken yaklaşık 30 kez tıklarım. Her tıklama için kaydedilir: (a) tıklamadan önce teslim edilen son alt hareketin damgası ile tıklama damgası arasındaki boşluk; (b) tıklamadan sonra teslim edilip damgası tıklamadan eski olan alt hareketlerin sayısı ve sayım toplamı; (c) tıklama damgası ile işleyicinin çalıştığı an arasındaki fark. Geçme ölçütü: (b) tüm tıklamalarda sıfır. Geçmezse Bölüm 7'deki damgaya göre sonuçlandırma devreye girer.
-6. **Bilgi paneli:** saniyedeki olay sayısı (polling rate), ölçülen yenileme hızı, zaman damgası çözünürlüğü ve denetim değerleri, `crossOriginIsolated` durumu, tarayıcının kullandığı ekran kartı. Kare süreleri tam ekranda, ham kilit açıkken ve gerçek sahneyle ölçülür. Yenileme hızı 120 Hz altındaysa, ekran kartı Intel UHD görünüyorsa ya da `crossOriginIsolated` yanlışsa uyar.
-7. **"Raporu kopyala":** tüm tanılama sonuçlarını JSON olarak panoya kopyalar.
+   - Tekrarlar arası fark %1.5'i aşarsa ölçüm bir DPI değeri vermez: sonuç "belirsiz" yazılır. Ortalama beyan edilen değere yakın çıksa bile "geçti" yazılmaz.
+   - Tekrarlar tutarlıysa: beyan edilen DPI'dan sapma ±%7 içindeyse normaldir. Sapma 1.25, 1.5 ya da 2 kat gibi bir orana yakınsa birim hatası vardır.
+   - Ölçülen DPI yalnızca bilgidir. cm/360 her durumda beyan edilen DPI'a göre hesaplanır (Bölüm 6).
+5. **360° karşılaştırması (aynı iki dayamayla, gayriresmî):** uygulama, iki dayama arasındaki hareketin tam 360° etmesi için gereken sens'i hesaplar: `sens360 = 360 / (|Σdx| × m_yaw)`. Σdx, dayama testindeki yatay sayımların ortalamasıdır. Sahnede bir işaret durur; bu sens ile bir dayamadan ötekine gidince nişangâh işarete geri dönmelidir. Uygulama kalan açıyı derece olarak gösterir. Sonra aynı değeri CS2 konsoluna yazıp (aynı `m_yaw` ile) aynı hareketi yapabilirim. Ekran CS2'ye yazılacak komutu en az dört ondalıkla verir, sonucu kaydetmem için alan sunar ve testten sonra kendi sens'imi geri yazmamı hatırlatır (`sensitivity <mevcut sens>`).
+   - Bu karşılaştırma gayriresmîdir ve hiçbir zaman "geçti" yazılmaz: işaret ve nişangâh ekranda göründüğü için kaydırma gözle bitirilebilir; o zaman ölçülen şey dayama değil gözdür. CS2 tarafı aynı nedenle ve elle kaydedildiği için gayriresmîdir.
+   - Sapma tam turun %3'ünü (yaklaşık 11°) aşarsa uyarı yazılır.
+6. **İvme kontrolü:** aynı iki dayama arasında üç kez yavaş, üç kez hızlı kaydırırım. Önce her hızın kendi içindeki dağılıma bakılır: yavaş ya da hızlı kaydırmalar kendi aralarında %3'ten fazla oynuyorsa ortalamalar karşılaştırılmaz ve sonuç "belirsiz" yazılır. Dağılım sınırın içindeyse: sayım farkı %3'ü geçerse "mouse yazılımında ivme açık olabilir" uyarısı.
+
+**"Raporu kopyala":** tüm tanılama sonuçlarını JSON olarak panoya kopyalar. Her madde zorunlu mu isteğe bağlı mı, onu da taşır.
 
 ## 10. Kurulum ekranı
 
-Sorulacaklar: mouse DPI, mevcut CS2 sens, `m_yaw` (varsayılan 0.022), `zoom_sensitivity_ratio` (varsayılan 1.0), en boy modu, mousepad'in kullanılabilir genişliği (cm), nişangâh ayarları. Mevcut sens girilmezse başlangıç noktası eDPI 800 karşılığıdır.
+Sorulacaklar: mouse ve mousepad adı (profilleri ayırt etmek için), mouse DPI, mevcut CS2 sens, `m_yaw` (varsayılan 0.022), `zoom_sensitivity_ratio` (varsayılan 1.0), en boy modu, mousepad'in kullanılabilir genişliği (cm), nişangâh ayarları. Mevcut sens girilmezse başlangıç noktası eDPI 800 karşılığıdır.
 
-Sonuçlar yalnızca aynı mouse, mousepad ve en boy modu için geçerlidir. Bunlardan biri değişirse yeni profil açılır.
+Sonuçlar yalnızca aynı mouse, mousepad, DPI ve en boy modu için geçerlidir. Bunlardan biri değişirse yeni profil açılır. Eski profil ve oturumları silinmez.
+
+Yeni profilde mevcut sens alanı, eski profildeki el hızını koruyan değerle önceden doldurulur: `eski sens × eski DPI ÷ yeni DPI`. Değer değiştirilebilir; elle yazılan değerin üstüne yazılmaz.
 
 ## 11. Test görevleri
 
 **Blok** = tek bir sens değeriyle yapılan test paketi, yaklaşık 2.5 dakika. Sırasıyla A, B, C, D.
+
+Puanlı hiçbir testte dayama, cetvel ya da sabit mesafe yoktur. Testler serbest elle, kendi tutuşumla yapılır.
 
 **A. Isınma** — 10 flick hedefi, puansız.
 
@@ -253,7 +271,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 **Sonuç ekranı:**
 
 - Önerilen sens (benim DPI'ımda), en iyi aralık, güven etiketi ve gerekçesi.
-- eDPI, cm/360 ve aynı hızın 400, 800, 1600 DPI karşılıkları.
+- eDPI, cm/360 (beyan edilen DPI'a göre; not olarak yazılır) ve aynı hızın 400, 800, 1600 DPI karşılıkları.
 - Puan–sens grafiği: ölçülen bloklar nokta olarak, uydurulan eğri, belirsizlik bandı, mevcut sens ve profesyonellerin orta bandı (704–960 eDPI) işaretli.
 - Blok tablosu: sens, throughput, isabet oranı, medyan süre, takip hatası, dönüş süresi, aşma ya da kısa kalma, düzeltme sayısı.
 - Kopyalanabilir konsol komutu, örneğin `sensitivity 1.23`.
@@ -291,12 +309,14 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - [ ] Kurulum ve kalibrasyon ekranları (Bölüm 9 ve 10).
 - [ ] `Baslat.bat`.
 - [ ] **Dur.** Kalibrasyonu ve CS2 ile 360° karşılaştırmasını ben yapacağım.
+- [ ] Durak sonrası: dayamalı adımlar isteğe bağlı yapıldı (Bölüm 9); zorunlu denetimlerin sonuçları geçerli sayıldı.
 
 **Faz 3 — Test görevleri**
 
 - [ ] Flick, takip ve dönüş görevleri (Bölüm 11).
 - [ ] Ham deneme kaydı, IndexedDB'ye yazma.
 - [ ] Tek sens ile "deneme bloğu" modu.
+- [ ] **Dur.** Deneme bloğunu oynayıp görev akışını onaylayacağım; puanlama onun üstüne kurulur.
 
 **Faz 4 — Puanlama ve arama**
 
@@ -326,7 +346,8 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 ## 16. Genel kabul ölçütleri
 
 - Ham girdi ve ayrık zaman damgası olmadan hiçbir puanlı test başlamıyor.
-- Kalibrasyonda ölçülen DPI beyan edilenin ±%7'si içinde. İki dayama arasındaki hareket, hesaplanan sens ile hem uygulamada hem CS2'de nişangâhı başlangıç noktasına tam turun ±%3'ü (yaklaşık ±11°) içinde geri getiriyor.
+- CS2 ile bire bir eşleşmenin dayanağı: (1) mouse sayımları ham ve ölçeklenmeden geliyor: ham kilit veriliyor, sayımlar tam sayı, alt hareketlerin toplamı ana olaya eşit; Faz 0'da ham olmayan kilitle sayım 0.756 katına düştü (Windows imleç hızının beklenen 0.75 etkisi), ham kilitle düşmedi. (2) "sayım → derece" formülü Bölüm 6'daki tabloyla birim testli. Uygulama ile CS2 arasında güvenilir bir fiziksel karşılaştırma yapılmadı; bu bir kabul ölçütü değildir. Dayamalı ölçümler (gerçek DPI, 360°, ivme) isteğe bağlıdır ve hiçbir şeyi engellemez.
+- Kalibrasyonun zorunlu maddeleri (Bölüm 9) ölçülmüş ve geçmiş durumda.
 - Uygulama harici monitörün yenileme hızında çalışıyor; karelerin en az %98'i zamanında (medyan kare süresinin 1.5 katını aşmıyor).
 - Sayfa `crossOriginIsolated` çalışıyor ve dışarıdan hiçbir dosya yüklemiyor.
 - Aynı ham veriden puan her zaman aynı çıkıyor.
@@ -346,6 +367,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - Bu dosyanın bulunduğu klasörde çalış. Yerel git deposu kur, her fazı ayrı commit'le; uzak depoya gönderme.
 - Her faz sonunda `FAZn_RAPOR.md` yaz: ne yapıldı, ne test edildi, ne ölçülmedi, açık sorular. "Dur" yazan yerlerde onayımı bekle.
 - Bir kural ile ölçüm çelişirse kuralı sessizce değiştirme; ölçümü bana raporla.
+- Uçtan uca (tarayıcılı) testleri başlatmadan önce süreç listesinde `cs2.exe` var mı bak; yalnızca listeyi oku, sürece erişme. Varsa yalnızca birim testlerini koştur. Gerçek fare kilidi alan test seçeneği, başsız tarayıcının gerçek mouse'u okumasına yol açar; yalnızca ben haber verdiğimde ve CS2 kapalıyken kullanılır.
 - Benimle Türkçe konuş.
 
 ## 19. Kaynaklar

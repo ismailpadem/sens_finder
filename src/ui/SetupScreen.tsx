@@ -4,8 +4,8 @@ import { DISPLAY, SETUP } from '../config';
 import { ASPECT_MODES, cameraAspect, type AspectMode } from '../core/aspect';
 import { cmPer360, countsPer360, edpi, horizontalFovDeg } from '../core/math';
 import {
+  carriedSensitivity,
   defaultSettings,
-  effectiveDpi,
   hasMeasurements,
   identityChanged,
   startingSensitivity,
@@ -96,6 +96,8 @@ function problemText(problem: SettingsProblem | undefined): string | null {
 export interface SetupScreenProps {
   /** The profile being edited; null for a new one. */
   profile: Profile | null;
+  /** For a new profile: the settings of the profile it follows, whose hand speed is carried over. */
+  basis: ProfileSettings | null;
   /** Result of the last save; shown while the form is unchanged. */
   notice: string | null;
   onPreview: (settings: ProfileSettings | null) => void;
@@ -105,8 +107,25 @@ export interface SetupScreenProps {
   onContinue: () => void;
 }
 
-export function SetupScreen({ profile, notice, onPreview, onSave, onCancelNew, onContinue }: SetupScreenProps): ReactNode {
-  const [draft, setDraft] = useState<Draft>(() => toDraft(profile?.settings ?? defaultSettings()));
+export function SetupScreen({ profile, basis, notice, onPreview, onSave, onCancelNew, onContinue }: SetupScreenProps): ReactNode {
+  // Saving with another DPI opens a new profile when this one holds measurements. The new
+  // profile is offered the sensitivity that keeps the hand speed: old sens × old DPI ÷ new DPI.
+  const carryFrom = profile === null ? basis : hasMeasurements(profile) ? profile.settings : null;
+  const proposalFor = (dpiText: string): number | null => {
+    if (!carryFrom) return null;
+    const dpi = parseNumber(dpiText);
+    if (profile !== null && dpi === profile.settings.declaredDpi) return null;
+    return carriedSensitivity(carryFrom, dpi);
+  };
+  const ownSensText = profile ? toDraft(profile.settings).currentSensitivity : '';
+
+  const [draft, setDraft] = useState<Draft>(() => {
+    const initial = toDraft(profile?.settings ?? defaultSettings());
+    const proposal = proposalFor(initial.declaredDpi);
+    return proposal === null ? initial : { ...initial, currentSensitivity: String(proposal) };
+  });
+  /** True once the sensitivity was typed by hand; the proposal then no longer overwrites it. */
+  const [sensTouched, setSensTouched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   const settings = useMemo(() => fromDraft(draft), [draft]);
@@ -122,6 +141,14 @@ export function SetupScreen({ profile, notice, onPreview, onSave, onCancelNew, o
   const set = <K extends keyof Draft>(key: K, value: Draft[K]): void => {
     setDraft((d) => ({ ...d, [key]: value }));
   };
+  const setDpi = (text: string): void => {
+    setDraft((d) => {
+      if (sensTouched) return { ...d, declaredDpi: text };
+      const proposal = proposalFor(text);
+      return { ...d, declaredDpi: text, currentSensitivity: proposal === null ? ownSensText : String(proposal) };
+    });
+  };
+  const carried = sensTouched ? null : proposalFor(draft.declaredDpi);
 
   const opensNewProfile = profile !== null && identityChanged(profile.settings, settings) && hasMeasurements(profile);
   const dirty = profile === null || JSON.stringify(profile.settings) !== JSON.stringify(settings);
@@ -135,8 +162,7 @@ export function SetupScreen({ profile, notice, onPreview, onSave, onCancelNew, o
   // Derived numbers, shown only when the inputs they need are valid.
   const numbersValid = !problems.some((p) => ['declaredDpi', 'currentSensitivity', 'mYaw', 'mousepadWidthCm'].includes(p.field));
   const startSens = numbersValid ? startingSensitivity(settings) : null;
-  const dpiForDistance = profile && !identityChanged(profile.settings, settings) ? effectiveDpi(profile) : settings.declaredDpi;
-  const cm = startSens !== null ? cmPer360(dpiForDistance, startSens, settings.mYaw) : null;
+  const cm = startSens !== null ? cmPer360(settings.declaredDpi, startSens, settings.mYaw) : null;
   const screenAspect = window.screen.width / window.screen.height;
   const is43 = draft.aspectMode === '4:3-stretched' || draft.aspectMode === '4:3-bars';
 
@@ -153,8 +179,8 @@ export function SetupScreen({ profile, notice, onPreview, onSave, onCancelNew, o
           <Field label="Mousepad" error={problemOf('mousepadName')}>
             <input type="text" value={draft.mousepadName} onChange={(e) => set('mousepadName', e.target.value)} />
           </Field>
-          <Field label="Mouse DPI" error={problemOf('declaredDpi')} hint="Mouse yazılımında ayarlı değer. Gerçek değer kalibrasyonda ölçülür.">
-            <input type="text" inputMode="decimal" value={draft.declaredDpi} onChange={(e) => set('declaredDpi', e.target.value)} />
+          <Field label="Mouse DPI" error={problemOf('declaredDpi')} hint="Mouse yazılımında ayarlı değer. cm/360 bu değere göre hesaplanır.">
+            <input type="text" inputMode="decimal" value={draft.declaredDpi} onChange={(e) => setDpi(e.target.value)} />
           </Field>
           <Field label="Mousepad’in kullanılabilir genişliği (cm)" error={problemOf('mousepadWidthCm')}>
             <input type="text" inputMode="decimal" value={draft.mousepadWidthCm} onChange={(e) => set('mousepadWidthCm', e.target.value)} />
@@ -167,14 +193,21 @@ export function SetupScreen({ profile, notice, onPreview, onSave, onCancelNew, o
           <Field
             label="Mevcut CS2 sens"
             error={problemOf('currentSensitivity')}
-            hint={`Boş bırakılırsa başlangıç noktası eDPI ${SETUP.DEFAULT_EDPI} karşılığıdır.`}
+            hint={
+              carried !== null && carryFrom
+                ? `Önceki profilden aynı el hızıyla taşındı: ${carryFrom.currentSensitivity} × ${carryFrom.declaredDpi} ÷ ${settings.declaredDpi} = ${carried}. Değiştirebilirsin.`
+                : `Boş bırakılırsa başlangıç noktası eDPI ${SETUP.DEFAULT_EDPI} karşılığıdır.`
+            }
           >
             <input
               type="text"
               inputMode="decimal"
               placeholder="örneğin 1.2"
               value={draft.currentSensitivity}
-              onChange={(e) => set('currentSensitivity', e.target.value)}
+              onChange={(e) => {
+                setSensTouched(true);
+                set('currentSensitivity', e.target.value);
+              }}
             />
           </Field>
           <Field label="m_yaw" error={problemOf('mYaw')} hint="Varsayılan 0.022. 4:3 esnetilmişte bazı oyuncular 0.0165 kullanır.">
@@ -265,7 +298,7 @@ export function SetupScreen({ profile, notice, onPreview, onSave, onCancelNew, o
             <dd>{num(edpi(settings.declaredDpi, startSens), 0)}</dd>
             <dt>cm/360</dt>
             <dd>
-              {num(cm, 2)} cm {dpiForDistance !== settings.declaredDpi ? `(ölçülen ${num(dpiForDistance, 0)} DPI ile)` : '(beyan edilen DPI ile)'}
+              {num(cm, 2)} cm (beyan edilen DPI’a göre: {settings.declaredDpi})
             </dd>
             <dt>360° için sayım</dt>
             <dd>{num(countsPer360(startSens, settings.mYaw), 1)}</dd>
@@ -282,7 +315,7 @@ export function SetupScreen({ profile, notice, onPreview, onSave, onCancelNew, o
         {opensNewProfile ? (
           <p className="banner banner-warn">
             Mouse, mousepad, DPI ya da en boy modu değişti. Mevcut profilin ölçümleri eski donanıma ait olduğu için yeni bir profil açılacak; eski profil
-            durur.
+            ve oturumları silinmez.
           </p>
         ) : null}
         {submitted && problems.length > 0 ? <p className="banner banner-fail">Kaydetmeden önce işaretli alanları düzelt.</p> : null}

@@ -183,4 +183,44 @@ describe('acceleration check', () => {
     const s = summarizeAccel([stroke(18000, 1500)], [stroke(18000, 1000)]);
     expect(s.speedsTooClose).toBe(true);
   });
+
+  it('looks at the scatter inside each speed before it compares the means', () => {
+    const s = summarizeAccel(
+      [stroke(18150, 3200), stroke(18160, 3500), stroke(18140, 3000)],
+      [stroke(18170, 600), stroke(18150, 550), stroke(18130, 650)],
+    );
+    expect(s.slowSpread).toBeCloseTo(20 / 18150, 6);
+    expect(s.fastSpread).toBeCloseTo(40 / 18150, 6);
+    expect(s.inconclusive).toBe(false);
+  });
+
+  it('gives no verdict when the strokes of one speed do not repeat', () => {
+    // The calibration of 9 December 2026: the fast strokes were 8308, 8934 and 12456 counts.
+    // Their mean is 2.5% above the slow mean, inside the 3% limit, by coincidence.
+    const s = summarizeAccel(
+      [
+        { dx: 9577, dy: 92, durationMs: 2532 },
+        { dx: -9590, dy: -229, durationMs: 1649.13 },
+        { dx: 9796, dy: 0, durationMs: 2813.965 },
+      ],
+      [
+        { dx: -8281, dy: 674, durationMs: 406.08 },
+        { dx: 8795, dy: 1571, durationMs: 306.21 },
+        { dx: -12429, dy: 827, durationMs: 376.14 },
+      ],
+    );
+    expect(s.difference).toBeCloseTo(0.025, 3);
+    expect(s.slowSpread).toBeCloseTo(0.023, 3);
+    expect(s.fastSpread).toBeCloseTo(0.419, 3);
+    expect(s.inconclusive).toBe(true);
+    expect(s.accelerationSuspected).toBe(false);
+    expect(s.speedsTooClose).toBe(false);
+  });
+
+  it('does not call a large difference acceleration when the strokes scatter even more', () => {
+    const s = summarizeAccel([stroke(18000, 3000), stroke(18100, 3000)], [stroke(17000, 500), stroke(22000, 500)]);
+    expect(Math.abs(s.difference)).toBeGreaterThan(0.03);
+    expect(s.inconclusive).toBe(true);
+    expect(s.accelerationSuspected).toBe(false);
+  });
 });

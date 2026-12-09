@@ -7,6 +7,7 @@ const STATE_TEXT: Record<CheckState, string> = {
   warn: 'Uyarı',
   fail: 'Geçmedi',
   pending: 'Bekliyor',
+  inconclusive: 'Belirsiz',
 };
 
 export function Pill({ state, text }: { state: CheckState; text?: string }): ReactNode {

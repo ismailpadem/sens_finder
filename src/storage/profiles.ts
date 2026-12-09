@@ -1,12 +1,14 @@
 /**
- * Profiles (spec section 10). Results are valid only for one mouse, one mousepad and one
- * aspect mode, so a change of any of those opens a new profile instead of editing the old one.
+ * Profiles (spec section 10). Results are valid only for one mouse, one mousepad, one DPI
+ * and one aspect mode, so a change of any of those opens a new profile instead of editing
+ * the old one. The old profile and everything measured with it stay.
  */
 import { emptyCalibration, type CalibrationRecord } from '../calibration/types';
 import { CS2, DISPLAY, SETUP } from '../config';
 import type { AspectMode } from '../core/aspect';
 import { ASPECT_MODES } from '../core/aspect';
-import { sensitivityFromEdpi } from '../core/math';
+import { sensitivityAtDpi, sensitivityFromEdpi } from '../core/math';
+import { roundTo } from '../core/stats';
 import { deleteValue, getAll, getValue, putValue, STORES } from './db';
 
 export interface CrosshairSettings {
@@ -21,7 +23,7 @@ export interface CrosshairSettings {
 export interface ProfileSettings {
   mouseName: string;
   mousepadName: string;
-  /** DPI as set in the mouse software. The measured value lives in the calibration record. */
+  /** DPI as set in the mouse software. Physical distances (cm/360) are computed from it. */
   declaredDpi: number;
   /** The sensitivity currently used in CS2; null when not given. */
   currentSensitivity: number | null;
@@ -126,9 +128,18 @@ export function startingSensitivity(settings: ProfileSettings): number {
   return settings.currentSensitivity ?? sensitivityFromEdpi(settings.declaredDpi, SETUP.DEFAULT_EDPI);
 }
 
-/** DPI used for physical distances: the measured value once there is one (spec section 6). */
-export function effectiveDpi(profile: Profile): number {
-  return profile.calibration.dpi?.summary.meanDpi ?? profile.settings.declaredDpi;
+/** Decimals of a sensitivity proposed by the app. */
+const PROPOSED_SENS_DECIMALS = 4;
+
+/**
+ * The sensitivity that keeps the hand speed (cm/360) of `basis` at another DPI:
+ * old sens × old DPI ÷ new DPI. Offered when a new profile is opened; null when there is
+ * nothing to carry over (no sensitivity in the old profile, or no usable DPI yet).
+ */
+export function carriedSensitivity(basis: ProfileSettings, newDpi: number): number | null {
+  if (basis.currentSensitivity === null) return null;
+  if (!inRange(newDpi, SETUP.DPI_RANGE)) return null;
+  return roundTo(sensitivityAtDpi(basis.currentSensitivity, basis.declaredDpi, newDpi), PROPOSED_SENS_DECIMALS);
 }
 
 export function profileLabel(settings: ProfileSettings): string {

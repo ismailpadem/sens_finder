@@ -1,0 +1,654 @@
+{
+  "tool": "cs2-sens-bulucu",
+  "reportFormat": 1,
+  "generatedAt": "2026-12-09T14:05:11.122Z",
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "language": "en-US",
+    "crossOriginIsolated": true,
+    "devicePixelRatio": 1,
+    "screen": {
+      "width": 1920,
+      "height": 1080,
+      "isExtended": false
+    },
+    "clockStepMs": 0.005,
+    "gpu": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    "hardwareConcurrency": 20
+  },
+  "profile": {
+    "id": "e7f7b392-fb46-4150-8099-637f41da4096",
+    "createdAt": "2026-12-09T13:52:56.718Z",
+    "updatedAt": "2026-12-09T14:00:51.940Z",
+    "settings": {
+      "mouseName": "syrox",
+      "mousepadName": "beast",
+      "declaredDpi": 1600,
+      "currentSensitivity": 0.45,
+      "mYaw": 0.022,
+      "zoomSensitivityRatio": 1,
+      "aspectMode": "4:3-stretched",
+      "internalResolution": [
+        1280,
+        960
+      ],
+      "mousepadWidthCm": 44,
+      "crosshair": {
+        "length": 4,
+        "gap": 2,
+        "thickness": 2,
+        "color": "#ffea00",
+        "dot": false
+      }
+    }
+  },
+  "thresholds": {
+    "timestampCheck": {
+      "MAX_STACKED_FRACTION": 0.1,
+      "MIN_MULTI_EVENTS": 30,
+      "MAX_LAG_FRAMES": 1,
+      "MIN_MOVE_EVENTS": 200
+    },
+    "frames": {
+      "LATE_FACTOR": 1.5,
+      "MAX_LATE_FRACTION": 0.02,
+      "MIN_REFRESH_HZ": 120
+    },
+    "dpiTolerance": 0.07,
+    "maxRepeatSpread": 0.015,
+    "tiltWarnDeg": 8,
+    "turnTolerance": 0.03,
+    "accelMaxDiff": 0.03
+  },
+  "checks": [
+    {
+      "id": "raw-input",
+      "state": "pass",
+      "detail": "Kilit ham modda verildi."
+    },
+    {
+      "id": "timestamps",
+      "state": "pass",
+      "detail": "Ayrıklık: aynı damgalı olay oranı %0.0 (sınır %10). Güncellik: medyan fark 0.64 ms (sınır 4.17 ms)."
+    },
+    {
+      "id": "event-integrity",
+      "state": "pass",
+      "detail": "Alt hareketlerin toplamı her olayda ana olayla eşleşti; sayımlar tam sayı."
+    },
+    {
+      "id": "refresh-rate",
+      "state": "pass",
+      "detail": "239.8 Hz (tam ekranda, ham kilit açıkken ölçüldü)."
+    },
+    {
+      "id": "frame-pacing",
+      "state": "pass",
+      "detail": "1901 karenin 9 tanesi (%0.47) medyanın 1.5 katını aştı (sınır %2). En uzun kare 20.91 ms."
+    },
+    {
+      "id": "isolation",
+      "state": "pass",
+      "detail": "Sayfa izole çalışıyor; zamanlayıcı en ince çözünürlükte."
+    },
+    {
+      "id": "gpu",
+      "state": "pass",
+      "detail": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    {
+      "id": "dpi",
+      "state": "pass",
+      "detail": "Ölçülen 1603 DPI, beyan edilen 1600: sapma +%0.2 (±%7 içinde)."
+    },
+    {
+      "id": "dpi-repeatability",
+      "state": "warn",
+      "detail": "Tekrarlar arası fark %14.42 (sınır %1.5): ölçümü yinele."
+    },
+    {
+      "id": "mouse-rotation",
+      "state": "pass",
+      "detail": "Ortalama 0.3°, en çok 5.3° (uyarı sınırı 8°)."
+    },
+    {
+      "id": "turn-app",
+      "state": "pass",
+      "detail": "sens 1.2999 ile en büyük sapma 0.1° (sınır 10.8°)."
+    },
+    {
+      "id": "turn-cs2",
+      "state": "pass",
+      "detail": "Nişangâh başlangıç noktasına döndü."
+    },
+    {
+      "id": "acceleration",
+      "state": "pass",
+      "detail": "Hızlı ve yavaş kaydırma arasındaki sayım farkı +%2.5 (sınır %3); hız oranı 6.4×."
+    },
+    {
+      "id": "click-order",
+      "state": "pass",
+      "detail": "30 tıklamanın hiçbirinde, damgası tıklamadan eski bir hareket tıklamadan sonra gelmedi."
+    }
+  ],
+  "calibration": {
+    "stopDistanceCm": 20,
+    "rawLockFailure": null,
+    "motion": {
+      "measuredAt": "2026-12-09T13:53:34.414Z",
+      "durationMs": 8000.4,
+      "rawLock": true,
+      "mainEvents": 1897,
+      "subEvents": 7841,
+      "mainEventsPerSec": 237.1,
+      "reportRateHz": 978.4,
+      "medianSubIntervalMs": 0.995,
+      "subSumMismatches": 0,
+      "eventsWithoutSubs": 0,
+      "jumps": 0,
+      "nonIntegerEvents": 0,
+      "timestampGridMs": 0.005,
+      "clockStepMs": 0.005,
+      "crossOriginIsolated": true,
+      "timestamps": {
+        "sufficient": true,
+        "moveEvents": 1897,
+        "distinct": {
+          "applicable": true,
+          "multiEvents": 1891,
+          "stackedEvents": 0,
+          "stackedFraction": 0,
+          "limit": 0.1,
+          "pass": true
+        },
+        "fresh": {
+          "medianLagMs": 0.64,
+          "limitMs": 4.17,
+          "pass": true
+        },
+        "pass": true
+      },
+      "frames": {
+        "frames": 1901,
+        "medianMs": 4.17,
+        "meanMs": 4.2059,
+        "hz": 239.81,
+        "p99Ms": 4.335,
+        "maxMs": 20.91,
+        "lateFrames": 9,
+        "lateFraction": 0.00473,
+        "onTime": true
+      }
+    },
+    "dpi": {
+      "measuredAt": "2026-12-09T13:57:30.726Z",
+      "summary": {
+        "distanceCm": 20,
+        "declaredDpi": 1600,
+        "strokes": [
+          {
+            "dx": -13473,
+            "dy": 513,
+            "durationMs": 1990.88,
+            "net": 13482.762995766114,
+            "dpi": 1712.3109004622963,
+            "rotationDeg": 2.1805494521972677,
+            "speedCmPerSec": 10.045808888531704
+          },
+          {
+            "dx": 13305,
+            "dy": 1151,
+            "durationMs": 911.87,
+            "net": 13354.693032788135,
+            "dpi": 1696.046015164093,
+            "rotationDeg": -4.944281472614577,
+            "speedCmPerSec": 21.93295096888811
+          },
+          {
+            "dx": -12278,
+            "dy": 1131,
+            "durationMs": 957.88,
+            "net": 12329.98154905351,
+            "dpi": 1565.9076567297957,
+            "rotationDeg": 5.263004252301535,
+            "speedCmPerSec": 20.879442101307053
+          },
+          {
+            "dx": 12241,
+            "dy": 893,
+            "durationMs": 860.985,
+            "net": 12273.52964717159,
+            "dpi": 1558.738265190792,
+            "rotationDeg": -4.1724249731313625,
+            "speedCmPerSec": 23.22920840665052
+          },
+          {
+            "dx": -11644,
+            "dy": 659,
+            "durationMs": 981.905,
+            "net": 11662.633364725138,
+            "dpi": 1481.1544373200925,
+            "rotationDeg": 3.2392375683796137,
+            "speedCmPerSec": 20.3685692607737
+          }
+        ],
+        "meanDpi": 1602.8314549734139,
+        "meanAbsDx": 12588.2,
+        "meanNet": 12620.720117900897,
+        "meanRotationDeg": 0.31321696542649535,
+        "maxAbsRotationDeg": 5.263004252301535,
+        "spread": 0.14421757348531572,
+        "verdict": {
+          "code": "normal",
+          "deviation": 0.0017696593583835796
+        },
+        "warnings": [
+          "spread"
+        ]
+      },
+      "ignoredStrokes": 0,
+      "jumps": 0
+    },
+    "turn": {
+      "measuredAt": "2026-12-09T13:58:11.121Z",
+      "sens360": 1.2999,
+      "mYaw": 0.022,
+      "meanAbsDx": 12588.2,
+      "yawsDeg": [
+        359.9891064,
+        -360.0748998,
+        359.9891064
+      ],
+      "summary": {
+        "sens360": 1.2999,
+        "residualsDeg": [
+          -0.010893599999974413,
+          0.07489980000002561,
+          -0.010893599999974413
+        ],
+        "meanResidualDeg": 0.017704200000025594,
+        "maxAbsResidualDeg": 0.07489980000002561,
+        "maxAbsFraction": 0.00020805500000007114,
+        "toleranceDeg": 10.799999999999999,
+        "pass": true
+      },
+      "cs2": {
+        "recordedAt": "2026-12-09T14:00:51.940Z",
+        "returned": true,
+        "residualDeg": null,
+        "note": ""
+      }
+    },
+    "accel": {
+      "measuredAt": "2026-12-09T13:59:50.544Z",
+      "slow": [
+        {
+          "dx": 9577,
+          "dy": 92,
+          "durationMs": 2532
+        },
+        {
+          "dx": -9590,
+          "dy": -229,
+          "durationMs": 1649.13
+        },
+        {
+          "dx": 9796,
+          "dy": 0,
+          "durationMs": 2813.965
+        }
+      ],
+      "fast": [
+        {
+          "dx": -8281,
+          "dy": 674,
+          "durationMs": 406.08
+        },
+        {
+          "dx": 8795,
+          "dy": 1571,
+          "durationMs": 306.21
+        },
+        {
+          "dx": -12429,
+          "dy": 827,
+          "durationMs": 376.14
+        }
+      ],
+      "summary": {
+        "slowMeanCounts": 9655.391880782443,
+        "fastMeanCounts": 9899.691406492924,
+        "slowMeanMs": 2331.6983333333333,
+        "fastMeanMs": 362.80999999999995,
+        "difference": 0.024985782174545754,
+        "speedRatio": 6.426775263452864,
+        "accelerationSuspected": false,
+        "speedsTooClose": false
+      }
+    },
+    "clickOrder": {
+      "measuredAt": "2026-12-09T14:00:11.230Z",
+      "summary": {
+        "clicks": 30,
+        "movingClicks": 30,
+        "clicksWithLate": 0,
+        "clicksWithEarly": 0,
+        "totalLateEvents": 0,
+        "totalLateCounts": 0,
+        "maxLateAgeMs": 0,
+        "totalEarlyEvents": 0,
+        "gapBeforeMedianMs": 0.415,
+        "gapBeforeMaxMs": 0.815,
+        "lagMedianMs": 0.275,
+        "lagMaxMs": 0.735,
+        "verdict": "pass"
+      },
+      "clicks": [
+        {
+          "moving": true,
+          "gapBeforeMs": 0.3950000014156103,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.7349999994039536
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.41499999910593033,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.2599999997764826
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.3199999984353781,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.26000000163912773
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.6150000002235174,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.23499999940395355
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.34999999962747097,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.2649999987334013
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.34500000067055225,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.26500000059604645
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.6199999991804361,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.25500000081956387
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.35500000044703484,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.2749999985098839
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.3549999985843897,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.27500000037252903
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.3199999984353781,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.33500000089406967
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.4500000011175871,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.28999999910593033
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.8149999994784594,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.30000000074505806
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.3449999988079071,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.25
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.28999999910593033,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.2800000011920929
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.7149999998509884,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.26000000163912773
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.525000000372529,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.5950000006705523
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.3700000010430813,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.2850000001490116
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.5550000015646219,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.2749999985098839
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.3600000012665987,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.23499999940395355
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.22499999962747097,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.3950000014156103
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.525000000372529,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.22000000067055225
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.39499999955296516,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.26000000163912773
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.48000000044703484,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.2900000009685755
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.5350000001490116,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.26000000163912773
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.4500000011175871,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.2949999999254942
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.4550000000745058,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.35999999940395355
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.4599999990314245,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.25500000081956387
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.6150000002235174,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.24499999918043613
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.21000000089406967,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.2599999997764826
+        },
+        {
+          "moving": true,
+          "gapBeforeMs": 0.20499999821186066,
+          "lateEvents": 0,
+          "lateCounts": 0,
+          "maxLateAgeMs": 0,
+          "earlyEvents": 0,
+          "earlyCounts": 0,
+          "lagMs": 0.2900000009685755
+        }
+      ]
+    }
+  }
+}

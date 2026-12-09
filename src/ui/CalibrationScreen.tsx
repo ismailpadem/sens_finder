@@ -2,7 +2,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { EnvironmentInfo } from '../app/environment';
 import type { Runner, StepOutcome } from '../app/runner';
-import { evaluateChecks, type CheckItem, type CheckState } from '../calibration/checks';
+import { evaluateChecks, requiredStatus, type CheckItem, type CheckState } from '../calibration/checks';
 import { buildReport } from '../calibration/report';
 import { ClickStep, MotionStep, StrokeStep, TurnStep } from '../calibration/steps';
 import type { CalibrationRecord } from '../calibration/types';
@@ -35,8 +35,29 @@ function worst(checks: readonly CheckItem[], ids: readonly string[]): CheckState
   const states = checks.filter((c) => ids.includes(c.id)).map((c) => c.state);
   if (states.includes('fail')) return 'fail';
   if (states.includes('warn')) return 'warn';
+  if (states.includes('inconclusive')) return 'inconclusive';
   if (states.length > 0 && states.every((s) => s === 'pass')) return 'pass';
   return 'pending';
+}
+
+/** Pill of an optional card: says "optional" until something was measured. */
+function optionalPill(state: CheckState): { state: CheckState; stateText?: string } {
+  return state === 'pending' ? { state, stateText: 'İsteğe bağlı' } : { state };
+}
+
+function SummaryList({ checks }: { checks: readonly CheckItem[] }): ReactNode {
+  return (
+    <ul className="checks">
+      {checks.map((c) => (
+        <li key={c.id} data-summary-check={c.id} data-state={c.state}>
+          <Pill state={c.state} />
+          <span>
+            <strong>{c.label}:</strong> {c.detail}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function CheckLines({ checks, ids }: { checks: readonly CheckItem[]; ids: readonly string[] }): ReactNode {
@@ -131,6 +152,7 @@ export function CalibrationScreen({ profile, env, runner, onPatch }: Calibration
           label: '',
           count: CALIBRATION.DPI_REPEATS,
           instruction: 'Mouse’u dayamaya yasla, sol tuşu basılı tut, öteki dayamaya kaydır, bırak. Sonraki tekrarda geri kaydır.',
+          spreadLimit: CALIBRATION.MAX_REPEAT_SPREAD,
         },
       ],
       (stroke) => {
@@ -206,8 +228,18 @@ export function CalibrationScreen({ profile, env, runner, onPatch }: Calibration
       'accel',
       'İvme kontrolü',
       [
-        { label: 'Yavaş', count: n, instruction: 'Sol tuş basılıyken bir dayamadan ötekine YAVAŞ kaydır (3–4 saniye).' },
-        { label: 'Hızlı', count: n, instruction: 'Şimdi aynı yolu HIZLI kaydır (yarım saniyeden kısa).' },
+        {
+          label: 'Yavaş',
+          count: n,
+          instruction: 'Sol tuş basılıyken bir dayamadan ötekine YAVAŞ kaydır (3–4 saniye).',
+          spreadLimit: CALIBRATION.ACCEL_MAX_GROUP_SPREAD,
+        },
+        {
+          label: 'Hızlı',
+          count: n,
+          instruction: 'Şimdi aynı yolu HIZLI kaydır (yarım saniyeden kısa).',
+          spreadLimit: CALIBRATION.ACCEL_MAX_GROUP_SPREAD,
+        },
       ],
       (stroke) => `${num(Math.hypot(stroke.dx, stroke.dy), 0)} sayım · ${num(stroke.durationMs / 1000, 2)} s`,
     );
@@ -233,7 +265,11 @@ export function CalibrationScreen({ profile, env, runner, onPatch }: Calibration
   const accel = calibration.accel;
   const click = calibration.clickOrder;
   const restoreCommand = settings.currentSensitivity === null ? null : `sensitivity ${settings.currentSensitivity}`;
-  const done = checks.filter((c) => c.state === 'pass').length;
+  const status = requiredStatus(checks);
+  const required = checks.filter((c) => c.required);
+  const optional = checks.filter((c) => !c.required);
+  const dpiInconsistent = dpi ? dpi.summary.warnings.includes('spread') : false;
+  const accelNow = accel ? summarizeAccel(accel.slow, accel.fast) : null;
 
   return (
     <div className="screen">
@@ -241,21 +277,28 @@ export function CalibrationScreen({ profile, env, runner, onPatch }: Calibration
         <p className="note">
           Testler tam ekranda, fare kilitliyken çalışır. Her test kendiliğinden biter; yarıda bırakmak için Esc’e bas. CS2 bu sırada kapalı olsun.
         </p>
-        <ul className="checks">
-          {checks.map((c) => (
-            <li key={c.id} data-summary-check={c.id} data-state={c.state}>
-              <Pill state={c.state} />
-              <span>
-                <strong>{c.label}:</strong> {c.detail}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <h3>Zorunlu denetimler</h3>
+        <p className="note">Serbest hareketle yapılır: 1. ve 2. adım. Bunlar tamamlanmadan puanlı test başlamaz.</p>
+        <SummaryList checks={required} />
+        <p className={status.ready ? 'banner banner-pass' : 'banner banner-warn'} data-required-ready={status.ready ? 'yes' : 'no'}>
+          {status.passed} / {status.total} zorunlu madde geçti.{' '}
+          {status.ready
+            ? 'Testler başlayabilir.'
+            : `Testlerin başlaması için eksik: ${status.blocking.map((c) => c.label).join(', ')}.`}
+        </p>
+        <h3>İsteğe bağlı ölçümler</h3>
+        <p className="note">
+          İki dayama arasında kaydırma ister. Hiçbir şeyi engellemez; tekrarlar tutarlı değilse sonuç “belirsiz” yazılır, “geçti” yazılmaz.
+        </p>
+        <SummaryList checks={optional} />
+        <p className="note">
+          <strong>CS2 ile eşleşmenin dayanağı:</strong> mouse sayımları ham ve ölçeklenmeden geliyor (zorunlu denetimler) ve sayım → derece formülü birim
+          testleriyle doğrulanmış durumda. Uygulama ile CS2 arasında güvenilir bir fiziksel karşılaştırma zorunlu değildir; 5. adım bunu gayriresmî olarak
+          dener. cm/360 değerleri beyan edilen DPI’a göre hesaplanır.
+        </p>
         <div className="actions">
           <CopyButton label="Raporu kopyala" text={() => JSON.stringify(buildReport(profile, env, isoNow()), null, 2)} />
-          <span className="caption">
-            {done} / {checks.length} madde geçti. Rapor tüm tanılama sonuçlarını JSON olarak panoya kopyalar.
-          </span>
+          <span className="caption">Tüm tanılama sonuçlarını JSON olarak panoya kopyalar.</span>
         </div>
       </Card>
 
@@ -273,11 +316,82 @@ export function CalibrationScreen({ profile, env, runner, onPatch }: Calibration
         <CheckLines checks={checks} ids={['raw-input', 'timestamps', 'event-integrity', 'frame-pacing']} />
       </Card>
 
-      <Card title="2. Gerçek DPI (dayama testi)" state={worst(checks, ['dpi', 'dpi-repeatability', 'mouse-rotation'])}>
+      <Card title="2. Olay sırası testi (hareket halinde tıklama)" state={worst(checks, ['click-order'])}>
+        <p>
+          Mouse’u durdurmadan daireler çizerken yaklaşık {CALIBRATION.CLICK_TEST_CLICKS} kez tıkla. Test, tıklama işlendiği anda damgası daha eski olan tüm
+          hareketlerin teslim edilmiş olup olmadığına bakar; atış anındaki bakış yönü buna bağlıdır.
+        </p>
+        <div className="actions">
+          <button type="button" className="button-primary" disabled={busy} onClick={runClick}>
+            {click ? 'Yeniden ölç' : 'Başlat'}
+          </button>
+          {messages.click ? <span className="message">{messages.click}</span> : null}
+        </div>
+        {click ? (
+          <>
+            <dl className="facts facts-wide">
+              <dt>Tıklama</dt>
+              <dd>
+                {click.summary.clicks} (hareket halinde {click.summary.movingClicks})
+              </dd>
+              <dt>(a) Son hareket ile tıklama arası boşluk</dt>
+              <dd>
+                medyan {num(click.summary.gapBeforeMedianMs, 3)} ms, en çok {num(click.summary.gapBeforeMaxMs, 3)} ms
+              </dd>
+              <dt>(b) Tıklamadan sonra gelen eski hareketler</dt>
+              <dd>
+                {click.summary.totalLateEvents} alt hareket, {num(click.summary.totalLateCounts, 0)} sayım ({click.summary.clicksWithLate} tıklamada)
+              </dd>
+              <dt>(c) Tıklama damgası ile işleyici arası fark</dt>
+              <dd>
+                medyan {num(click.summary.lagMedianMs, 3)} ms, en çok {num(click.summary.lagMaxMs, 3)} ms
+              </dd>
+            </dl>
+            <CheckLines checks={checks} ids={['click-order']} />
+          </>
+        ) : null}
+      </Card>
+
+      <Card title="3. Bilgi paneli" state={worst(checks, ['refresh-rate', 'isolation', 'gpu'])}>
+        <dl className="facts facts-wide">
+          <dt>Olay hızı (polling rate)</dt>
+          <dd>{motion ? `${num(motion.reportRateHz, 0)} olay/s; medyan aralık ${num(motion.medianSubIntervalMs, 3)} ms` : 'ölçülmedi'}</dd>
+          <dt>Ana olay hızı</dt>
+          <dd>{motion ? `${num(motion.mainEventsPerSec, 0)} olay/s (${motion.mainEvents} ana, ${motion.subEvents} alt hareket)` : 'ölçülmedi'}</dd>
+          <dt>Ölçülen yenileme hızı</dt>
+          <dd>{motion?.frames ? `${num(motion.frames.hz, 2)} Hz; medyan kare ${num(motion.frames.medianMs, 3)} ms, %99’luk ${num(motion.frames.p99Ms, 2)} ms` : 'ölçülmedi'}</dd>
+          <dt>Zaman damgası çözünürlüğü</dt>
+          <dd>
+            {motion
+              ? motion.timestampGridMs === null
+                ? 'veri yetersiz'
+                : motion.timestampGridMs === 0
+                  ? '1 µs’den ince'
+                  : `${motion.timestampGridMs} ms (olay damgaları)`
+              : 'ölçülmedi'}
+            ; saat adımı {env.clockStepMs === null ? 'bilinmiyor' : `${env.clockStepMs} ms`}
+          </dd>
+          <dt>crossOriginIsolated</dt>
+          <dd>{env.crossOriginIsolated ? 'evet' : 'hayır'}</dd>
+          <dt>Tarayıcının kullandığı ekran kartı</dt>
+          <dd>{env.gpu?.renderer ?? 'bilinmiyor'}</dd>
+        </dl>
+        <CheckLines checks={checks} ids={['refresh-rate', 'isolation', 'gpu']} />
+      </Card>
+
+      <div className="section-title">
+        <h2>İsteğe bağlı: dayamalı ölçümler</h2>
+        <p className="note">
+          Aşağıdaki üç adım iki sabit dayama ve cetvel ister. Yapılmaları gerekmez; sonuçları hiçbir testi engellemez ve hiçbir hesaba girmez. Puanlı
+          testlerde dayama, cetvel ya da sabit mesafe yoktur.
+        </p>
+      </div>
+
+      <Card title="4. Gerçek DPI (dayama testi)" {...optionalPill(worst(checks, ['dpi', 'dpi-repeatability', 'mouse-rotation']))}>
         <p>
           Mousepad’e, sığan en uzun düz yolu verecek şekilde iki sabit dayama koy (kitap, kutu). Mouse’un bir dayamadan ötekine kat ettiği yolu cetvelle
           bir kez ölç: mouse’un aynı kenarının iki uçtaki konumu arasındaki mesafe. Sonra sol tuş basılıyken mouse’u bir dayamadan ötekine kaydır;{' '}
-          {CALIBRATION.DPI_REPEATS} tekrar yapılır.
+          {CALIBRATION.DPI_REPEATS} tekrar yapılır. Sonuç yalnızca bilgi içindir: cm/360 her durumda beyan edilen DPI’a göre hesaplanır.
         </p>
         <div className="grid">
           <Field
@@ -288,7 +402,7 @@ export function CalibrationScreen({ profile, env, runner, onPatch }: Calibration
           </Field>
         </div>
         <div className="actions">
-          <button type="button" className="button-primary" disabled={busy} onClick={runDpi}>
+          <button type="button" disabled={busy} onClick={runDpi}>
             {dpi ? 'Yeniden ölç' : 'Başlat'}
           </button>
           {messages.dpi ? <span className="message">{messages.dpi}</span> : null}
@@ -329,7 +443,13 @@ export function CalibrationScreen({ profile, env, runner, onPatch }: Calibration
               {dpi.jumps > 0 ? ` ${dpi.jumps} olayda sıçrama görüldü.` : ''}
             </p>
             <CheckLines checks={checks} ids={['dpi', 'dpi-repeatability', 'mouse-rotation']} />
-            {dpi.summary.verdict.code === 'unit-error' ? (
+            {dpiInconsistent ? (
+              <p className="banner banner-warn">
+                Kaydırmalar aynı yolu kat etmedi; ortalama tesadüfen beyan edilen değere yakın çıksa bile bu bir DPI ölçümü değildir. Olası nedenler: dayamalar
+                kaydı ya da paralel değildi, mouse her seferinde dayamaya değmedi, yol düz değildi.
+              </p>
+            ) : null}
+            {!dpiInconsistent && dpi.summary.verdict.code === 'unit-error' ? (
               <p className="banner banner-fail">
                 Olası nedenler: yol inç olarak girildi ya da yanlış ölçüldü; mouse yazılımındaki DPI kademesi beyan edilenden farklı; ham girdi verilmediği
                 için Windows işaretçi hızı sayımları ölçekliyor (bu durumda oran 0.5, 0.75, 1.5 gibi sabit bir değer olur).
@@ -339,14 +459,19 @@ export function CalibrationScreen({ profile, env, runner, onPatch }: Calibration
         ) : null}
       </Card>
 
-      <Card title="3. 360° doğrulaması (aynı iki dayamayla)" state={worst(checks, ['turn-app', 'turn-cs2'])}>
+      <Card title="5. 360° karşılaştırması (aynı iki dayamayla, gayriresmî)" {...optionalPill(worst(checks, ['turn-app', 'turn-cs2']))}>
         {!dpi || sens360 === null ? (
-          <p className="note">Önce dayama testini yap: gereken sens oradaki yatay sayımdan hesaplanır.</p>
+          <p className="note">Bu adım dayama testindeki yatay sayımı kullanır; önce 4. adım yapılmalıdır.</p>
         ) : (
           <>
             <p>
               İki dayama arasındaki hareketin tam 360° etmesi için gereken sens: <strong>{sens360}</strong> (360 / ({num(dpi.summary.meanAbsDx, 1)} ×{' '}
-              {settings.mYaw})). Bu karşılaştırma DPI ölçümüne ve cetvel okumasına bağlı değildir.
+              {settings.mYaw})).
+            </p>
+            <p className="note">
+              Bu karşılaştırma gayriresmîdir. İşaret ve nişangâh ekranda göründüğü için kaydırma kolayca gözle bitirilir; o zaman ölçülen şey dayama değil
+              gözdür. Anlamlı olması için gözünü ekrana değil mouse’a ver ve mouse öteki dayamaya değdiğinde bırak.
+              {dpiInconsistent ? ' Dayama testindeki kaydırmalar tutarsız olduğu için bu sens de güvenilir bir 360° karşılığı değil.' : ''}
             </p>
             <h3>Uygulamada</h3>
             <p>
@@ -354,7 +479,7 @@ export function CalibrationScreen({ profile, env, runner, onPatch }: Calibration
               işarete geri dönmelidir. {CALIBRATION.TURN_REPEATS} tekrar yapılır.
             </p>
             <div className="actions">
-              <button type="button" className="button-primary" disabled={busy} onClick={runTurn}>
+              <button type="button" disabled={busy} onClick={runTurn}>
                 {turn ? 'Yeniden dene' : 'Uygulamada dene'}
               </button>
               {messages.turn ? <span className="message">{messages.turn}</span> : null}
@@ -439,89 +564,28 @@ export function CalibrationScreen({ profile, env, runner, onPatch }: Calibration
         )}
       </Card>
 
-      <Card title="4. İvme kontrolü" state={worst(checks, ['acceleration'])}>
+      <Card title="6. İvme kontrolü" {...optionalPill(worst(checks, ['acceleration']))}>
         <p>
           Aynı iki dayama arasında {CALIBRATION.ACCEL_REPEATS_PER_SPEED} kez yavaş, {CALIBRATION.ACCEL_REPEATS_PER_SPEED} kez hızlı kaydır (sol tuş basılı). İvme
-          yoksa iki hızda da aynı sayım gelir.
+          yoksa iki hızda da aynı sayım gelir. Önce her hızın kendi içindeki dağılıma bakılır; kaydırmalar birbirini tutmuyorsa ortalamalar karşılaştırılmaz.
         </p>
         <div className="actions">
-          <button type="button" className="button-primary" disabled={busy} onClick={runAccel}>
+          <button type="button" disabled={busy} onClick={runAccel}>
             {accel ? 'Yeniden ölç' : 'Başlat'}
           </button>
           {messages.accel ? <span className="message">{messages.accel}</span> : null}
         </div>
-        {accel ? (
+        {accel && accelNow ? (
           <>
             <p className="note">
-              Yavaş: {accel.slow.map((s) => `${num(Math.hypot(s.dx, s.dy), 0)} (${num(s.durationMs / 1000, 2)} s)`).join(', ')}. Hızlı:{' '}
-              {accel.fast.map((s) => `${num(Math.hypot(s.dx, s.dy), 0)} (${num(s.durationMs / 1000, 2)} s)`).join(', ')}.
+              Yavaş: {accel.slow.map((s) => `${num(Math.hypot(s.dx, s.dy), 0)} (${num(s.durationMs / 1000, 2)} s)`).join(', ')}; grup içi dağılım %
+              {num(accelNow.slowSpread * 100, 1)}. Hızlı:{' '}
+              {accel.fast.map((s) => `${num(Math.hypot(s.dx, s.dy), 0)} (${num(s.durationMs / 1000, 2)} s)`).join(', ')}; grup içi dağılım %
+              {num(accelNow.fastSpread * 100, 1)}.
             </p>
             <CheckLines checks={checks} ids={['acceleration']} />
           </>
         ) : null}
-      </Card>
-
-      <Card title="5. Olay sırası testi (hareket halinde tıklama)" state={worst(checks, ['click-order'])}>
-        <p>
-          Mouse’u durdurmadan daireler çizerken yaklaşık {CALIBRATION.CLICK_TEST_CLICKS} kez tıkla. Test, tıklama işlendiği anda damgası daha eski olan tüm
-          hareketlerin teslim edilmiş olup olmadığına bakar; atış anındaki bakış yönü buna bağlıdır.
-        </p>
-        <div className="actions">
-          <button type="button" className="button-primary" disabled={busy} onClick={runClick}>
-            {click ? 'Yeniden ölç' : 'Başlat'}
-          </button>
-          {messages.click ? <span className="message">{messages.click}</span> : null}
-        </div>
-        {click ? (
-          <>
-            <dl className="facts facts-wide">
-              <dt>Tıklama</dt>
-              <dd>
-                {click.summary.clicks} (hareket halinde {click.summary.movingClicks})
-              </dd>
-              <dt>(a) Son hareket ile tıklama arası boşluk</dt>
-              <dd>
-                medyan {num(click.summary.gapBeforeMedianMs, 3)} ms, en çok {num(click.summary.gapBeforeMaxMs, 3)} ms
-              </dd>
-              <dt>(b) Tıklamadan sonra gelen eski hareketler</dt>
-              <dd>
-                {click.summary.totalLateEvents} alt hareket, {num(click.summary.totalLateCounts, 0)} sayım ({click.summary.clicksWithLate} tıklamada)
-              </dd>
-              <dt>(c) Tıklama damgası ile işleyici arası fark</dt>
-              <dd>
-                medyan {num(click.summary.lagMedianMs, 3)} ms, en çok {num(click.summary.lagMaxMs, 3)} ms
-              </dd>
-            </dl>
-            <CheckLines checks={checks} ids={['click-order']} />
-          </>
-        ) : null}
-      </Card>
-
-      <Card title="6. Bilgi paneli" state={worst(checks, ['refresh-rate', 'isolation', 'gpu'])}>
-        <dl className="facts facts-wide">
-          <dt>Olay hızı (polling rate)</dt>
-          <dd>{motion ? `${num(motion.reportRateHz, 0)} olay/s; medyan aralık ${num(motion.medianSubIntervalMs, 3)} ms` : 'ölçülmedi'}</dd>
-          <dt>Ana olay hızı</dt>
-          <dd>{motion ? `${num(motion.mainEventsPerSec, 0)} olay/s (${motion.mainEvents} ana, ${motion.subEvents} alt hareket)` : 'ölçülmedi'}</dd>
-          <dt>Ölçülen yenileme hızı</dt>
-          <dd>{motion?.frames ? `${num(motion.frames.hz, 2)} Hz; medyan kare ${num(motion.frames.medianMs, 3)} ms, %99’luk ${num(motion.frames.p99Ms, 2)} ms` : 'ölçülmedi'}</dd>
-          <dt>Zaman damgası çözünürlüğü</dt>
-          <dd>
-            {motion
-              ? motion.timestampGridMs === null
-                ? 'veri yetersiz'
-                : motion.timestampGridMs === 0
-                  ? '1 µs’den ince'
-                  : `${motion.timestampGridMs} ms (olay damgaları)`
-              : 'ölçülmedi'}
-            ; saat adımı {env.clockStepMs === null ? 'bilinmiyor' : `${env.clockStepMs} ms`}
-          </dd>
-          <dt>crossOriginIsolated</dt>
-          <dd>{env.crossOriginIsolated ? 'evet' : 'hayır'}</dd>
-          <dt>Tarayıcının kullandığı ekran kartı</dt>
-          <dd>{env.gpu?.renderer ?? 'bilinmiyor'}</dd>
-        </dl>
-        <CheckLines checks={checks} ids={['refresh-rate', 'isolation', 'gpu']} />
       </Card>
     </div>
   );

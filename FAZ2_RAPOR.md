@@ -10,6 +10,8 @@ Sahne, ham girdi kaydedicisi, kurulum ve kalibrasyon ekranları, serbest bakış
 
 Faz 2'nin sonunda "Dur" var. Kalibrasyonu ve CS2 karşılaştırmasını bekliyorum.
 
+**Durak sonrası not (aynı gün):** kalibrasyon yapıldı ve kararlar verildi. Dayamalı adımlar isteğe bağlı oldu; kalibrasyon ekranının düzeni ve "geçti" kuralları değişti. Aşağıdaki bölümler durak öncesini anlatır; güncel durum en sondaki "Durak sonrası" bölümündedir.
+
 ## Durakta senin yapacakların
 
 1. `Baslat.bat`'a çift tıkla. Gerekirse derler, `http://127.0.0.1:4173/` adresinde sunar ve Chrome'da açar. Açılan siyah pencere sunucudur; kapatırsan uygulama da kapanır.
@@ -178,3 +180,137 @@ Prompt'ta yazmayan, benim seçtiğim şeyler. İstemediğin varsa söyle.
 1. DPI'ın profil kimliğine girmesi uygun mu, yoksa DPI değişince aynı profilde kalıp yalnızca ölçümler mi silinsin?
 2. Test sırasındaki yazıların esnetilmemesi uygun mu?
 3. Olay sırası testi geçmezse Faz 3'te atışlar damgaya göre sonuçlandırılacak (Bölüm 7). Senin sonucuna göre hangi yolun devreye gireceğini kalibrasyon raporundan okuyacağım; ayrıca bir karar gerekmiyor, yalnızca bilgin olsun.
+
+---
+
+## Durak sonrası: kalibrasyon sonuçları ve kararlar
+
+Tarih: 9 Aralık 2026. Kalibrasyon raporun `faz2/kalibrasyon-2026-12-09.json` dosyasında, yapıştırdığın hâliyle duruyor.
+
+### Özet
+
+- Sekiz zorunlu denetimin sekizi geçti. Hepsi serbest hareketle yapıldı.
+- Üç dayamalı sonuç (gerçek DPI, 360° karşılaştırması, ivme) "geçti" sayılmıyor: kaydırmalar aynı yolu tekrarlamadı.
+- Kararınla dayamalı adımlar isteğe bağlı oldu ve hiçbir şeyi engellemiyor. Faz 3'e geçildi.
+
+### Her ölçüm, ölçütüyle yan yana
+
+| Ölçüm | Ölçülen | Ölçüt | Sonuç |
+|---|---|---|---|
+| Ham girdi | Kilit ham modda verildi | Ham kilit şart (kural 3) | Geçti |
+| Damga ayrıklığı | Birden çok alt hareket taşıyan 1891 olayın 0'ı tek damgalı (%0.0) | En çok %10 | Geçti |
+| Damga güncelliği | Medyan fark 0.64 ms | En çok bir medyan kare: 4.17 ms | Geçti |
+| Olay bütünlüğü | 1897 olayın 1897'sinde alt hareket toplamı ana olaya eşit; kesirli sayım 0; sıçrama 0 | Hepsi sıfır | Geçti |
+| Yenileme hızı | 239.8 Hz (tam ekran, ham kilit, gerçek sahne) | Monitörün hızı; uyarı sınırı 120 Hz | Geçti |
+| Kare düzeni | 1901 karenin 9'u geç (%0.47); %99'luk 4.34 ms; en uzun 20.91 ms | Geç kare en çok %2 | Geçti |
+| İzolasyon | `crossOriginIsolated` evet; saat adımı 0.005 ms | Evet | Geçti |
+| Ekran kartı | NVIDIA GeForce RTX 4060 Laptop GPU (Direct3D 11) | Intel UHD ya da yazılım çizici olmamalı | Geçti |
+| Olay sırası | 30 tıklamanın 30'u hareket hâlinde; hiçbirinde tıklamadan sonra gelen eski hareket yok | Tüm tıklamalarda sıfır; en az 20 hareketli tıklama | Geçti |
+| Gerçek DPI | 1712, 1696, 1566, 1559, 1481; ortalama 1603. Tekrarlar arası fark %14.4 | ±%7; tekrar farkı en çok %1.5 | **Belirsiz** |
+| 360°, uygulama | Kalan açı −0.01°, +0.07°, −0.01° | ±%3 (10.8°) | **Gayriresmî** |
+| 360°, CS2 | "Döndü" olarak kaydedildi; sayı girilmedi | ±%3 (10.8°) | **Gayriresmî** |
+| İvme | Ortalama fark +%2.5. Grup içi dağılım: yavaşta %2.3, hızlıda %41.9 | Fark en çok %3; grup içi dağılım en çok %3 | **Belirsiz** |
+
+Bilgi olarak: polling rate 978 olay/s, medyan aralık 0.995 ms (1000 Hz mouse ile uyumlu). Kare düzeninde tek bir uzun kare var (20.91 ms, beş karelik bir takılma); oran sınırın çok altında.
+
+### Hareket hâlinde tıklama testi (sorduğun 3. madde)
+
+Faz 0'da söz verilen test bu kalibrasyonun içinde, artık 2. adım. Geçme ölçütü: tıklama işlendiği anda, damgası tıklamadan eski olan hiçbir hareket sonradan gelmemeli; yani (b) tüm tıklamalarda sıfır.
+
+| | Ölçülen |
+|---|---|
+| Tıklama | 30, hepsi hareket hâlinde |
+| (a) Tıklamadan önceki son hareket ile tıklama arası boşluk | Medyan 0.415 ms, en çok 0.815 ms |
+| (b) Tıklamadan sonra gelen eski hareketler | 0 tıklamada 0 alt hareket, 0 sayım |
+| Ters hata: tıklamadan önce gelip damgası tıklamadan yeni olan hareket | 0 |
+| (c) Tıklama damgası ile işleyici arası fark | Medyan 0.275 ms, en çok 0.735 ms |
+
+Test geçti. (a) değeri 1000 Hz'lik akışla uyumlu: tıklama, son hareket raporundan bir milisaniye geçmeden işleniyor. Sıra bir kare (4.17 ms) kadar bozuk olsaydı her tıklamada yaklaşık dört eski hareket görülürdü; 30 tıklamada hiç görülmedi.
+
+Sonuç: atış anındaki bakış yönü olay işlendiği anda alınabilir. Yine de Faz 3'te her atış için aynı sayım ham veriye yazılıyor ve damgaya göre sonuçlandırma yolu da uygulanmış durumda; bir Chrome güncellemesi sırayı bozarsa görünür.
+
+### "Geçti" yazılmayan üç sonuç
+
+**Gerçek DPI.** Beş kaydırma düzenli olarak düşüyor: 1712, 1696, 1566, 1559, 1481 DPI; beyan edilene göre +%7.0'dan −%7.4'e. Ortalamanın 1603 çıkması tesadüf. Her kaydırmada Σdy artı: 513, 1151, 1131, 893, 659 sayım. Yani mouse her kaydırmada 0.8–1.8 cm, toplamda yaklaşık 7 cm sana doğru kaymış. Kaydırmalar aynı yolu kat etmedi.
+
+**360° karşılaştırması.** Uygulamadaki üç kaydırma 12588, 12591 ve 12588 sayım; hedef 12588.4. Bu sens ve çözünürlükte ekrandaki bir piksel 3.1 sayım ediyor; yani üç kaydırma da hedefe bir piksel içinde bitmiş. Aynı hareket bir dakika önce %14 oynamıştı. Dayamayla bu isabet olmaz; işaret ekranda göründüğü için kaydırma gözle bitmiş. Kontrol dayamayı değil gözü ölçmüş. CS2 tarafı aynı nedenle ve sayı girilmediği için gayriresmî.
+
+**İvme.** Yavaş kaydırmalar 9577, 9593, 9796 net sayım; hızlılar 8308, 8934, 12456 (yatay sayım olarak 8281, 8795, 12429). Ortalama farkın %2.5 çıkması tesadüf; sonuç belirsiz.
+
+**Bunların göstermediği:** uygulamada ya da mouse'ta bir kusur. Olay bütünlüğü temiz. DPI testinin son dört kaydırması aynı hızda (20–23 cm/sn) ama sayımları farklı; fark hıza bağlı değil. Yavaş ivme kaydırmaları kendi aralarında %2.3 içinde tutuyor.
+
+### CS2 ile bire bir eşleşmenin dayanağı
+
+Uygulamanın "mouse hareketini CS2 ile aynı dönüşe çeviriyor" iddiası iki şeye dayanıyor:
+
+1. **Ham sayımlar doğrulandı.**
+   - Kilit ham modda veriliyor; her oturumda yeniden denetleniyor.
+   - Sayımlar tam sayı ve alt hareketlerin toplamı 1897 olayın hepsinde ana olaya eşit. Ölçekleme olsaydı kesirli değerler görülürdü.
+   - Faz 0'da aynı cetvel ölçümü ham olmayan kilitle tekrarlandı: sayım 0.756 katına düştü. Windows imleç hızının (8/20) beklenen etkisi 0.75. Ham kilitte bu düşüş yok; kilit Windows ayarlarını gerçekten devre dışı bırakıyor.
+   - Faz 0'ın elle yapılan cetvel ölçümünde ortalama 1537 DPI çıktı (beyan edilenin %4 altı, tekrarlar arası %6.2). 1.25, 1.5 ya da 2 kat gibi bir ölçekleme oranı yok.
+2. **Formül birim testli.** `derece = sayım × sensitivity × m_yaw`, Bölüm 6'daki sekiz satırlık tabloyla ve 1e-9 doğrusallık testiyle sınanıyor. Dikey eksen her zaman 0.022 kullanıyor.
+
+**Yapılmayan:** uygulama ile CS2 arasında güvenilir bir fiziksel karşılaştırma. Yapılan tek deneme gayriresmî. Kalan risk şu: CS2'nin gerçek dönüşümü belgelenen formülden farklıysa uygulama bunu bilemez. Formül, Bölüm 2 ve 19'daki kaynaklara dayanıyor; ölçümle doğrulanmış değil.
+
+cm/360 değerleri beyan edilen DPI'a (1600) göre hesaplanıyor ve yanında bu not yazıyor. Gerçek DPI birkaç yüzde farklıysa cm değerleri aynı oranda kayar; sens önerisini etkilemez, çünkü öneri sayım üzerinden kurulur.
+
+### Senin gözlemlerin
+
+- `Baslat.bat` Chrome'u açtı.
+- "Başlat"a tek tıklama tam ekranı ve fare kilidini birlikte verdi.
+- 4:3 esnetilmiş görüntü ve nişangâh CS2'ye benziyor.
+- Testlerim mouse'u okurken imleçte tuhaflık görmedin.
+
+İlk üçü, "Ne ölçülmedi" listesindeki ilgili maddeleri kapatıyor. Esc davranışı ve kalıcı depolama izni hâlâ sınanmadı.
+
+### Süreç kontrolü (istediğin 4. madde)
+
+- Arka planda başsız Chrome yok. Hata ayıklama portuyla açılmış Chrome yok.
+- Tek `node` süreci senin açtığın `Baslat.bat` penceresi (port 4173); benim değil, dokunmadım. Benim iki sunucum durak öncesinde kapatılmıştı; geliştirme sunucusunun arkada kalan `node` sürecini de o sırada kapatmıştım.
+- Geçici klasörde testlerimden kalan Chrome profili yok. Oturumumun çalışma klasöründe kalan üç deneme profilini (iki Chrome, bir Firefox; toplam 31 MB) sildim.
+- Kontrol anında süreç listesinde `cs2.exe` yoktu.
+
+Bundan sonrası için koda konan kurallar:
+
+- `scripts/smoke.mjs`, başlamadan önce süreç listesinde `cs2.exe` arıyor. Yalnızca adlar okunuyor (`tasklist`); sürece erişilmiyor. Varsa ya da liste okunamıyorsa test başlamıyor.
+- Gerçek kilitli seçenek (`--real-lock`) ikinci bir bayrak (`--user-approved`) olmadan çalışmıyor. Sen haber vermeden kullanmayacağım.
+
+### Kararların ve karşılığında yapılanlar
+
+| Karar | Yapılan |
+|---|---|
+| Dayamalı adımlar isteğe bağlı; hiçbir şeyi engellemez | Kalibrasyon ekranı ikiye ayrıldı: zorunlu denetimler (1–3. adım) ve isteğe bağlı dayamalı ölçümler (4–6. adım). Testlerin başlayabilmesi yalnızca zorunlulara bağlı. |
+| Zorunlular serbest hareketle; bu rapordaki sonuçları geçerli | Zorunlu maddeler: ham girdi, damga denetimi, olay bütünlüğü, yenileme hızı, kare düzeni, izolasyon, ekran kartı, olay sırası. Kayıtlı profilin bu sekizi geçmiş okunuyor; yeniden ölçmen gerekmiyor. |
+| Üç sonuç "geçti" yazılmasın | DPI: tekrarlar %1.5'ten fazla oynuyorsa "belirsiz". 360°: uygulamada da CS2'de de her zaman "gayriresmî"; sapma sınırı aşarsa uyarı. İvme: önce grup içi dağılım; %3'ü aşarsa "belirsiz". Kayıtlı profilin bu üç sonucu artık böyle görünüyor. |
+| cm/360 beyan edilen DPI'a göre | Kurulum ve serbest bakış ekranları beyan edilen DPI'ı kullanıyor ve "beyan edilen DPI'a göre: 1600" yazıyor. Ölçülen DPI hiçbir hesaba girmiyor. |
+| Puanlı testte dayama, cetvel, sabit mesafe yok | Prompt Bölüm 11'e yazıldı. Faz 3 görevleri buna göre. |
+| DPI değişince yeni profil; eski profil ve oturumlar silinmez | Öyle kaldı. Yeni profilde mevcut sens alanı `eski sens × eski DPI ÷ yeni DPI` ile doluyor, altında hesabı yazıyor. Elle yazdığın değerin üstüne yazılmıyor. "Yeni profil" düğmesiyle açılan boş formda da aynı taşıma var. |
+| Yönerge yazıları esnemesin; puanlı denemede ortada yazı olmasın | Prompt Bölüm 8'e yazıldı. Faz 3'te uygulanıyor. |
+| Faz 3 bitince dur | Prompt Bölüm 15'e yazıldı. |
+
+### Bu turda benim seçtiklerim
+
+- **İvmede grup içi dağılım sınırı %3.** Aranan fark %3 olduğu için, kendi içinde bundan fazla oynayan kaydırmalardan o farkı okumak mümkün değil.
+- **Olay sırası testi geçmezse durum "uyarı", engel değil.** Çözümü (damgaya göre sonuçlandırma) hazır olduğu için. Hareketli tıklama 20'den azsa ölçüm geçersiz sayılır ve engeller.
+- **Zorunlu bir madde "geçmedi" ya da "ölçülmedi" ise test başlamaz; "uyarı" engel değildir.** 120 Hz altı ekran, Intel kart ve izolasyon yokluğu prompt'ta uyarı olarak tanımlı.
+- **Dayamalı testte canlı dağılım satırı.** İkinci kaydırmadan itibaren ekranda "tekrarlar arası fark" yazıyor; tutarsızlık test bitmeden görülüyor.
+- **Rapor biçimi 2.** JSON'a `required`, `basis` ve her maddeye `required` alanı eklendi.
+
+### Prompt'ta değişenler
+
+- **Baş not:** Faz 2 durağı güncellemesi eklendi.
+- **Bölüm 6:** cm hesabında ölçülen değil beyan edilen DPI kullanılır; yanına not düşülür.
+- **Bölüm 8:** ekrandaki yazılar esnetilmez; puanlı denemede ortada yazı olmaz, ilerleme kenarda ve küçük durur.
+- **Bölüm 9:** yeniden yazıldı. Zorunlu denetimler (ham girdi ve damga, olay sırası, bilgi paneli) ve isteğe bağlı dayamalı ölçümler (DPI, 360°, ivme). "Belirsiz" ve "gayriresmî" kuralları, ivmede grup içi dağılım kontrolü.
+- **Bölüm 10:** mouse ve mousepad adı soruluyor; DPI profil kimliğine girdi; eski profil silinmez; yeni profilde eşdeğer sens.
+- **Bölüm 11:** puanlı testlerde dayama, cetvel, sabit mesafe yok.
+- **Bölüm 14:** cm/360 beyan edilen DPI'a göre.
+- **Bölüm 15:** Faz 2'ye durak sonrası maddesi; Faz 3'ün sonuna "Dur".
+- **Bölüm 16:** "ölçülen DPI ±%7 ve 360° ±%3" ölçütü kalktı. Yerine CS2 eşleşmesinin dayanağı ve zorunlu maddelerin geçmiş olması geldi.
+- **Bölüm 18:** uçtan uca testlerden önce `cs2.exe` kontrolü; gerçek kilitli seçeneğin koşulu.
+
+### Test durumu
+
+- Birim testleri: 13 dosya, 181 test, hepsi geçti. Kalibrasyon raporun test girdisi olarak kullanılıyor: sekiz zorunlu madde geçmeli, üç dayamalı sonuç "geçti" çıkmamalı.
+- `npm run typecheck` ve `npm run build` hatasız; derlenmiş sürümde dış adres yok.
+- Uçtan uca test: 52 kontrol, derlenmiş sürümde geçti. Yeni kontroller: zorunlular tek başına testleri açıyor; tutarsız kaydırmalar "belirsiz" veriyor; işarete oturan dönüş "gayriresmî" yazılıyor; yeni DPI eşdeğer sens'i öneriyor; elle yazılan sens korunuyor.

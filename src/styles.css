@@ -11,6 +11,7 @@
   --warn: #e0b341;
   --fail: #ef6b62;
   --pending: #6f7a88;
+  --inconclusive: #7fa7d9;
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   font-size: 15px;
   line-height: 1.5;
@@ -285,6 +286,16 @@ button:disabled {
   border: 1px solid rgba(239, 107, 98, 0.45);
 }
 
+.banner-pass {
+  background: rgba(63, 185, 112, 0.1);
+  border: 1px solid rgba(63, 185, 112, 0.4);
+}
+
+.section-title {
+  margin-top: 0.75rem;
+  padding: 0 0.15rem;
+}
+
 .pill {
   display: inline-block;
   flex: none;
@@ -311,6 +322,10 @@ button:disabled {
 
 .pill-pending {
   color: var(--pending);
+}
+
+.pill-inconclusive {
+  color: var(--inconclusive);
 }
 
 .checks {

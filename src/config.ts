@@ -98,7 +98,11 @@ export const DISPLAY = {
   CROSSHAIR_REFERENCE_HEIGHT: 1080,
 } as const;
 
-/** Calibration and diagnostics screen (spec section 9). */
+/**
+ * Calibration and diagnostics screen (spec section 9).
+ * The motion test and the click test are required and done freehand. The stop-to-stop
+ * steps (DPI, 360°, acceleration) are optional and never block anything.
+ */
 export const CALIBRATION = {
   /** Motion test (raw input, timestamps, frame pacing): length counted from the first movement. */
   MOTION_TEST_MS: 8000,
@@ -129,6 +133,12 @@ export const CALIBRATION = {
   /** Acceleration check: strokes per speed, and the count difference that triggers the warning. */
   ACCEL_REPEATS_PER_SPEED: 3,
   ACCEL_MAX_DIFF: 0.03,
+  /**
+   * Strokes of one speed may differ by at most this fraction, (max − min) / mean. Above it the
+   * means are not compared and the result is "inconclusive": a difference of ACCEL_MAX_DIFF
+   * cannot be told from scatter that is larger than itself.
+   */
+  ACCEL_MAX_GROUP_SPREAD: 0.03,
   /** The fast strokes should be at least this many times faster than the slow ones for the check to mean much. */
   ACCEL_MIN_SPEED_RATIO: 3,
 
