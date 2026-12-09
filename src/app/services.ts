@@ -2,6 +2,7 @@
 import { InputCore } from '../input/inputCore';
 import { Recorder } from '../input/recorder';
 import { Engine, type ViewSettings } from '../render/engine';
+import { BlockStore } from '../storage/blocks';
 import { openDb } from '../storage/db';
 import { defaultSettings, ProfileStore, type ProfileSettings } from '../storage/profiles';
 import { collectEnvironment, type EnvironmentInfo } from './environment';
@@ -9,6 +10,7 @@ import { Runner } from './runner';
 
 export interface Services {
   store: ProfileStore;
+  blocks: BlockStore;
   engine: Engine;
   recorder: Recorder;
   runner: Runner;
@@ -25,8 +27,9 @@ export function viewSettings(settings: ProfileSettings): ViewSettings {
   };
 }
 
-export async function createServices(): Promise<Services> {
-  const db = await openDb();
+/** @param onStorageBlocked called when an older version of the app, open in another tab, holds the database */
+export async function createServices(onStorageBlocked: (() => void) | null = null): Promise<Services> {
+  const db = await openDb(undefined, undefined, onStorageBlocked);
   const core = new InputCore();
   const engine = new Engine(core.aim, viewSettings(defaultSettings()));
   const recorder = new Recorder(engine.canvas, core);
@@ -40,6 +43,7 @@ export async function createServices(): Promise<Services> {
   }
   return {
     store: new ProfileStore(db),
+    blocks: new BlockStore(db),
     engine,
     recorder,
     runner,

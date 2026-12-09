@@ -12,10 +12,17 @@ import { estimateGridMs, median, roundTo } from '../core/stats';
 import { TimestampCheck } from '../core/timestamps';
 import type { EventLog, InputCore, MoveInfo } from '../input/inputCore';
 import type { ButtonInfo } from '../input/recorder';
+import type { SceneModel } from '../tasks/scene';
 import type { MotionResult } from './types';
 
 /** Text shown on the stage while a step runs. */
 export interface HudModel {
+  /**
+   * Where the text goes. 'panel' (default): a box in the corner, for the calibration steps.
+   * 'center': an instruction card in the middle, only between trials. 'edge': one small line
+   * at the edge, the only text allowed while a scored trial runs (spec section 8).
+   */
+  layout?: 'panel' | 'center' | 'edge';
   title: string;
   progress: string;
   lines: string[];
@@ -36,6 +43,12 @@ export interface Step<R> {
   hud(core: InputCore): HudModel;
   /** The result from what has been collected; null when that is not enough. */
   result(core: InputCore): R | null;
+  /** Targets and the arrow to draw this frame; asked after every frame() call. Steps without targets leave it out. */
+  scene?(): SceneModel;
+  /** When this number changes, the text on the stage is redrawn at once instead of at the next refresh. */
+  readonly hudEpoch?: number;
+  /** What is worth keeping when the lock or fullscreen is lost mid-step; null or absent when nothing is. */
+  aborted?(core: InputCore): R | null;
 }
 
 const EXIT_HINT = 'Esc: çık';

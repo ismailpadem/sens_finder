@@ -10,6 +10,7 @@ import { IMMERSIVE } from '../config';
 import type { AimConversion } from '../core/input';
 import { requestRawLock, type LockOutcome, type Recorder } from '../input/recorder';
 import type { Engine } from '../render/engine';
+import type { SceneModel } from '../tasks/scene';
 
 export type RunnerPhase = 'idle' | 'entering' | 'waiting-click' | 'running';
 
@@ -33,8 +34,11 @@ export type AbortReason =
 
 export type StepOutcome<R> =
   | { status: 'completed'; result: R }
-  /** @param began true when input had started to flow, which means a raw lock was granted */
-  | { status: 'aborted'; reason: AbortReason; began: boolean }
+  /**
+   * @param began   true when input had started to flow, which means a raw lock was granted
+   * @param partial what the step had collected when the lock or fullscreen was lost, if it keeps such things
+   */
+  | { status: 'aborted'; reason: AbortReason; began: boolean; partial?: R | null }
   | { status: 'no-raw-input'; detail: string };
 
 interface ActiveRun {
@@ -49,6 +53,7 @@ interface ActiveRun {
   began: boolean;
   timer: number;
   lastHud: number;
+  lastEpoch: number | undefined;
   removeFrameListener: (() => void) | null;
 }
 
@@ -58,6 +63,7 @@ export class Runner {
   private snapshot: RunnerSnapshot = IDLE;
   private readonly listeners = new Set<() => void>();
   private active: ActiveRun | null = null;
+  private scene: SceneModel | null = null;
 
   constructor(
     private readonly engine: Engine,
@@ -77,6 +83,11 @@ export class Runner {
   };
 
   readonly getSnapshot = (): RunnerSnapshot => this.snapshot;
+
+  /** The targets and the arrow as drawn on the last frame; null when no step draws any. */
+  currentScene(): SceneModel | null {
+    return this.scene;
+  }
 
   /**
    * Start a step. Must be called directly from a click handler: the lock and fullscreen
@@ -102,6 +113,7 @@ export class Runner {
         began: false,
         timer: 0,
         lastHud: 0,
+        lastEpoch: step.hudEpoch,
         removeFrameListener: null,
       };
       this.setSnapshot({ phase: 'entering', hud: null, notice: null });
@@ -180,8 +192,11 @@ export class Runner {
     const fullscreen = this.hasFullscreen();
 
     if (this.snapshot.phase === 'running') {
-      if (!locked) this.finish({ status: 'aborted', reason: 'lock-lost', began: true });
-      else if (!fullscreen) this.finish({ status: 'aborted', reason: 'fullscreen-lost', began: true });
+      if (locked && fullscreen) return;
+      // Input stops here; a step that keeps partial data hands it over before everything is reset.
+      this.recorder.enabled = false;
+      const partial = run.step.aborted?.(this.recorder.core) ?? null;
+      this.finish({ status: 'aborted', reason: locked ? 'fullscreen-lost' : 'lock-lost', began: true, partial });
       return;
     }
 
@@ -246,6 +261,9 @@ export class Runner {
     run.removeFrameListener = this.engine.onFrame((now, deltaMs) => {
       if (this.active !== run) return;
       step.frame(now, deltaMs, core);
+      // Drawn in this same frame: a target appears on the frame whose time the step recorded for it.
+      this.scene = step.scene?.() ?? null;
+      this.engine.setTaskScene(this.scene);
       if (step.complete) {
         const result = step.result(core);
         this.finish(
@@ -255,8 +273,9 @@ export class Runner {
         );
         return;
       }
-      if (now - run.lastHud >= IMMERSIVE.HUD_INTERVAL_MS) {
+      if (now - run.lastHud >= IMMERSIVE.HUD_INTERVAL_MS || step.hudEpoch !== run.lastEpoch) {
         run.lastHud = now;
+        run.lastEpoch = step.hudEpoch;
         this.setSnapshot({ phase: 'running', hud: step.hud(core), notice: null });
       }
     });
@@ -276,6 +295,8 @@ export class Runner {
     // Back to the default view, so the preview does not keep the direction the step ended in.
     this.recorder.core.aim.reset();
     this.engine.setMarkerVisible(false);
+    this.scene = null;
+    this.engine.setTaskScene(null);
     this.release();
     this.setSnapshot(IDLE);
     run.resolve(outcome);

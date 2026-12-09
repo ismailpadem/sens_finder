@@ -21,6 +21,38 @@ function StageOverlay({ snapshot }: { snapshot: RunnerSnapshot }): ReactNode {
   }
   const hud = snapshot.hud;
   if (!hud) return null;
+  if (hud.layout === 'edge') {
+    // While a trial runs: one small line at the edge, nothing in the middle (spec section 8).
+    return (
+      <div className="stage-edge" data-stage-layout="edge">
+        <span>
+          {hud.title}
+          {hud.progress ? ` · ${hud.progress}` : ''}
+        </span>
+        {hud.lines.map((line, index) => (
+          <span key={index} className="stage-edge-note">
+            {line}
+          </span>
+        ))}
+        <span className="stage-edge-hint">{hud.hint}</span>
+      </div>
+    );
+  }
+  if (hud.layout === 'center') {
+    // Between trials only: the instruction card of the next task.
+    return (
+      <div className="stage-card" data-stage-layout="center">
+        <div className="stage-panel-title">
+          <span>{hud.title}</span>
+          <span className="stage-panel-progress">{hud.progress}</span>
+        </div>
+        {hud.lines.map((line, index) => (
+          <p key={index}>{line}</p>
+        ))}
+        <p className="stage-panel-hint">{hud.hint}</p>
+      </div>
+    );
+  }
   return (
     <div className="stage-panel">
       <div className="stage-panel-title">

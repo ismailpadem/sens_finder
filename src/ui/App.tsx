@@ -4,20 +4,22 @@ import { viewSettings } from '../app/services';
 import { defaultSettings, profileLabel, type ProfileSettings } from '../storage/profiles';
 import { CalibrationScreen } from './CalibrationScreen';
 import { FreeLookScreen } from './FreeLookScreen';
+import { PracticeScreen } from './PracticeScreen';
 import { SetupScreen } from './SetupScreen';
 import { StageHost, useRunnerBusy } from './StageHost';
 import { useProfiles } from './useProfiles';
 
-type Screen = 'setup' | 'calibration' | 'free-look';
+type Screen = 'setup' | 'calibration' | 'free-look' | 'practice';
 
 const SCREENS: ReadonlyArray<{ id: Screen; label: string }> = [
   { id: 'setup', label: 'Kurulum' },
   { id: 'calibration', label: 'Kalibrasyon' },
   { id: 'free-look', label: 'Serbest bakış' },
+  { id: 'practice', label: 'Deneme bloğu' },
 ];
 
 export function App({ services }: { services: Services }): ReactNode {
-  const { store, engine, runner, env } = services;
+  const { store, blocks, engine, runner, env } = services;
   const state = useProfiles(store);
   const { profiles, active } = state;
   const [screen, setScreen] = useState<Screen>('setup');
@@ -43,8 +45,16 @@ export function App({ services }: { services: Services }): ReactNode {
 
   const onDelete = (): void => {
     if (!active) return;
-    const ok = window.confirm(`“${profileLabel(active.settings)}” profili ve kalibrasyon sonuçları silinsin mi? Bu geri alınamaz.`);
-    if (ok) void state.remove(active.id);
+    const ok = window.confirm(
+      `“${profileLabel(active.settings)}” profili, kalibrasyon sonuçları ve bu profille kaydedilen bloklar silinsin mi? Bu geri alınamaz.`,
+    );
+    if (!ok) return;
+    const { id } = active;
+    // The blocks go first, and the profile only once they are gone: blocks left without a profile could never be found again.
+    void blocks.removeForProfile(id).then(
+      () => state.remove(id),
+      (error: unknown) => window.alert(`Profilin blokları silinemedi; profil yerinde bırakıldı. (${error instanceof Error ? error.message : String(error)})`),
+    );
   };
 
   return (
@@ -123,6 +133,17 @@ export function App({ services }: { services: Services }): ReactNode {
             <CalibrationScreen profile={active} env={env} runner={runner} onPatch={state.patchCalibration} />
           ) : null}
           {current === 'free-look' && active ? <FreeLookScreen profile={active} runner={runner} /> : null}
+          {current === 'practice' && active ? (
+            <PracticeScreen
+              key={active.id}
+              profile={active}
+              env={env}
+              runner={runner}
+              blocks={blocks}
+              onPatch={state.patchCalibration}
+              onOpenCalibration={() => setScreen('calibration')}
+            />
+          ) : null}
         </main>
         <aside>
           <StageHost engine={engine} runner={runner} />

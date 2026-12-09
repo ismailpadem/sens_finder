@@ -12,6 +12,7 @@ import {
   CircleGeometry,
   Color,
   CylinderGeometry,
+  DoubleSide,
   Float32BufferAttribute,
   Group,
   LineBasicMaterial,
@@ -29,6 +30,7 @@ import { SCENE } from '../config';
 import { computeLayout, type AspectMode, type ViewLayout } from '../core/aspect';
 import type { AimState } from '../core/input';
 import { verticalFovDeg } from '../core/math';
+import type { SceneModel, TargetKind } from '../tasks/scene';
 import { crosshairRects, type CrosshairShape } from './crosshair';
 
 const RAD_PER_DEG = Math.PI / 180;
@@ -112,6 +114,25 @@ function buildScene(): { scene: Scene; marker: Group } {
   return { scene, marker };
 }
 
+/** An arrow pointing right, one unit long and centred on the origin. */
+function arrowGeometry(): BufferGeometry {
+  const geometry = new BufferGeometry();
+  const points = [
+    // shaft
+    -0.5, -0.09, 0,   0.08, -0.09, 0,   0.08, 0.09, 0,
+    -0.5, -0.09, 0,   0.08, 0.09, 0,   -0.5, 0.09, 0,
+    // head
+    0.08, -0.26, 0,   0.5, 0, 0,   0.08, 0.26, 0,
+  ];
+  geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
+  return geometry;
+}
+
+/** Targets are drawn last and on top of everything: nothing in the scene stands in front of them. */
+function targetMaterial(color: number): MeshBasicMaterial {
+  return new MeshBasicMaterial({ color, depthTest: false, depthWrite: false });
+}
+
 export class Engine {
   /** The element that goes fullscreen. */
   readonly stage: HTMLDivElement;
@@ -129,6 +150,21 @@ export class Engine {
   private readonly crosshair = new Group();
   private readonly crosshairGeometry = new PlaneGeometry(1, 1);
   private readonly crosshairMaterial = new MeshBasicMaterial({ depthTest: false, depthWrite: false });
+  /** Unit sphere shared by all targets; each mesh is scaled to its target's radius. */
+  private readonly targetGeometry = new SphereGeometry(1, 48, 24);
+  private readonly targetMaterials: Record<TargetKind, MeshBasicMaterial> = {
+    target: targetMaterial(SCENE.COLORS.target),
+    start: targetMaterial(SCENE.COLORS.start),
+    'start-armed': targetMaterial(SCENE.COLORS.startArmed),
+    hit: targetMaterial(SCENE.COLORS.hit),
+    miss: targetMaterial(SCENE.COLORS.miss),
+  };
+  private readonly targetPool: Mesh[] = [];
+  private readonly arrow = new Mesh(
+    arrowGeometry(),
+    new MeshBasicMaterial({ color: SCENE.COLORS.arrow, depthTest: false, depthWrite: false, side: DoubleSide }),
+  );
+  private arrowDirection: -1 | 0 | 1 = 0;
   private readonly frameListeners = new Set<FrameListener>();
   private readonly resizeObserver: ResizeObserver;
   private view: ViewSettings;
@@ -174,7 +210,8 @@ export class Engine {
     // Yaw about the vertical axis first, then pitch: the order a first-person view needs.
     this.camera.rotation.order = 'YXZ';
 
-    this.hudScene.add(this.crosshair);
+    this.arrow.visible = false;
+    this.hudScene.add(this.crosshair, this.arrow);
 
     this.resizeObserver = new ResizeObserver(() => this.relayout());
     this.resizeObserver.observe(this.stage);
@@ -190,6 +227,40 @@ export class Engine {
 
   setMarkerVisible(visible: boolean): void {
     this.marker.visible = visible;
+  }
+
+  /**
+   * The targets and the arrow of the running task; null clears them. Each target is a sphere on
+   * the sphere of radius SCENE.TARGET_DISTANCE around the camera, sized by its angular diameter:
+   * exactly the sphere the hit test intersects (spec section 8).
+   */
+  setTaskScene(model: SceneModel | null): void {
+    const targets = model?.targets ?? [];
+    const distance = SCENE.TARGET_DISTANCE;
+    for (let i = 0; i < targets.length; i++) {
+      const target = targets[i]!;
+      let mesh = this.targetPool[i];
+      if (!mesh) {
+        mesh = new Mesh(this.targetGeometry, this.targetMaterials.target);
+        mesh.renderOrder = 10;
+        this.scene.add(mesh);
+        this.targetPool[i] = mesh;
+      }
+      const yaw = target.yawDeg * RAD_PER_DEG;
+      const pitch = target.pitchDeg * RAD_PER_DEG;
+      const flat = Math.cos(pitch) * distance;
+      mesh.position.set(Math.sin(yaw) * flat, SCENE.EYE_HEIGHT + Math.sin(pitch) * distance, -Math.cos(yaw) * flat);
+      mesh.scale.setScalar(distance * Math.sin((target.diameterDeg / 2) * RAD_PER_DEG));
+      mesh.material = this.targetMaterials[target.kind];
+      mesh.visible = true;
+    }
+    for (let i = targets.length; i < this.targetPool.length; i++) this.targetPool[i]!.visible = false;
+
+    const direction = model?.arrow ?? 0;
+    if (direction !== this.arrowDirection) {
+      this.arrowDirection = direction;
+      this.layoutArrow();
+    }
   }
 
   /** Called every frame before drawing, with the frame time and the time since the previous frame. */
@@ -253,7 +324,18 @@ export class Engine {
     if (this.rafId === 0) this.draw();
   };
 
+  /** The arrow sits above the crosshair, in the same canvas, so it appears on the very frame it is asked for. */
+  private layoutArrow(): void {
+    const direction = this.arrowDirection;
+    this.arrow.visible = direction !== 0;
+    if (direction === 0) return;
+    const length = this.bufferHeight * SCENE.ARROW_LENGTH_FRACTION;
+    this.arrow.scale.set(direction * length, length, 1);
+    this.arrow.position.set(0, this.bufferHeight * SCENE.ARROW_OFFSET_FRACTION, 0);
+  }
+
   private rebuildCrosshair(): void {
+    this.layoutArrow();
     this.crosshair.clear();
     this.crosshairMaterial.color.set(this.view.crosshair.color);
     for (const rect of crosshairRects(this.view.crosshair, this.bufferHeight)) {

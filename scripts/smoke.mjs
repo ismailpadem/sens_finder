@@ -1,4 +1,4 @@
-// Development check: drives the whole setup and calibration flow in a headless Chrome.
+// Development check: drives the setup, the calibration and a practice block in a headless Chrome.
 //
 //   node scripts/smoke.mjs [url] [screenshot-dir] [--real-lock --user-approved]
 //
@@ -13,6 +13,10 @@
 // used for the flow, because headless Chrome then receives the movement of the physical
 // mouse and mixes it into the test. Fullscreen is real. So this run exercises the screens,
 // the step logic, the storage and the headers, not the browser's input path.
+//
+// The practice block is played by a simulated player, also part of this harness. To know where
+// the targets are it reads the app's own objects, which the app hands out only when the page
+// is opened with ?test-hooks.
 //
 // --real-lock adds one short check with the real API: a single click must give both the raw
 // pointer lock and fullscreen. While it runs, the headless browser reads the physical mouse,
@@ -37,6 +41,7 @@ if (realLock && !process.argv.includes('--user-approved')) {
   process.exit(3);
 }
 const url = args[0] ?? 'http://127.0.0.1:4173/';
+const pageUrl = `${url}${url.includes('?') ? '&' : '?'}test-hooks`;
 const shotDir = args[1] ?? null;
 const DEBUG_PORT = 9333;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -99,6 +104,7 @@ let nextId = 1;
 const pending = new Map();
 const pageErrors = [];
 const blockedRequests = [];
+const dialogs = [];
 socket.addEventListener('message', (event) => {
   const message = JSON.parse(event.data);
   if (message.id && pending.has(message.id)) {
@@ -113,6 +119,11 @@ socket.addEventListener('message', (event) => {
   }
   if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
     pageErrors.push(message.params.args.map((a) => a.value ?? a.description).join(' '));
+  }
+  if (message.method === 'Page.javascriptDialogOpening') {
+    // The only dialog is the confirmation before a profile is deleted.
+    dialogs.push(message.params.message);
+    void send('Page.handleJavaScriptDialog', { accept: true });
   }
   if (message.method === 'Network.requestWillBeSent') {
     const requested = message.params.request.url;
@@ -230,6 +241,127 @@ const SIMULATION = `(() => {
       sim.emit(7, i % 2 === 0 ? 4 : -4);
     }
   };
+  /** One main event with a single sub-event and a chosen timestamp. */
+  sim.emitStamped = (dx, dy, t) => {
+    if (!locked) return;
+    const sub = stamped(new PointerEvent('pointermove', { ...base, button: -1, buttons: held ? 1 : 0, movementX: dx, movementY: dy }), t);
+    const main = new PointerEvent('pointermove', { ...base, button: -1, buttons: held ? 1 : 0, movementX: dx, movementY: dy, coalescedEvents: [sub] });
+    locked.dispatchEvent(stamped(main, t));
+  };
+
+  /** Text that stands in the middle of the stage right now. */
+  const centreText = () => {
+    const w = innerWidth, h = innerHeight;
+    return [...document.querySelectorAll('.stage-hud *')].some((el) => {
+      if (el.children.length > 0 || el.textContent.trim() === '') return false;
+      const r = el.getBoundingClientRect();
+      return r.right > w * 0.3 && r.left < w * 0.7 && r.bottom > h * 0.3 && r.top < h * 0.7;
+    });
+  };
+
+  /**
+   * A simple player for a block. It reads from the app where the targets are, clicks the
+   * instruction cards away, goes to the start point and clicks it, waits for the target, goes
+   * there and shoots; it follows the tracking target.
+   *
+   * @param options.sens, options.mYaw  the conversion of the block, to turn angles into counts
+   * @param options.until     stop when the progress line at the edge of the stage starts with this text
+   * @param options.lateShots deliver the last piece of every movement after the click, with an older
+   *                          timestamp: the fault the click-while-moving test looks for
+   */
+  sim.play = async (options) => {
+    const { runner, recorder } = window.__services;
+    const aim = recorder.core.aim;
+    const yawPer = options.sens * options.mYaw;
+    const pitchPer = options.sens * 0.022;
+    const stats = { trialFrames: 0, centreTextFrames: 0, arrowFrames: 0, cards: [], edges: [], stoppedAt: null };
+    sim.playStats = stats;
+    const countsTo = (d) => ({ dx: Math.round((d.yawDeg - aim.yawDeg) / yawPer), dy: Math.round(-(d.pitchDeg - aim.pitchDeg) / pitchPer) });
+    /** Moves towards d by at most cap counts on the longer axis; true when the crosshair is on it afterwards. */
+    const stepToward = (d, cap) => {
+      const { dx, dy } = countsTo(d);
+      if (dx === 0 && dy === 0) return true;
+      const scale = Math.min(1, cap / Math.max(Math.abs(dx), Math.abs(dy)));
+      sim.emit(scale === 1 ? dx : Math.round(dx * scale), scale === 1 ? dy : Math.round(dy * scale));
+      return scale === 1;
+    };
+    const click = () => {
+      sim.button('down');
+      sim.button('up');
+    };
+    let seenAt = null;
+    let cardSince = null;
+    let cardClicked = false;
+    let moved = false;
+    while (locked) {
+      await frame();
+      if (!locked) break;
+      const card = document.querySelector('.stage-card');
+      const edge = document.querySelector('.stage-edge')?.firstElementChild?.textContent ?? '';
+      const scene = runner.currentScene();
+      if (scene && (scene.targets.length > 0 || scene.arrow !== 0)) {
+        stats.trialFrames++;
+        if (centreText()) stats.centreTextFrames++;
+        if (scene.arrow !== 0) stats.arrowFrames++;
+      }
+      if (edge && stats.edges[stats.edges.length - 1] !== edge.split(' · ')[0]) stats.edges.push(edge.split(' · ')[0]);
+      if (options.until && edge.startsWith(options.until)) {
+        stats.stoppedAt = edge;
+        break;
+      }
+      if (card) {
+        seenAt = null;
+        // Once clicked, the card is still in the page until the next frame is drawn.
+        if (cardClicked) continue;
+        if (cardSince === null) {
+          cardSince = performance.now();
+          stats.cards.push(card.querySelector('.stage-panel-title').firstElementChild.textContent);
+        }
+        if (performance.now() - cardSince > 900) {
+          click();
+          cardClicked = true;
+        }
+        continue;
+      }
+      cardSince = null;
+      cardClicked = false;
+      if (!scene) continue;
+      const start = scene.targets.find((t) => t.kind === 'start');
+      const target = scene.targets.find((t) => t.kind === 'target');
+      if (start) {
+        seenAt = null;
+        moved = false;
+        if (stepToward(start, 25)) click();
+      } else if (target && edge.startsWith('C')) {
+        const { dx, dy } = countsTo(target);
+        if (dx !== 0 || dy !== 0) sim.emit(dx, dy);
+      } else if (target) {
+        if (seenAt === null) seenAt = performance.now();
+        if (performance.now() - seenAt < 160) continue;
+        const cap = edge.startsWith('D') ? 140 : 25;
+        const { dx, dy } = countsTo(target);
+        const last = Math.max(Math.abs(dx), Math.abs(dy)) <= cap;
+        if (options.lateShots && last && moved) {
+          // The click is handled first; the rest of the movement arrives after it although it is older.
+          const t = performance.now();
+          sim.button('down');
+          sim.emitStamped(dx, dy, t - 0.5);
+          sim.button('up');
+          seenAt = null;
+        } else if (options.lateShots && last) {
+          // Part of the way now, so that there is a movement before the click at all.
+          sim.emit(Math.trunc(dx / 2), Math.trunc(dy / 2));
+          moved = true;
+        } else if (stepToward(target, cap)) {
+          click();
+          seenAt = null;
+        } else {
+          moved = true;
+        }
+      }
+    }
+    return stats;
+  };
   window.__sim = sim;
 })()`;
 
@@ -305,6 +437,51 @@ const waitFor = async (what, predicate, timeoutMs = 8000) => {
 const waitRunning = () => waitFor('the step to start', (s) => s.locked && s.fullscreen && s.hud.includes('Esc'));
 const waitIdle = (timeoutMs) => waitFor('the step to end', (s) => !s.locked && !s.fullscreen && s.hud.trim() === '', timeoutMs);
 
+const blockResult = () =>
+  evaluate(`(() => {
+    const el = document.querySelector('[data-block-result]');
+    if (!el) return null;
+    return {
+      status: el.dataset.blockStatus,
+      suspect: el.dataset.blockSuspect,
+      reasons: [...el.querySelectorAll('[data-suspect-reason]')].map((li) => li.dataset.suspectReason),
+      text: el.innerText,
+      flickTotal: el.querySelector('[data-flick-total]')?.innerText ?? null,
+      trackRows: el.querySelectorAll('[data-track-table] tbody tr').length,
+      turnText: el.querySelector('[data-turn-table]')?.innerText ?? null,
+    };
+  })()`);
+const practiceMessage = () => evaluate(`document.querySelector('[data-practice-message]')?.innerText ?? ''`);
+/** Records in the two block stores, read straight from IndexedDB. */
+const storedBlocks = () =>
+  evaluate(`new Promise((resolve, reject) => {
+    const open = indexedDB.open('sens-bulucu');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction(['blocks', 'blockEvents']);
+      const blocks = tx.objectStore('blocks').getAll();
+      const events = tx.objectStore('blockEvents').getAll();
+      tx.oncomplete = () => {
+        db.close();
+        resolve({
+          version: db.version,
+          blocks: blocks.result.map((b) => ({ status: b.status, eventCount: b.eventCount, flick: b.flick.length, profileId: b.profileId })),
+          events: events.result.map((e) => ({ t: e.t.length, dx: e.dx.constructor.name })),
+        });
+      };
+    };
+  })`);
+const waitEdge = async (prefix, timeoutMs = 120000) => {
+  const start = Date.now();
+  for (;;) {
+    const edge = await evaluate(`document.querySelector('.stage-edge')?.firstElementChild?.textContent ?? ''`);
+    if (edge.startsWith(prefix)) return edge;
+    if (Date.now() - start > timeoutMs) throw new Error(`timed out waiting for the stage to show "${prefix}" (it shows "${edge}")`);
+    await sleep(60);
+  }
+};
+
 const checkStates = () =>
   evaluate(`Object.fromEntries([...document.querySelectorAll('[data-summary-check]')].map((li) => [li.dataset.summaryCheck, li.dataset.state]))`);
 const cardText = (title) =>
@@ -314,6 +491,7 @@ const cardText = (title) =>
 
 const STOP_CM = 30;
 const DPI = 1600;
+const SENS = 1.1;
 const STROKE_COUNTS = Math.round((DPI * STOP_CM) / 2.54); // 18898
 const lineOf = (text, marker) => text.split('\n').find((l) => l.includes(marker)) ?? '';
 
@@ -338,7 +516,7 @@ try {
 
   if (realLock) {
     // The real API, briefly: one click must give both the raw lock and fullscreen.
-    await send('Page.navigate', { url });
+    await send('Page.navigate', { url: pageUrl });
     await sleep(2000);
     await createProfile();
     await clickButton('Serbest bakış');
@@ -352,7 +530,7 @@ try {
   }
 
   const simulation = await send('Page.addScriptToEvaluateOnNewDocument', { source: SIMULATION });
-  await send('Page.navigate', { url });
+  await send('Page.navigate', { url: pageUrl });
   await sleep(2000);
 
   check('page is cross-origin isolated', await evaluate('crossOriginIsolated === true'));
@@ -385,6 +563,16 @@ try {
   await clickButton('Kalibrasyona geç');
   await sleep(300);
   check('calibration starts with everything pending', Object.values(await checkStates()).filter((s) => s === 'pending').length >= 8);
+
+  // Without the required checks a practice block cannot be started.
+  await clickButton('Deneme bloğu');
+  await sleep(300);
+  check(
+    'the practice block is locked until the required checks are done',
+    (await evaluate(`document.querySelector('[data-practice-blocked]') !== null && [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Deneme bloğunu başlat').disabled`)) === true,
+  );
+  await clickButton('Kalibrasyon');
+  await sleep(300);
 
   // A browser without raw input: nothing starts, and the screen says why.
   await evaluate(`window.__sim.lockMode = 'unsupported'`);
@@ -440,6 +628,34 @@ try {
     (await checkStates())['click-order'] === 'warn' && (await cardText('2.')).includes('damgaya göre'),
     lineOf(await cardText('2.'), 'Olay sırası:'),
   );
+
+  // With that result shots are resolved by timestamp. A player whose last piece of movement
+  // arrives after the click, but is older, must still hit.
+  await clickButton('Deneme bloğu');
+  await sleep(300);
+  check('after a failed click-order test the practice block resolves shots by timestamp', (await cardText('Deneme bloğu')).includes('zaman damgasına göre'));
+  await clickButton('Deneme bloğunu başlat');
+  await waitRunning();
+  const late = await sim(`play({ sens: ${SENS}, mYaw: 0.022, lateShots: true, until: 'B · Flick · 4' })`);
+  await evaluate('document.exitPointerLock()');
+  await waitIdle(4000);
+  await sleep(500);
+  let block = await blockResult();
+  const lateShots = /Sırası bozuk hareketle gelen atış: (\d+) \/ (\d+)/.exec(block?.text ?? '');
+  check(
+    'shots whose last movement arrived late still hit when resolved by timestamp',
+    block !== null && block.text.includes('Isınma: 10 / 10 isabet') && lateShots !== null && Number(lateShots[1]) >= 13 && lateShots[1] === lateShots[2],
+    `${lineOf(block?.text ?? '', 'Isınma:')} | ${lateShots?.[0] ?? ''} | stopped at ${late.stoppedAt}`,
+  );
+  check(
+    'a block left with Esc is kept and marked as aborted',
+    block !== null && block.status === 'aborted' && block.reasons.includes('lock-lost') && (await practiceMessage()).includes('yarıda kesildi') && (await practiceMessage()).includes('şüpheli'),
+    await practiceMessage(),
+  );
+  await shot('block-aborted');
+  await clickButton('Kalibrasyon');
+  await sleep(300);
+
   await clickButton('Yeniden ölç', '2.');
   await waitRunning();
   await sim('clicks(30)');
@@ -453,6 +669,94 @@ try {
     lineOf(await cardText('Özet'), 'zorunlu madde'),
   );
   await shot('required-done');
+
+  // Practice block. First with stacked timestamps: the warm-up's own check must stop it.
+  await clickButton('Deneme bloğu');
+  await sleep(300);
+  check('after a passed click-order test the practice block resolves shots at event time', (await cardText('Deneme bloğu')).includes('olay anında'));
+  await evaluate(`window.__sim.stamps = 'stacked'`);
+  await clickButton('Deneme bloğunu başlat');
+  await waitRunning();
+  await sim(`play({ sens: ${SENS}, mYaw: 0.022 })`);
+  await waitIdle(4000);
+  await sleep(500);
+  block = await blockResult();
+  check(
+    'stacked timestamps in the warm-up end the block before any scored trial',
+    block !== null && block.status === 'timestamp-failed' && block.flickTotal === null && block.text.includes('Chrome ile aç') && block.reasons.includes('timestamp-check'),
+    lineOf(block?.text ?? '', 'Zaman damgası denetimi geçmedi'),
+  );
+  await shot('block-timestamp-failed');
+  await evaluate(`window.__sim.stamps = 'distinct'`);
+
+  // The whole block: A, B, C, D.
+  await clickButton('Deneme bloğunu başlat');
+  await waitRunning();
+  await shot('block-card');
+  const playing = sim(`play({ sens: ${SENS}, mYaw: 0.022 })`);
+  await waitEdge('B · Flick · 5');
+  const edge = await evaluate(`(() => {
+    const e = document.querySelector('.stage-edge');
+    const r = e.getBoundingClientRect();
+    return { card: document.querySelector('.stage-card') !== null, right: r.right / innerWidth, bottom: r.bottom / innerHeight, font: parseFloat(getComputedStyle(e).fontSize), text: e.innerText };
+  })()`);
+  check(
+    'during a scored trial the only text is a small progress line in the corner',
+    !edge.card && edge.right < 0.3 && edge.bottom < 0.15 && edge.font <= 14,
+    JSON.stringify(edge),
+  );
+  await shot('block-flick');
+  await waitEdge('C · Takip 1');
+  await sleep(2500);
+  await shot('block-tracking');
+  await waitEdge('D · Geniş dönüş');
+  for (let i = 0; i < 80; i++) {
+    if (await evaluate('window.__services.runner.currentScene()?.arrow !== 0 && window.__services.runner.currentScene() !== null')) break;
+    await sleep(40);
+  }
+  await shot('block-turn-arrow');
+  const stats = await playing;
+  await waitIdle(8000);
+  await sleep(600);
+  check(
+    'the block runs A, B, C, D with an instruction card before each task',
+    stats.cards.join(' | ') === 'A. Isınma | B. Flick | C. Takip | C. Takip | C. Takip | D. Geniş dönüş' && stats.edges.join(' | ') === 'A | B | C | D',
+    `${stats.cards.join(' | ')} / ${stats.edges.join(' | ')}`,
+  );
+  check('no text stands in the middle of the stage while a target is shown', stats.trialFrames > 3000 && stats.centreTextFrames === 0, `${stats.centreTextFrames} of ${stats.trialFrames} frames`);
+  check('the wide-turn task shows its direction arrow', stats.arrowFrames > 20, `${stats.arrowFrames} frames`);
+  block = await blockResult();
+  check(
+    'the block is completed: 36 flick trials, 3 tracking rounds, 6 turns',
+    block !== null && block.status === 'completed' && (block.flickTotal ?? '').startsWith('36 / 36') && block.trackRows === 4 && (block.turnText ?? '').includes('6 / 6'),
+    `${block?.status} | flick ${block?.flickTotal} | ${lineOf(block?.turnText ?? '', 'Toplam')}`,
+  );
+  // Headless Chrome draws with a software rasterizer, so late frames are the one flag this run may carry.
+  check('a block in which every shot hits is not flagged for its hit rate', block !== null && block.reasons.every((r) => r === 'late-frames'), JSON.stringify(block?.reasons));
+  check('the timestamp check of the warm-up passed', (block?.text ?? '').includes('Zaman damgası denetimi\nGeçti.') || /Zaman damgası denetimi\s+Geçti\./.test(block?.text ?? ''), lineOf(block?.text ?? '', 'Ayrıklık'));
+  await shot('block-result');
+
+  await clickButton('Blok raporunu kopyala');
+  await sleep(400);
+  const blockReport = JSON.parse(await evaluate('navigator.clipboard.readText()'));
+  check(
+    'the block report is JSON with one row per trial',
+    blockReport.reportKind === 'block' && blockReport.flick.length === 36 && blockReport.tracking.length === 3 && blockReport.turns.length === 6 && blockReport.block.sensitivity === SENS && blockReport.block.shotResolution === 'event',
+    `flick ${blockReport.flick?.length}, tracking ${blockReport.tracking?.length}, turns ${blockReport.turns?.length}`,
+  );
+  check(
+    'every flick row carries reaction time, movement time and the signed error',
+    blockReport.flick.every((t) => t.reactionMs >= 100 && t.movementMs > 0 && typeof t.shot.alongDeg === 'number' && t.shot.lateEvents === 0),
+    JSON.stringify(blockReport.flick[0]),
+  );
+  let stored = await storedBlocks();
+  check(
+    'blocks are stored with their mouse events, as 16-bit counts',
+    stored.version === 2 && stored.blocks.length === 3 && stored.events.length === 3 && stored.events.every((e, i) => e.dx === 'Int16Array' && e.t > 0) && stored.blocks.some((b) => b.status === 'completed' && b.flick >= 36),
+    JSON.stringify(stored),
+  );
+  await clickButton('Kalibrasyon');
+  await sleep(300);
 
   // Step 4 (optional): DPI between two stops.
   await clickButton('Başlat', '4.');
@@ -594,6 +898,17 @@ try {
   await sleep(400);
   states = await checkStates();
   check('profile and calibration survive a reload', states['dpi'] === 'pass' && states['turn-app'] === 'inconclusive' && states['turn-cs2'] === 'inconclusive' && states['click-order'] === 'pass' && states['timestamps'] === 'pass', JSON.stringify(states));
+  await clickButton('Deneme bloğu');
+  await sleep(500);
+  block = await blockResult();
+  const listed = await evaluate(`[...document.querySelectorAll('.card select option')].map((o) => o.textContent)`);
+  check(
+    'blocks survive a reload: the newest is shown and the earlier ones are listed',
+    block !== null && block.status === 'completed' && (block.flickTotal ?? '').startsWith('36 / 36') && listed.length === 3,
+    listed.join(' | '),
+  );
+  await clickButton('Kalibrasyon');
+  await sleep(400);
 
   // Changing m_yaw keeps the profile but drops the 360° result, which was computed for the old value.
   await clickButton('Kurulum');
@@ -640,17 +955,34 @@ try {
   await sleep(300);
   check('the new profile starts without measurements', Object.values(await checkStates()).filter((s) => s === 'pending').length >= 8);
 
+  // The new profile has no blocks; the old one keeps its own. Deleting a profile takes its blocks along, and only its own.
+  await clickButton('Deneme bloğu');
+  await sleep(400);
+  check('a new profile starts without blocks and with the practice block locked', (await blockResult()) === null && (await evaluate(`document.querySelector('[data-practice-blocked]') !== null`)));
+  stored = await storedBlocks();
+  check('the blocks of the old profile are still stored', stored.blocks.length === 3 && new Set(stored.blocks.map((b) => b.profileId)).size === 1);
+  await clickButton('Profili sil');
+  await sleep(500);
+  stored = await storedBlocks();
+  check('deleting the new profile leaves the old profile and its blocks', dialogs.length === 1 && stored.blocks.length === 3 && stored.events.length === 3, dialogs.join(' | '));
+  await clickButton('Profili sil');
+  await sleep(500);
+  stored = await storedBlocks();
+  check('deleting a profile removes its blocks and their mouse events', dialogs.length === 2 && dialogs[1].includes('bloklar') && stored.blocks.length === 0 && stored.events.length === 0, JSON.stringify(stored));
+  check('with no profile left the setup screen is shown', (await evaluate('document.body.innerText')).includes('Profili oluştur'));
+  await createProfile();
+
   // Free look.
   await clickButton('Serbest bakış');
   await sleep(300);
   await clickButton('Başlat');
   await waitRunning();
-  const turns = 16400; // at sens 1.1 and m_yaw 0.0165 this is 297.66°
+  const turns = 16400; // at sens 1.1 and m_yaw 0.022 this is 396.88°
   await evaluate(`(async () => { for (let i = 0; i < 100; i++) { await new Promise(requestAnimationFrame); window.__sim.emit(${turns / 100}, 0); } })()`);
   await sleep(300);
   const look = await stageState();
   const yaw = Number(/toplam ([\d.]+)°/.exec(look.hud)?.[1]);
-  check('free look turns by counts × sens × m_yaw', Math.abs(yaw - turns * 1.1 * 0.0165) < 0.2, `yaw ${yaw}`);
+  check('free look turns by counts × sens × m_yaw', Math.abs(yaw - turns * 1.1 * 0.022) < 0.2, `yaw ${yaw}`);
   await shot('free-look');
   await evaluate('document.exitPointerLock()');
   await waitIdle(4000);

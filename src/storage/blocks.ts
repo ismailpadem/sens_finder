@@ -1,0 +1,125 @@
+/**
+ * Blocks in IndexedDB (spec sections 12 and 15). A block is stored with its raw data: every
+ * trial and every timestamped mouse report, so scores can be recomputed later. Blocks belong
+ * to a profile and are never removed on their own; only deleting the profile removes them.
+ */
+import { TASKS } from '../config';
+import type { AspectMode } from '../core/aspect';
+import { blockValidity, type BlockValidity } from '../tasks/summary';
+import type { BlockResult, StoredEvents } from '../tasks/types';
+import { BLOCKS_BY_PROFILE, STORES } from './db';
+
+/** Version of the stored shape. */
+export const BLOCK_FORMAT = 1;
+
+/** The picture the block was played on. */
+export interface BlockView {
+  aspectMode: AspectMode;
+  internalResolution: [number, number] | null;
+  screenWidth: number;
+  screenHeight: number;
+  devicePixelRatio: number;
+}
+
+export interface BlockRecord extends Omit<BlockResult, 'events'> {
+  id: string;
+  profileId: string;
+  format: number;
+  /** 'practice': a single block at one sensitivity, outside any session. */
+  kind: 'practice';
+  sessionId: string | null;
+  /** Wall-clock times; the times inside the trials are on the browser's own time line. */
+  startedAt: string;
+  endedAt: string;
+  /** cm/360 is computed from this (spec section 6). */
+  declaredDpi: number;
+  view: BlockView;
+  /** The task constants the block was run with, so later changes to them stay traceable. */
+  tasks: Readonly<Record<string, unknown>>;
+  validity: BlockValidity;
+  /** Number of mouse reports stored for this block. */
+  eventCount: number;
+}
+
+export interface BlockMeta {
+  id: string;
+  profileId: string;
+  startedAt: string;
+  endedAt: string;
+  declaredDpi: number;
+  view: BlockView;
+}
+
+/** Splits what a block produced into the record and its mouse reports, which are stored apart. */
+export function makeBlockRecord(result: BlockResult, meta: BlockMeta): { record: BlockRecord; events: StoredEvents } {
+  const { events, ...rest } = result;
+  return {
+    record: {
+      ...rest,
+      ...meta,
+      format: BLOCK_FORMAT,
+      kind: 'practice',
+      sessionId: null,
+      tasks: TASKS,
+      validity: blockValidity(result),
+      eventCount: events.t.length,
+    },
+    events,
+  };
+}
+
+function settled(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('write failed'));
+    tx.onabort = () => reject(tx.error ?? new Error('write aborted'));
+  });
+}
+
+function requested<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('read failed'));
+  });
+}
+
+export class BlockStore {
+  constructor(private readonly db: IDBDatabase) {}
+
+  /** The record and its mouse reports are written together or not at all. */
+  save(record: BlockRecord, events: StoredEvents): Promise<void> {
+    const tx = this.db.transaction([STORES.blocks, STORES.blockEvents], 'readwrite');
+    const done = settled(tx);
+    tx.objectStore(STORES.blocks).put(record);
+    tx.objectStore(STORES.blockEvents).put(events, record.id);
+    return done;
+  }
+
+  /** Newest first. */
+  async listForProfile(profileId: string): Promise<BlockRecord[]> {
+    const index = this.db.transaction(STORES.blocks, 'readonly').objectStore(STORES.blocks).index(BLOCKS_BY_PROFILE);
+    const all = await requested(index.getAll(profileId) as IDBRequest<BlockRecord[]>);
+    return all.sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
+  }
+
+  events(id: string): Promise<StoredEvents | undefined> {
+    const store = this.db.transaction(STORES.blockEvents, 'readonly').objectStore(STORES.blockEvents);
+    return requested(store.get(id) as IDBRequest<StoredEvents | undefined>);
+  }
+
+  /** Only for when the profile itself is deleted. */
+  async removeForProfile(profileId: string): Promise<void> {
+    const tx = this.db.transaction([STORES.blocks, STORES.blockEvents], 'readwrite');
+    const done = settled(tx);
+    const blocks = tx.objectStore(STORES.blocks);
+    const events = tx.objectStore(STORES.blockEvents);
+    const keys = blocks.index(BLOCKS_BY_PROFILE).getAllKeys(profileId);
+    keys.onsuccess = () => {
+      for (const key of keys.result) {
+        blocks.delete(key);
+        events.delete(key);
+      }
+    };
+    return done;
+  }
+}

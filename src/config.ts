@@ -82,7 +82,19 @@ export const SCENE = {
     horizon: 0x4a5664,
     post: 0x394350,
     marker: 0xff9f1a,
+    /** Test targets: bright against the dark scene and unlike the default green crosshair. */
+    target: 0xff6a1f,
+    /** The start point of a trial, and the same point once its click was accepted. */
+    start: 0x4fb7ff,
+    startArmed: 0xd5dbe3,
+    /** A target for a moment after the shot. */
+    hit: 0x52e08a,
+    miss: 0x6f7884,
+    arrow: 0xe6e9ee,
   },
+  /** Direction arrow of the wide-turn task: length and height above the crosshair, as fractions of the frame height. */
+  ARROW_LENGTH_FRACTION: 0.1,
+  ARROW_OFFSET_FRACTION: 0.16,
 } as const;
 
 /** Display modes (spec section 8). */
@@ -152,6 +164,87 @@ export const CALIBRATION = {
   CLICK_POST_ROLL_MS: 250,
 } as const;
 
+/**
+ * Test tasks (spec section 11). One block is A warm-up, B flick, C tracking, D wide turn,
+ * all at one sensitivity. Nothing here asks for a stop, a ruler or a fixed distance: the
+ * tasks are done freehand.
+ */
+export const TASKS = {
+  /** A. Warm-up: unscored flick trials. */
+  WARMUP_TRIALS: 10,
+  /** When the timestamp check lacks data after the warm-up, this many trials are added, at most this many times. */
+  WARMUP_EXTENSION_TRIALS: 5,
+  WARMUP_MAX_EXTENSIONS: 4,
+
+  /** B. Flick: trials per condition, half of them to the right and half to the left. */
+  FLICK_TRIALS_PER_CONDITION: 6,
+  /**
+   * Distance from the crosshair to the target centre, and the target's angular diameter.
+   * 0.57°, 1.15° and 2.29° are a head about 10 units across seen from 1000, 500 and 250 units.
+   */
+  FLICK_CONDITIONS: [
+    { id: 'micro-small', label: 'Mikro, küçük', minDeg: 1, maxDeg: 2.5, diameterDeg: 0.57 },
+    { id: 'micro-medium', label: 'Mikro, orta', minDeg: 2, maxDeg: 4, diameterDeg: 1.15 },
+    { id: 'short-small', label: 'Kısa, küçük', minDeg: 5, maxDeg: 12, diameterDeg: 0.57 },
+    { id: 'short-medium', label: 'Kısa, orta', minDeg: 5, maxDeg: 12, diameterDeg: 1.15 },
+    { id: 'mid-medium', label: 'Orta, orta', minDeg: 15, maxDeg: 30, diameterDeg: 1.15 },
+    { id: 'mid-large', label: 'Orta, büyük', minDeg: 15, maxDeg: 30, diameterDeg: 2.29 },
+  ],
+  /** The direction to a flick target deviates from horizontal by at most this angle. */
+  FLICK_MAX_SLOPE_DEG: 15,
+  /** Wait between the click on the start point and the target, drawn uniformly from this range. */
+  FOREPERIOD_MS: [300, 700],
+  /** A reaction faster than this is a guess: the trial is discarded and repeated at the end. */
+  MIN_REACTION_MS: 100,
+  START_POINT_DIAMETER_DEG: 1.15,
+  /** A flick target not shot within this time is withdrawn and the trial repeated at the end. */
+  FLICK_TIMEOUT_MS: 4000,
+  /** Discarded trials are repeated at most this many times per task; a task cannot go on forever. */
+  MAX_REPEATS: 12,
+  /** How long a target stays on screen in its hit or miss colour after the shot. */
+  FEEDBACK_MS: 150,
+
+  /**
+   * Start of a movement: the first report of an uninterrupted run of reports in which the mouse
+   * travels at least this far. Given as hand travel, so that it means the same at every
+   * sensitivity; converted to counts with the declared DPI. It only keeps tremor from counting
+   * as a movement; the start time is the first report of the run, not the moment the gate is passed.
+   */
+  MOVE_START_TRAVEL_MM: 0.1,
+  MOVE_START_MIN_COUNTS: 2,
+  /** A pause between reports at least this long ends a run. */
+  MOVE_IDLE_GAP_MS: 25,
+
+  /** C. Tracking. */
+  TRACK_ROUNDS: 3,
+  TRACK_ROUND_MS: 12000,
+  /** The first part of each round is not measured. */
+  TRACK_UNSCORED_MS: 2000,
+  TRACK_DIAMETER_DEG: 2.29,
+  /** Angular speed between reversals: a player running at 215–250 units/s seen from 500–1000 units. */
+  TRACK_SPEED_DEG_PER_S: [12, 27],
+  /** Time between two reversals. */
+  TRACK_LEG_MS: [400, 1200],
+  /** At a reversal the speed goes linearly from the old to the new value over this time. */
+  TRACK_TURN_MS: 150,
+  /** A leg that would carry the target further than this from where the round began is cut short. */
+  TRACK_MAX_OFFSET_DEG: 40,
+
+  /** D. Wide turn: each angle once to the right and once to the left. */
+  TURN_ANGLES_DEG: [90, 135, 180],
+  TURN_DIAMETER_DEG: 4.59,
+  /** A turn not finished within this time is withdrawn and repeated at the end. */
+  TURN_TIMEOUT_MS: 10000,
+  /** The direction arrow disappears once the target is this close to the crosshair. */
+  TURN_ARROW_HIDE_DEG: 30,
+
+  /** An instruction card accepts the click that starts the task only after it has been up this long. */
+  INTRO_MIN_MS: 700,
+
+  /** A block with a lower flick hit rate is marked suspicious (spec section 12). */
+  MIN_HIT_RATE: 0.6,
+} as const;
+
 /** Entering fullscreen with a raw pointer lock. */
 export const IMMERSIVE = {
   /** If lock and fullscreen have not both arrived after this long, the stage asks for another click. */
@@ -186,5 +279,6 @@ export const SETUP = {
 /** Local storage (IndexedDB). */
 export const STORAGE = {
   DB_NAME: 'sens-bulucu',
-  DB_VERSION: 1,
+  /** 1: profiles. 2: blocks and their mouse events. */
+  DB_VERSION: 2,
 } as const;
