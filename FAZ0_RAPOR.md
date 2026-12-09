@@ -8,14 +8,14 @@ Tarih: 9 Aralık 2026. Ölçümler `faz0/` altındaki tanılama prototipiyle, Sa
 - Faz 0'ın altı sorusunun hepsi Chrome'da olumlu yanıtlandı (Bölüm 3).
 - **Bir konu açık kaldı:** hareket sürerken yapılan tıklamada olay sırası. Cetvel testi bunu kanıtlamaya uygun değildi; Faz 2 duruşundaki testlere eklendi (Bölüm 4.4).
 - Chrome NVIDIA kartı kullanıyor; Intel UHD riski şu an yok (Bölüm 4.6).
-- **Node.js henüz kurulamadı:** kurulum yönetici onayında takıldı. Faz 0'ı etkilemiyor, Faz 1 için şart (Bölüm 9, madde 5).
-- Onayını bekleyen konular Bölüm 9'da.
+- Node.js v26.14.0 ve npm 11.21.3 kurulu ve doğrulandı.
+- Onaya sunulan konular Bölüm 9'da, verilen kararlar Bölüm 10'da, prompt'a işlenen değişiklikler Bölüm 11'de.
 
 ## 1. Ortam
 
 | Bileşen | Durum |
 |---|---|
-| Node.js / npm | **Kurulu değil.** `winget` LTS olarak 26.14.0 sürümünü buldu ve indirdi; kurulum iki denemede de yönetici onayı penceresi yaklaşık 2.5 dakika yanıtsız kaldığı için iptal oldu (MSI kodu 1602). Sistemde değişiklik olmadı. |
+| Node.js / npm | Node.js **v26.14.0** (LTS), npm **11.21.3**. `winget install OpenJS.NodeJS.LTS` ile kullanıcı tarafından kuruldu; benim başlattığım iki deneme yönetici onayı penceresinde zaman aşımına uğramıştı. `C:\Program Files\nodejs` sistem PATH'inde kayıtlı. |
 | git | 2.56.1 |
 | Chrome | 158.0.8127.108 |
 | Firefox | 161.0.1 |
@@ -120,7 +120,7 @@ Chrome pencereli gerçek çalıştırmada **NVIDIA GeForce RTX 4060 Laptop GPU**
 İki gözlem:
 
 - `high-performance`, `default` ve `low-power` isteklerinin üçü de NVIDIA verdi. Bu bilgisayarda kartı `powerPreference` değil, Windows ve ekran bağlantısı belirliyor. Uygulama yine `high-performance` isteyecek ama buna güvenmeyecek.
-- Chrome için Windows'ta GPU tercihi kayıtlı değil; NVIDIA'nın seçilmesi büyük olasılıkla G4'ün bu karta bağlı tek etkin ekran olmasından. Dizüstü paneli de etkinken ya da HDMI çıkarılmışken sonuç değişebilir. Kalibrasyon ekranındaki bilgi paneli (Bölüm 9.5) kartı her seferinde gösterip Intel UHD'de uyaracak. O uyarı çıkarsa çözüm Windows'ta Settings > System > Display > Graphics altında `chrome.exe` için "High performance" seçmek; onayın olmadan yapılmayacak.
+- Chrome için Windows'ta GPU tercihi kayıtlı değil; NVIDIA'nın seçilmesi büyük olasılıkla G4'ün bu karta bağlı tek etkin ekran olmasından. Dizüstü paneli de etkinken ya da HDMI çıkarılmışken sonuç değişebilir. Kalibrasyon ekranındaki bilgi paneli (prompt Bölüm 9, madde 6) kartı her seferinde gösterip Intel UHD'de uyaracak. O uyarı çıkarsa çözüm Windows'ta Settings > System > Display > Graphics altında `chrome.exe` için "High performance" seçmek; onayın olmadan yapılmayacak.
 
 ### 4.7 Zamanlayıcı ve izolasyon başlıkları
 
@@ -179,5 +179,68 @@ Edge kurulu olmadığı için ölçülmedi. Chromium tabanlı olduğundan Chrome
 2. **İkinci başlatma koşulu.** Prompt'ta testi engelleyen tek koşul ham girdinin olmaması. Firefox bu koşulu geçiyor ama damgaları kullanılamıyor. Öneri: puanlı testler ancak alt hareket damgaları ayrıksa başlasın; değilse "Chrome ile aç" uyarısı çıksın. Kural 3'e ekleme olduğu için soruyorum.
 3. **Kare eşiği.** Bölüm 12 "medyan kare süresinin iki katını aşan" kareleri sayıyor. Tek bir kaçan kare neredeyse tam iki kat sürer ve "aşma" koşuluna takılmayabilir. Öneri: eşik 1.5 kat olsun. Bu ölçümlerde hiçbir kare 1.5 katı da aşmadığı için bugünkü sonuç değişmiyor.
 4. **Cetvel prosedürü.** Bölüm 9.2 "tam 10 cm, üç tekrar" diyor. Öneri: mousepad'in izin verdiği en uzun mesafe (örneğin 30 cm), iki uçta sabit dayama, beş tekrar. Mesafe kurulumda girilir.
-5. **Node.js kurulumu.** Onayladığın `winget install OpenJS.NodeJS.LTS` komutu yönetici onayı istiyor ve bu pencere iki kez yanıtsız kalıp zaman aşımına uğradı. Arka plandan başlatılan kurulumlarda bu pencere öne gelmeyip görev çubuğunda yanıp sönen bir simge olarak kalabiliyor. İki yol var: komutu kendi terminalinde çalıştırman ya da hazır olduğunu söylediğinde benim yeniden başlatmam. Kurulunca sürüm bu rapora işlenecek.
+5. **Node.js kurulumu.** Onayladığın `winget install OpenJS.NodeJS.LTS` komutu yönetici onayı istiyor ve bu pencere iki kez yanıtsız kalıp zaman aşımına uğradı. Arka plandan başlatılan kurulumlarda bu pencere öne gelmeyip görev çubuğunda yanıp sönen bir simge olarak kalabiliyor.
 6. **Faz 1'e geçiş.**
+
+## 10. Kararlar (9 Aralık 2026)
+
+Bölüm 9'daki maddelere verdiğin yanıtlar:
+
+1. Hedef tarayıcı Chrome. `Baslat.bat` her zaman Chrome'u açar.
+2. İkinci başlatma koşulu onaylandı ve kural 3'e eklendi. Ölçüt polling rate'ten bağımsız tanımlanır; denetim her oturumun başında, puansız ısınma sırasında yapılır.
+3. Kare eşiği medyanın 1.5 katı.
+4. Cetvel prosedürü onaylandı. Mesafeyi sen girersin. DPI net yer değiştirmenin büyüklüğünden hesaplanır, eğim açısı gösterilir. 360° karşılaştırması aynı iki dayamayla ve uygulamanın hesapladığı sens ile yapılır; ekran kendi sens'ini geri yazmanı hatırlatır.
+5. Node.js'i kendi terminalinde kurdun. Yeni bir kabuğun göreceği kayıtlı PATH ile doğrulandı: `node -v` v26.14.0, `npm -v` 11.21.3. Benim başlattığım iki kurulum süreci kendiliğinden kapanmıştı; sonlandırılacak süreç kalmamıştı.
+6. Faz 1'e geçildi.
+
+## 11. Prompt'a işlenen değişiklikler
+
+`SENS_BULUCU_PROMPT.md` dosyasında değişen yerler:
+
+**Giriş**
+- Güncelleme notu eklendi; bu bölüme işaret ediyor.
+
+**Kural 3**
+- "Ham girdi şart" yerine "Ham girdi ve ayrık zaman damgası şart". İkisinden biri yoksa puanlı test başlamaz.
+
+**Bölüm 5 (Teknoloji)**
+- Hedef tarayıcı "Chrome ya da Edge" yerine Chrome. Firefox'un neden elendiği ve Edge'in ölçülmediği yazıldı.
+- `Baslat.bat` derlenmiş sürümü her zaman Chrome'da açar. Chrome bulunamazsa başka tarayıcı açmayıp hata vermesi benim yorumum.
+- Yeni madde: izolasyon başlıkları hem geliştirme sunucusunda hem derlenmiş sürümde.
+- Yeni madde: dışarıdan yüklenen dosya yok. Bunu güvenceye alan `Content-Security-Policy` başlığı, `dist/` taraması ve sunucunun yalnızca 127.0.0.1'i dinlemesi benim eklediğim uygulama ayrıntıları.
+
+**Bölüm 7 (Mouse girdisi)**
+- Uyarı metni "Chrome ya da Edge ile aç" yerine "Chrome ile aç".
+- Yeni madde: zaman damgası denetimi. İki ölçütün ikisi de sağlanmalı:
+  - Ayrıklık: en az iki alt hareket taşıyan ana olayların en çok %10'unda tüm alt hareketler aynı damgayı taşıyabilir. Böyle olay 30'dan azsa ölçüt uygulanmaz.
+  - Güncellik: hareket olaylarında işleyici anı ile olay damgası arasındaki farkın medyanı, medyan kare süresini geçmemeli.
+- Önerdiğin düz "benzersiz damga oranı" yerine bu ikisini seçtim, çünkü o oran polling rate'e bağlı kalıyor: 8000 Hz'de arka arkaya işlenen raporlar 0.005 ms'lik ızgarada aynı damgayı alıp yanlış alarm verebilir; 125 Hz'de ise kaba bir saat bile olayların çoğunu benzersiz gösterir. Ayrıklık ölçütü yalnızca bir karedeki tüm alt hareketlerin tek damgaya yığılmasına bakar; güncellik ölçütü damganın bayatlığını kare süresine göre ölçer. İkisi de Faz 0 verisinde Chrome ile Firefox'u açık farkla ayırıyor (oran %0 ve en az %79; fark 0.68 ve 9.1 ms).
+- Atış maddesi: olay sırasının Faz 0'da kanıtlanmadığı, Bölüm 9'daki testle doğrulanacağı ve test geçmezse atışın damgaya göre sonuçlandırılacağı yazıldı.
+
+**Bölüm 9 (Kalibrasyon ve tanılama ekranı)**
+- Madde 1: ham girdi kontrolüne zaman damgası kontrolü eklendi.
+- Madde 2: "cetvel testi, tam 10 cm, üç tekrar" yerine "dayama testi": iki sabit dayama, mesafeyi sen girersin, sol tuş basılıyken kaydırma, beş tekrar. DPI net yer değiştirmenin büyüklüğünden hesaplanır. Eğim açısı her tekrarda gösterilir.
+- Madde 3: 360° doğrulaması aynı iki dayamayla yapılır. Uygulama `sens360 = 360 / (|Σdx| × m_yaw)` değerini hesaplar; aynı değer CS2'ye yazılır. İki tarafta da nişangâh başlangıç noktasına ±%3 (yaklaşık ±11°) içinde dönmeli. Ekran komutu verir, sonucu kaydeder ve kendi sens'ini geri yazmanı hatırlatır.
+- Madde 4: ivme kontrolü aynı iki dayama arasında yapılır.
+- Yeni madde 5: olay sırası testi (hareket halinde tıklama), geçme ölçütüyle birlikte.
+- Bilgi paneli madde 5'ten 6'ya kaydı. `crossOriginIsolated` durumu ve denetim değerleri eklendi. Kare süreleri tam ekranda, ham kilit açıkken ve gerçek sahneyle ölçülür.
+- "Raporu kopyala" madde 6'dan 7'ye kaydı.
+
+**Bölüm 12 (Ölçüm ve puanlama)**
+- Geçerlilik kontrollerinde kare eşiği medyanın iki katı yerine 1.5 katı; gerekçesi yazıldı.
+- Geçerlilik kontrollerine zaman damgası denetimi eklendi.
+
+**Bölüm 16 (Genel kabul ölçütleri)**
+- "Ham girdi olmadan hiçbir test başlamıyor" yerine "Ham girdi ve ayrık zaman damgası olmadan hiçbir puanlı test başlamıyor".
+- "CS2 ile 360° mesafesi ±%3 içinde eşleşiyor" yerine yeni yöntemin ölçütü: iki dayama arasındaki hareket iki tarafta da nişangâhı ±%3 içinde geri getiriyor.
+- "Karelerin en az %98'i zamanında" ifadesine tanım eklendi: medyanın 1.5 katını aşmayan kare.
+- Yeni ölçüt: sayfa `crossOriginIsolated` çalışıyor ve dışarıdan dosya yüklemiyor.
+
+**Senin belirtmediğin, benim seçtiğim değerler.** Hepsi ayar dosyasında ayarlanabilir sabit olacak; uygun değilse söyle:
+
+- Ayrıklık eşiği %10 ve en az 30 olay koşulu; güncellik eşiği bir kare süresi.
+- Eğim uyarısı 8° (bu açıda yatay sayım kaybı %1).
+- Tekrarlar arası fark %1.5'i aşarsa ölçümü yineleme uyarısı.
+- CS2 komutunda en az dört ondalık.
+
+**Ölçülemeyen:** 125 Hz ve 8000 Hz mouse elimde olmadığı için denetimin bu hızlarda yanlış alarm vermediği gerçek donanımla sınanamadı. Denetim yazılırken bu hızları taklit eden sentetik olay akışlarıyla birim testi eklenecek.

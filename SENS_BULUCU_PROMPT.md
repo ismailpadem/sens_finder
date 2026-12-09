@@ -4,6 +4,8 @@ Bu belge, CS2 için bana en uygun mouse hassasiyetini (sens) ölçerek bulan bir
 
 Not: Ondalık ayırıcı olarak nokta kullanıldı (kodla aynı olsun diye). "Sayım" (count), mouse'un bilgisayara bildirdiği en küçük hareket birimidir.
 
+Güncelleme (9 Aralık 2026): Faz 0 ölçümlerinden sonra kural 3 ile Bölüm 5, 7, 9, 12 ve 16 değişti. Değişikliklerin listesi `FAZ0_RAPOR.md` dosyasının sonundadır.
+
 ## 1. Ne yapıyoruz
 
 - **Ürün:** Bilgisayarımda yerel çalışan bir nişan testi uygulaması. Mouse hareketini CS2 ile bire bir aynı şekilde dönüşe çevirir, beni farklı sens değerlerinde test eder ve hangi sens aralığında en iyi nişan aldığımı ölçümle bulur.
@@ -38,7 +40,7 @@ Kaynaklar Bölüm 19'da.
 
 1. **CS2'ye dokunma.** Uygulama CS2'den tamamen bağımsızdır. Oyunun sürecine, belleğine, dosyalarına ve Steam klasörüne erişmez. FACEIT ya da VAC ile sorun çıkarabilecek hiçbir şey yapılmaz. Sens'i oyuna ben elle yazarım. Uygulama CS2 kapalıyken kullanılır.
 2. **Her şey yerel.** Hesap, sunucu, telemetri yok. Kurulumdan sonra internetsiz çalışır.
-3. **Ham girdi şart.** Ayrıntı Bölüm 7'de.
+3. **Ham girdi ve ayrık zaman damgası şart.** Ham girdi yoksa ya da olay zaman damgaları Bölüm 7'deki denetimi geçmiyorsa puanlı test başlamaz. Ayrıntı Bölüm 7'de.
 4. **Mouse verisine filtre yok.** Yumuşatma, ivme, tahmin, yuvarlama uygulanmaz.
 5. **Ham veriyi sakla.** Her denemenin ham kaydı saklanır; puanlama sonradan değişirse eski oturumlar yeniden hesaplanabilir.
 6. **Sabitler tek yerde.** Hedef boyutları, deneme sayıları, ağırlıklar ve eşikler tek bir ayar dosyasında durur.
@@ -49,8 +51,10 @@ Kaynaklar Bölüm 19'da.
 
 - Vite + TypeScript + Three.js. Arayüz için React, test için Vitest, veri için IndexedDB.
 - Arka uç yok. Bağımlılıkları az tut.
-- Hedef tarayıcı Chrome ya da Edge (Chromium). Firefox 152 ve sonrası da ham girdiyi destekliyor; hangisinin bu bilgisayarda doğru çalıştığını Faz 0'da ölç.
-- Geliştirme için `npm run dev`. Benim kullanımım için derlenmiş sürümü çalıştırıp tarayıcıda açan bir `Baslat.bat` hazırla. Testler derlenmiş sürümde yapılır.
+- Hedef tarayıcı Chrome. Faz 0'da Firefox da ham girdi verdi, ama olay zaman damgaları 15–16 ms adımlı çıktığı için ölçüme uygun değil. Edge kurulu değil, ölçülmedi.
+- Geliştirme için `npm run dev`. Benim kullanımım için derlenmiş sürümü çalıştırıp her zaman Chrome'da açan bir `Baslat.bat` hazırla; Chrome bulunamazsa başka tarayıcı açmaz, hata verir. Testler derlenmiş sürümde yapılır.
+- İzolasyon başlıkları: hem geliştirme sunucusu hem derlenmiş sürüm `Cross-Origin-Opener-Policy: same-origin` ve `Cross-Origin-Embedder-Policy: require-corp` ile sunulur; sayfada `crossOriginIsolated` doğru olmalıdır. Zamanlayıcı çözünürlüğü buna bağlıdır (Chrome'da başlıklarla 0.005 ms, başlıksız 0.1 ms).
+- Dışarıdan yüklenen hiçbir dosya yok: CDN, web yazı tipi, uzak görsel kullanılmaz. Derlenmiş sürüm `Content-Security-Policy: default-src 'self'` ile sunulur ve bir test `dist/` klasöründe dış adrese işaret eden kaynak arar. Sunucu yalnızca 127.0.0.1'i dinler.
 
 ## 6. CS2 ile bire bir matematik
 
@@ -84,14 +88,19 @@ CS2 ile eşleşme "sayım → derece" üzerinden kurulur. DPI yalnızca cm hesab
 
 ## 7. Mouse girdisi
 
-- **Kilit:** `canvas.requestPointerLock({ unadjustedMovement: true })`. İstek `NotSupportedError` ile reddedilirse ham girdi yok demektir: testleri başlatma, "Chrome ya da Edge ile aç" uyarısı göster. Başka bir hataysa (örneğin Esc sonrası kısa bekleme) yeniden dene.
+- **Kilit:** `canvas.requestPointerLock({ unadjustedMovement: true })`. İstek `NotSupportedError` ile reddedilirse ham girdi yok demektir: testleri başlatma, "Chrome ile aç" uyarısı göster. Başka bir hataysa (örneğin Esc sonrası kısa bekleme) yeniden dene.
 - **Okuma:** `pointermove` olayındaki `movementX` ve `movementY`. Kamera dönüşünde ana olayın değerleri kullanılır.
 - **Zaman çözünürlüğü:** `getCoalescedEvents()` ile olayın içindeki alt hareketler zaman damgalarıyla kaydedilir. Önce doğrula: alt hareketlerin toplamı ana olayın değerine eşit mi? Değilse yalnızca ana olayı kullan.
+- **Zaman damgası denetimi (ikinci başlatma koşulu):** her oturumun başında, ilk bloğun puansız ısınması sırasında yapılır. İki ölçüt de polling rate'ten bağımsızdır ve ikisi de sağlanmalıdır:
+  - *Ayrıklık:* en az iki alt hareket taşıyan ana olaylar içinde, tüm alt hareketleri aynı damgayı taşıyanların oranı %10'u geçmemeli. Böyle olaylar 30'dan azsa bu ölçüt uygulanmaz; polling rate kare hızını geçmeyen bir mouse'ta durum budur.
+  - *Güncellik:* hareket olaylarında, işleyicinin çalıştığı an ile olayın damgası arasındaki farkın medyanı, medyan kare süresini geçmemeli.
+  - Denetim geçmezse puanlı deneme başlamaz; neden ve ölçülen değerler gösterilir, "Chrome ile aç" uyarısı verilir. Veri yetersizse ısınma uzatılır. Eşikler deneyseldir; ayarlanabilir sabit olarak tutulur.
+  - Faz 0 ölçümü (1000 Hz mouse, 240 Hz ekran): Chrome'da oran %0, fark 0.68 ms; Firefox'ta oran en az %79, fark 9.1 ms.
 - **`pointerrawupdate` varsayılan yol olmasın.** Firefox'ta, Windows'ta ve yüksek polling rate'te fazla hareket topladığı bir hata raporlandı.
 - **Ölçekleme yok.** Değerleri `devicePixelRatio`, Windows ekran ölçeklemesi ya da sayfa yakınlaştırması ile çarpma, bölme. Chromium'un ham kilit altında sayımları ölçeklemeden verdiği bildiriliyor; bunu kalibrasyonla doğrula.
 - **Doğrudan uygula.** Yaw ve pitch çift duyarlıklı derece olarak tutulur; her olayda `yaw += movementX × sens × m_yaw`. Hareketi kare başına biriktirip yuvarlayarak uygulama. Pitch ±89° ile sınırlanır.
 - **Sıçrama:** Tek olayda aşırı büyük değer (örneğin 3000 sayımdan fazla) görürsen silme; denemeyi "şüpheli" işaretle.
-- **Atış:** `pointerdown` (sol tuş). Atış anındaki bakış yönü, o ana kadarki tüm hareketler uygulanmış haliyle alınır. Olay sırasını zaman damgalarıyla doğrula.
+- **Atış:** `pointerdown` (sol tuş). Atış anındaki bakış yönü, o ana kadarki tüm hareketler uygulanmış haliyle alınır. Olay sırasını zaman damgalarıyla doğrula: Faz 0'daki cetvel testi bunu kanıtlamadı (tuşa mouse dururken basıldı), bu yüzden Bölüm 9'daki "hareket halinde tıklama" testi yapılır. Test geçmezse atış damgaya göre sonuçlandırılır: bakış yönü, damgası tıklamadan eski olan tüm hareketler geldikten sonra, bir sonraki karede hesaplanır.
 
 ## 8. Görüntü
 
@@ -109,12 +118,17 @@ CS2 ile eşleşme "sayım → derece" üzerinden kurulur. DPI yalnızca cm hesab
 
 Testlerden önce bir kez yapılır, sonuçlar profile kaydedilir.
 
-1. **Ham girdi kontrolü:** kilit ham modda verildi mi?
-2. **Gerçek DPI (cetvel testi):** mouse'u cetvel boyunca tam 10 cm yatay kaydırırım, uygulama sayımları toplayıp DPI'ı hesaplar. Üç tekrarın ortalaması alınır. Beyan edilen DPI'dan sapma ±%7 içindeyse normaldir. Sapma 1.25, 1.5 ya da 2 kat gibi bir orana yakınsa birim hatası vardır; nedenini bul.
-3. **360° doğrulaması:** sahnede bir işaret durur. Uygulama "bu sens'te tam tur X cm" der; mouse'u cetvelle o kadar kaydırınca nişangâh işarete geri dönmelidir. Aynı ölçümü CS2'de aynı sens ile yapıp karşılaştırırım; fark %3'ü geçmemeli.
-4. **İvme kontrolü:** aynı mesafeyi üç kez yavaş, üç kez hızlı kaydırırım. Sayım farkı %3'ü geçerse "mouse yazılımında ivme açık olabilir" uyarısı.
-5. **Bilgi paneli:** saniyedeki olay sayısı (polling rate), ölçülen yenileme hızı, zaman damgası çözünürlüğü, tarayıcının kullandığı ekran kartı. Yenileme hızı 120 Hz altındaysa ya da ekran kartı Intel UHD görünüyorsa uyar.
-6. **"Raporu kopyala":** tüm tanılama sonuçlarını JSON olarak panoya kopyalar.
+1. **Ham girdi ve zaman damgası kontrolü:** kilit ham modda verildi mi? Zaman damgaları Bölüm 7'deki denetimi geçiyor mu?
+2. **Gerçek DPI (dayama testi):** mousepad'e, sığan en uzun düz mesafeyi verecek şekilde iki sabit dayama koyarım (kitap, kutu). Mouse'un bir dayamadan ötekine kat ettiği yolu cetvelle bir kez ölçüp girerim; uygulama mesafe varsaymaz. Sol tuş basılıyken mouse'u bir dayamadan ötekine kaydırırım, uygulama sayımları toplar. Beş tekrarın ortalaması alınır.
+   - DPI yalnızca dx'ten değil, net yer değiştirmenin büyüklüğünden hesaplanır: `DPI = √(Σdx² + Σdy²) / (mesafe_cm / 2.54)`.
+   - Mouse'u hareket yönüne göre kaç derece eğik tuttuğum (`atan2(Σdy, Σdx)`) her tekrarda gösterilir. Açı 8°'yi aşarsa uyarılır; bu açıda yatay sayımın %1'i kaybolur.
+   - Tekrarlar arası fark %1.5'i aşarsa ölçümü yinelemem istenir.
+   - Beyan edilen DPI'dan sapma ±%7 içindeyse normaldir. Sapma 1.25, 1.5 ya da 2 kat gibi bir orana yakınsa birim hatası vardır; nedenini bul.
+3. **360° doğrulaması (aynı iki dayamayla):** uygulama, iki dayama arasındaki hareketin tam 360° etmesi için gereken sens'i hesaplar: `sens360 = 360 / (|Σdx| × m_yaw)`. Σdx, dayama testindeki yatay sayımların ortalamasıdır. Sahnede bir işaret durur; bu sens ile bir dayamadan ötekine gidince nişangâh işarete geri dönmelidir. Uygulama kalan açıyı derece olarak gösterir. Sonra aynı değeri CS2 konsoluna yazıp (aynı `m_yaw` ile) aynı hareketi yaparım; orada da nişangâh başlangıç noktasına dönmelidir. İki tarafta da sapma tam turun %3'ünü (yaklaşık 11°) geçmemeli. Bu karşılaştırma DPI ölçümüne ve cetvel okumasına bağlı değildir. Ekran CS2'ye yazılacak komutu en az dört ondalıkla verir, sonucu kaydetmem için alan sunar ve testten sonra kendi sens'imi geri yazmamı hatırlatır (`sensitivity <mevcut sens>`).
+4. **İvme kontrolü:** aynı iki dayama arasında üç kez yavaş, üç kez hızlı kaydırırım. Sayım farkı %3'ü geçerse "mouse yazılımında ivme açık olabilir" uyarısı.
+5. **Olay sırası testi (hareket halinde tıklama):** mouse durmadan daire çizerken yaklaşık 30 kez tıklarım. Her tıklama için kaydedilir: (a) tıklamadan önce teslim edilen son alt hareketin damgası ile tıklama damgası arasındaki boşluk; (b) tıklamadan sonra teslim edilip damgası tıklamadan eski olan alt hareketlerin sayısı ve sayım toplamı; (c) tıklama damgası ile işleyicinin çalıştığı an arasındaki fark. Geçme ölçütü: (b) tüm tıklamalarda sıfır. Geçmezse Bölüm 7'deki damgaya göre sonuçlandırma devreye girer.
+6. **Bilgi paneli:** saniyedeki olay sayısı (polling rate), ölçülen yenileme hızı, zaman damgası çözünürlüğü ve denetim değerleri, `crossOriginIsolated` durumu, tarayıcının kullandığı ekran kartı. Kare süreleri tam ekranda, ham kilit açıkken ve gerçek sahneyle ölçülür. Yenileme hızı 120 Hz altındaysa, ekran kartı Intel UHD görünüyorsa ya da `crossOriginIsolated` yanlışsa uyar.
+7. **"Raporu kopyala":** tüm tanılama sonuçlarını JSON olarak panoya kopyalar.
 
 ## 10. Kurulum ekranı
 
@@ -188,7 +202,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - Düzeltme sayısı: hareket başlangıcı ile atış arasındaki hız tepelerinin sayısı.
 - Bu eşikler deneyseldir; ayarlanabilir sabit olarak tut.
 
-**Geçerlilik kontrolleri:** Ham girdi yoksa, blok sırasında kilit kaybedildiyse, karelerin %2'sinden fazlası medyan kare süresinin iki katını aştıysa ya da isabet oranı %60'ın altındaysa blok "şüpheli" işaretlenir ve nedeni bana söylenir. İsabet %100 ise blok geçerlidir ama "daha hızlı deneyebilirsin" ipucu verilir.
+**Geçerlilik kontrolleri:** Ham girdi yoksa, zaman damgası denetimi (Bölüm 7) geçmediyse, blok sırasında kilit kaybedildiyse, karelerin %2'sinden fazlası medyan kare süresinin 1.5 katını aştıysa ya da isabet oranı %60'ın altındaysa blok "şüpheli" işaretlenir ve nedeni bana söylenir. Eşik 1.5 kattır, çünkü tek bir kaçan kare neredeyse tam iki kat sürer ve "iki katını aşma" koşuluna takılmayabilir. İsabet %100 ise blok geçerlidir ama "daha hızlı deneyebilirsin" ipucu verilir.
 
 ## 13. Sens arama protokolü
 
@@ -311,9 +325,10 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 
 ## 16. Genel kabul ölçütleri
 
-- Ham girdi olmadan hiçbir test başlamıyor.
-- Kalibrasyonda ölçülen DPI beyan edilenin ±%7'si içinde; CS2 ile 360° mesafesi ±%3 içinde eşleşiyor.
-- Uygulama harici monitörün yenileme hızında çalışıyor; karelerin en az %98'i zamanında.
+- Ham girdi ve ayrık zaman damgası olmadan hiçbir puanlı test başlamıyor.
+- Kalibrasyonda ölçülen DPI beyan edilenin ±%7'si içinde. İki dayama arasındaki hareket, hesaplanan sens ile hem uygulamada hem CS2'de nişangâhı başlangıç noktasına tam turun ±%3'ü (yaklaşık ±11°) içinde geri getiriyor.
+- Uygulama harici monitörün yenileme hızında çalışıyor; karelerin en az %98'i zamanında (medyan kare süresinin 1.5 katını aşmıyor).
+- Sayfa `crossOriginIsolated` çalışıyor ve dışarıdan hiçbir dosya yüklemiyor.
 - Aynı ham veriden puan her zaman aynı çıkıyor.
 - Uygulama kapatılıp açıldığında profil ve oturumlar duruyor.
 - Sonuç ekranı belirsizliği ve sınırlamaları açıkça gösteriyor.
