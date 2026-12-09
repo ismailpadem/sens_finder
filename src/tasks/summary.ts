@@ -5,6 +5,7 @@
  */
 import { TASKS } from '../config';
 import { median } from '../core/stats';
+import { reversalShare } from './trackingError';
 import type { BlockResult, DiscardReason, FlickTrialRecord } from './types';
 
 export type SuspectReason =
@@ -61,10 +62,16 @@ export interface BlockSummary {
   flick: FlickGroupSummary & { planned: number; discarded: number; discardedBy: DiscardCounts; conditions: FlickConditionSummary[] };
   tracking: {
     planned: number;
-    rounds: Array<{ round: number; meanErrorDeg: number | null; onTargetFraction: number | null }>;
-    /** Over all rounds, weighted by measured time. */
+    /** `steadyErrorDeg`: mean error once TASKS.TRACK_SETTLE_MS have passed since the last reversal. */
+    rounds: Array<{ round: number; meanErrorDeg: number | null; onTargetFraction: number | null; steadyErrorDeg: number | null }>;
+    /** Over all rounds, weighted by measured time. The whole scored part: for information. */
     meanErrorDeg: number | null;
     onTargetFraction: number | null;
+    /** What the tracking score is computed from: the error of steady following. */
+    steadyErrorDeg: number | null;
+    /** Share of the scored time that counts as steady, and share of the summed error that falls outside it. */
+    steadyTimeShare: number | null;
+    reversalErrorShare: number | null;
   };
   turns: {
     planned: number;
@@ -72,8 +79,12 @@ export interface BlockSummary {
     discarded: number;
     discardedBy: DiscardCounts;
     misses: number;
+    /** From the target's appearance to the hit: what the turn score is computed from. */
+    medianTotalMs: number | null;
+    /** From the launch to the hit, and from the target to the launch: for information. */
     medianTurnMs: number | null;
-    byAngle: Array<{ angleDeg: number; trials: number; medianTurnMs: number | null }>;
+    medianLaunchMs: number | null;
+    byAngle: Array<{ angleDeg: number; trials: number; medianTotalMs: number | null; medianTurnMs: number | null }>;
   };
   /** Over the scored tasks (flick and wide turn): discarded trials against planned ones. */
   discards: { planned: number; discarded: number; fraction: number; by: DiscardCounts };
@@ -126,6 +137,8 @@ export function summarizeBlock(block: Pick<BlockResult, 'warmup' | 'flick' | 'tr
   }
   const turns = block.turns.filter((t) => t.discarded === null);
   const turnTimes = (list: typeof turns): number[] => list.map((t) => t.turnMs).filter(notNull);
+  const totalTimes = (list: typeof turns): number[] => list.map((t) => (t.hitT === null ? null : t.hitT - t.onsetT)).filter(notNull);
+  const steady = reversalShare(block.tracking, TASKS.TRACK_SETTLE_MS);
   const scoredPlanned = PLANNED.flick + PLANNED.turns;
   const scoredDiscarded = discardedCount(block.flick) + discardedCount(block.turns);
   return {
@@ -146,9 +159,17 @@ export function summarizeBlock(block: Pick<BlockResult, 'warmup' | 'flick' | 'tr
     },
     tracking: {
       planned: PLANNED.tracking,
-      rounds: block.tracking.map((r) => ({ round: r.round, meanErrorDeg: r.meanErrorDeg, onTargetFraction: r.onTargetFraction })),
+      rounds: block.tracking.map((r) => ({
+        round: r.round,
+        meanErrorDeg: r.meanErrorDeg,
+        onTargetFraction: r.onTargetFraction,
+        steadyErrorDeg: reversalShare([r], TASKS.TRACK_SETTLE_MS).meanErrorOutsideDeg,
+      })),
       meanErrorDeg: scoredMs > 0 ? errorSum / scoredMs : null,
       onTargetFraction: scoredMs > 0 ? onTargetMs / scoredMs : null,
+      steadyErrorDeg: steady.meanErrorOutsideDeg,
+      steadyTimeShare: steady.timeShare === null ? null : 1 - steady.timeShare,
+      reversalErrorShare: steady.errorShare,
     },
     turns: {
       planned: PLANNED.turns,
@@ -156,10 +177,12 @@ export function summarizeBlock(block: Pick<BlockResult, 'warmup' | 'flick' | 'tr
       discarded: discardedCount(block.turns),
       discardedBy: discardedBy(block.turns),
       misses: turns.reduce((sum, t) => sum + t.misses, 0),
+      medianTotalMs: median(totalTimes(turns)),
       medianTurnMs: median(turnTimes(turns)),
+      medianLaunchMs: median(turns.map((t) => t.reactionMs).filter(notNull)),
       byAngle: TASKS.TURN_ANGLES_DEG.map((angleDeg) => {
         const list = turns.filter((t) => t.angleDeg === angleDeg);
-        return { angleDeg, trials: list.length, medianTurnMs: median(turnTimes(list)) };
+        return { angleDeg, trials: list.length, medianTotalMs: median(totalTimes(list)), medianTurnMs: median(turnTimes(list)) };
       }),
     },
     discards: {

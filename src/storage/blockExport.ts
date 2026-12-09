@@ -14,6 +14,9 @@ const HEADER = { tool: 'cs2-sens-bulucu', exportKind: BLOCK_EXPORT_KIND, exportF
 /** Typed arrays are written as plain arrays of numbers; a double survives that unchanged. */
 const plain = (_key: string, value: unknown): unknown => (ArrayBuffer.isView(value) ? Array.from(value as unknown as ArrayLike<number>) : value);
 
+/** One value of an export file as JSON text on a single line. */
+export const exportText = (value: unknown): string => JSON.stringify(value, plain);
+
 /**
  * The file's text. One line per part, so the parts can be told apart in an editor although
  * the line with the mouse reports is long.
@@ -25,7 +28,7 @@ export function buildBlockExport(record: BlockRecord, events: StoredEvents, expo
     ['block', record],
     ['events', { count: events.t.length, t: events.t, dx: events.dx, dy: events.dy }],
   ];
-  return `{\n${parts.map(([key, value]) => `${JSON.stringify(key)}: ${JSON.stringify(value, plain)}`).join(',\n')}\n}\n`;
+  return `{\n${parts.map(([key, value]) => `${JSON.stringify(key)}: ${exportText(value)}`).join(',\n')}\n}\n`;
 }
 
 /** `cs2-sens-blok-20261209-161956-sens0.45.json`: the block's start, in UTC, and its sensitivity. */
@@ -46,6 +49,11 @@ export function parseBlockExport(text: string): { record: BlockRecord; events: S
   const data = JSON.parse(text) as Record<string, unknown>;
   if (data['tool'] !== HEADER.tool || data['exportKind'] !== BLOCK_EXPORT_KIND) throw new Error('not a block export');
   if (data['exportFormat'] !== BLOCK_EXPORT_FORMAT) throw new Error(`unknown export format: ${String(data['exportFormat'])}`);
+  return { ...readBlockPart(data), exportedAt: String(data['exportedAt']) };
+}
+
+/** A block and its mouse reports as they stand in an export file (`block`, `events`), with the typed arrays restored. */
+export function readBlockPart(data: Record<string, unknown>): { record: BlockRecord; events: StoredEvents } {
   const events = data['events'] as { count?: unknown; t?: unknown; dx?: unknown; dy?: unknown } | undefined;
   if (!events || !isNumbers(events.t) || !isNumbers(events.dx) || !isNumbers(events.dy)) throw new Error('mouse reports are missing');
   if (events.t.length !== events.dx.length || events.t.length !== events.dy.length || events.t.length !== events.count) {
@@ -63,9 +71,5 @@ export function parseBlockExport(text: string): { record: BlockRecord; events: S
       aimPitchDeg: Float64Array.from(samples.aimPitchDeg),
     };
   }
-  return {
-    record,
-    events: { t: Float64Array.from(events.t), dx: counts(events.dx), dy: counts(events.dy) },
-    exportedAt: String(data['exportedAt']),
-  };
+  return { record, events: { t: Float64Array.from(events.t), dx: counts(events.dx), dy: counts(events.dy) } };
 }

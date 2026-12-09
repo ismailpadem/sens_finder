@@ -5,12 +5,14 @@ import { Engine, type ViewSettings } from '../render/engine';
 import { BlockStore } from '../storage/blocks';
 import { openDb } from '../storage/db';
 import { defaultSettings, ProfileStore, type ProfileSettings } from '../storage/profiles';
+import { SessionStore } from '../storage/sessions';
 import { collectEnvironment, type EnvironmentInfo } from './environment';
 import { Runner } from './runner';
 
 export interface Services {
   store: ProfileStore;
   blocks: BlockStore;
+  sessions: SessionStore;
   engine: Engine;
   recorder: Recorder;
   runner: Runner;
@@ -49,6 +51,7 @@ export async function createServices(onStorageBlocked: (() => void) | null = nul
   return {
     store: new ProfileStore(db),
     blocks: new BlockStore(db),
+    sessions: new SessionStore(db),
     engine,
     recorder,
     runner,

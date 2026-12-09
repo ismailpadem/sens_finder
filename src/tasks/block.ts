@@ -15,18 +15,37 @@ import type { AimConversion } from '../core/input';
 import { TimestampCheck, type TimestampVerdict } from '../core/timestamps';
 import type { EventLog, InputCore, MoveInfo } from '../input/inputCore';
 import type { ButtonInfo } from '../input/recorder';
-import { FlickTask, planFlick, planWarmup } from './flick';
+import { arrangeFlick, FlickTask, planFlick, planFlickSet, planWarmup, type FlickItem } from './flick';
 import { MOVEMENT_START_RULE } from './movement';
 import { streamFor } from './rng';
 import { EMPTY_SCENE, type SceneModel } from './scene';
 import type { ShotResolution, TaskContext } from './shot';
-import { planTrackPath, TrackRound } from './tracking';
+import { arrangeTrackPath, planTrackLegs, planTrackPath, TrackRound, type TrackLeg } from './tracking';
 import { planTurns, TurnTask } from './turn';
 import type { BlockPhase, BlockResult, BlockStatus, StoredEvents, TrackRoundRecord, TrialFlag } from './types';
+
+/**
+ * What the blocks of one session have in common, so that they are equally hard (spec section 13):
+ * the flick targets and, per tracking round, the legs of the scored part. Each block puts them
+ * in its own order and mirrors them.
+ */
+export interface SessionTasks {
+  flick: FlickItem[];
+  track: TrackLeg[][];
+}
+
+export function planSessionTasks(seed: number): SessionTasks {
+  return {
+    flick: planFlickSet(streamFor(seed, 'session-flick')),
+    track: Array.from({ length: TASKS.TRACK_ROUNDS }, (_, round) => planTrackLegs(streamFor(seed, `session-track-${round}`))),
+  };
+}
 
 export interface BlockOptions {
   /** Fixes every random choice of the block. */
   seed: number;
+  /** The session's tasks; a block that stands alone draws its own from the seed. */
+  tasks?: SessionTasks;
   conversion: AimConversion;
   /** How shots are resolved; follows the click-while-moving test of the calibration. */
   resolution: ShotResolution;
@@ -80,7 +99,7 @@ function cards(): Record<'warmup' | 'flick' | 'track' | 'turn', Card> {
       lines: [
         'Nişangâhı hareket eden hedefin üstünde tut. Tıklamak gerekmez.',
         'Hedef sağa sola gider ve aniden yön değiştirir.',
-        `Her turun ilk ${seconds(TASKS.TRACK_UNSCORED_MS)} saniyesi puansızdır.`,
+        `Her turun ilk ${seconds(TASKS.TRACK_UNSCORED_MS)} saniyesi puansızdır. Puan, hedef yön değiştirdikten sonraki kararlı izlemeden hesaplanır.`,
       ],
     },
     turn: {
@@ -334,18 +353,26 @@ export class BlockStep implements Step<BlockResult> {
       this.complete = true;
       return;
     }
-    const { seed } = this.options;
+    const { seed, tasks } = this.options;
     switch (stage.kind) {
       case 'warmup':
         this.warmup = new FlickTask(planWarmup(streamFor(seed, 'warmup'), TASKS.WARMUP_TRIALS), this.context);
         this.warmup.begin(core);
         break;
       case 'flick':
-        this.flick = new FlickTask(planFlick(streamFor(seed, 'flick')), this.context);
+        this.flick = new FlickTask(
+          tasks ? arrangeFlick(tasks.flick, streamFor(seed, 'flick')) : planFlick(streamFor(seed, 'flick')),
+          this.context,
+        );
         this.flick.begin(core);
         break;
       case 'track':
-        this.track = new TrackRound(stage.round, planTrackPath(streamFor(seed, `track-${stage.round}`)));
+        this.track = new TrackRound(
+          stage.round,
+          tasks?.track[stage.round]
+            ? arrangeTrackPath(tasks.track[stage.round]!, streamFor(seed, `track-${stage.round}`))
+            : planTrackPath(streamFor(seed, `track-${stage.round}`)),
+        );
         this.track.begin(core);
         break;
       case 'turn':

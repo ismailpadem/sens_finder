@@ -8,10 +8,14 @@ export const STORES = {
   blocks: 'blocks',
   /** The mouse reports of a block, under the block's id. Kept apart so that listing blocks stays light. */
   blockEvents: 'blockEvents',
+  /** One record per session of the sensitivity search; its blocks are in the blocks store. */
+  sessions: 'sessions',
 } as const;
 
 /** Index of the blocks store by the profile a block belongs to. */
 export const BLOCKS_BY_PROFILE = 'profileId';
+/** Index of the sessions store by the profile a session belongs to. */
+export const SESSIONS_BY_PROFILE = 'profileId';
 
 export type StoreName = (typeof STORES)[keyof typeof STORES];
 
@@ -25,6 +29,10 @@ export function upgradeDb(db: IDBDatabase, oldVersion: number): void {
     const blocks = db.createObjectStore(STORES.blocks, { keyPath: 'id' });
     blocks.createIndex(BLOCKS_BY_PROFILE, BLOCKS_BY_PROFILE);
     db.createObjectStore(STORES.blockEvents);
+  }
+  if (oldVersion < 3) {
+    const sessions = db.createObjectStore(STORES.sessions, { keyPath: 'id' });
+    sessions.createIndex(SESSIONS_BY_PROFILE, SESSIONS_BY_PROFILE);
   }
 }
 

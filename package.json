@@ -9,6 +9,7 @@
     "start": "node scripts/start.mjs",
     "preview": "vite preview",
     "test": "vitest run",
+    "simulate": "vitest run --mode simulation src/search/simulation.test.ts --silent=false",
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.mjs"
   },

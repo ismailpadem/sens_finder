@@ -49,15 +49,48 @@ function numbered(plans: FlickPlan[], firstIndex: number): FlickPlan[] {
   return plans;
 }
 
-/** The scored trials: every condition equally often, half to the right and half to the left, in random order. */
-export function planFlick(rng: Rng): FlickPlan[] {
-  const plans: FlickPlan[] = [];
+/** What makes a flick trial hard or easy: how far the target is, at what slope, and how big. */
+export interface FlickItem {
+  conditionId: string;
+  distanceDeg: number;
+  slopeDeg: number;
+  diameterDeg: number;
+}
+
+/**
+ * The targets of the scored trials: every condition equally often. The blocks of a session use
+ * the same targets, in another order and mirrored (spec section 13).
+ */
+export function planFlickSet(rng: Rng): FlickItem[] {
+  const items: FlickItem[] = [];
   for (const condition of TASKS.FLICK_CONDITIONS) {
     for (let i = 0; i < TASKS.FLICK_TRIALS_PER_CONDITION; i++) {
-      plans.push(drawTrial(rng, condition, i % 2 === 0 ? 1 : -1));
+      const { conditionId, distanceDeg, slopeDeg, diameterDeg } = drawTrial(rng, condition, 1);
+      items.push({ conditionId, distanceDeg, slopeDeg, diameterDeg });
     }
   }
+  return items;
+}
+
+/**
+ * The scored trials of one block from a set of targets: in random order, and in every
+ * condition half of them to the right and half to the left, which ones being drawn anew.
+ */
+export function arrangeFlick(set: readonly FlickItem[], rng: Rng): FlickPlan[] {
+  const plans: FlickPlan[] = [];
+  for (const conditionId of new Set(set.map((item) => item.conditionId))) {
+    const items = set.filter((item) => item.conditionId === conditionId);
+    const sides = rng.shuffle(items.map((_, i): 1 | -1 => (i % 2 === 0 ? 1 : -1)));
+    items.forEach((item, i) => {
+      plans.push({ planIndex: 0, ...item, side: sides[i]!, foreperiodMs: rng.uniform(TASKS.FOREPERIOD_MS[0], TASKS.FOREPERIOD_MS[1]) });
+    });
+  }
   return numbered(rng.shuffle(plans), 0);
+}
+
+/** The scored trials of a block that stands alone: its own targets, arranged. */
+export function planFlick(rng: Rng): FlickPlan[] {
+  return arrangeFlick(planFlickSet(rng), rng);
 }
 
 /** Warm-up trials: every condition on both sides before any repeats, in random order. */

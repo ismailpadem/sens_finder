@@ -13,48 +13,64 @@ import type { Rng } from './rng';
 import type { Direction, SceneModel } from './scene';
 import type { TrackKnot, TrackRoundRecord, TrialFlag } from './types';
 
+/** One leg of a path: a constant speed held for a time. The direction alternates from leg to leg. */
+export interface TrackLeg {
+  speedDegPerS: number;
+  ms: number;
+}
+
 /**
- * A path for one round: legs of constant speed in alternating directions. Around each
- * reversal the velocity goes linearly from one leg's value to the next's, through zero:
- * the short slowdown at the turn.
+ * `count` durations within the leg range that add up to exactly `totalMs`: drawn uniformly,
+ * then scaled to the total, and drawn again when the scaling pushes one out of the range.
  */
-export function planTrackPath(rng: Rng, durationMs: number = TASKS.TRACK_ROUND_MS): TrackKnot[] {
+function splitDuration(rng: Rng, totalMs: number, count: number): number[] {
+  const [minLeg, maxLeg] = TASKS.TRACK_LEG_MS;
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const drawn = Array.from({ length: count }, () => rng.uniform(minLeg, maxLeg));
+    const scale = totalMs / drawn.reduce((sum, ms) => sum + ms, 0);
+    const scaled = drawn.map((ms) => ms * scale);
+    if (scaled.every((ms) => ms >= minLeg && ms <= maxLeg)) return scaled;
+  }
+  return Array.from({ length: count }, () => totalMs / count);
+}
+
+function drawLegs(rng: Rng, totalMs: number): TrackLeg[] {
   const [minSpeed, maxSpeed] = TASKS.TRACK_SPEED_DEG_PER_S;
   const [minLeg, maxLeg] = TASKS.TRACK_LEG_MS;
+  const count = Math.max(1, Math.round(totalMs / ((minLeg + maxLeg) / 2)));
+  return splitDuration(rng, totalMs, count).map((ms) => ({ speedDegPerS: rng.uniform(minSpeed, maxSpeed), ms }));
+}
+
+/**
+ * The legs of the scored part of one round. Their durations add up to exactly the scored time.
+ * The blocks of a session use the same legs, in another order each time (spec section 13).
+ */
+export function planTrackLegs(rng: Rng): TrackLeg[] {
+  return drawLegs(rng, TASKS.TRACK_ROUND_MS - TASKS.TRACK_UNSCORED_MS);
+}
+
+/**
+ * Knots of the piecewise-linear velocity for legs run in the given order, starting in the given
+ * direction. Around each reversal the velocity goes linearly from one leg's value to the
+ * next's, through zero: the short slowdown at the turn. Offsets follow by exact integration.
+ */
+function knotsOf(legs: readonly TrackLeg[], first: 1 | -1): TrackKnot[] {
   const half = TASKS.TRACK_TURN_MS / 2;
-
-  // Legs: when each ends and its velocity.
-  const legs: Array<{ endMs: number; velocity: number }> = [];
-  let direction: 1 | -1 = rng.sign();
-  let t = 0;
-  let offset = 0;
-  while (t < durationMs) {
-    let speed = rng.uniform(minSpeed, maxSpeed);
-    let leg = rng.uniform(minLeg, maxLeg);
-    // Keep the target near where the round began: a leg that would carry it too far is cut
-    // short, and slowed down if that is not enough. Neither goes below its own minimum.
-    const room = Math.max(0, TASKS.TRACK_MAX_OFFSET_DEG - direction * offset);
-    if ((speed * leg) / 1000 > room) {
-      leg = Math.max(minLeg, (room / speed) * 1000);
-      if ((speed * leg) / 1000 > room) speed = Math.max(minSpeed, (room / leg) * 1000);
-    }
-    t += leg;
-    offset += (direction * speed * leg) / 1000;
-    legs.push({ endMs: t, velocity: direction * speed });
-    direction = direction === 1 ? -1 : 1;
-  }
-
-  // Knots of the piecewise-linear velocity, then the offsets by exact integration.
-  const knots: TrackKnot[] = [{ tMs: 0, velocityDegPerS: legs[0]!.velocity, offsetDeg: 0 }];
+  const knots: TrackKnot[] = [{ tMs: 0, velocityDegPerS: first * legs[0]!.speedDegPerS, offsetDeg: 0 }];
+  let endMs = 0;
+  let direction = first;
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i]!;
     const next = legs[i + 1];
+    endMs += leg.ms;
+    const velocity = direction * leg.speedDegPerS;
     if (next) {
-      knots.push({ tMs: leg.endMs - half, velocityDegPerS: leg.velocity, offsetDeg: 0 });
-      knots.push({ tMs: leg.endMs + half, velocityDegPerS: next.velocity, offsetDeg: 0 });
+      knots.push({ tMs: endMs - half, velocityDegPerS: velocity, offsetDeg: 0 });
+      knots.push({ tMs: endMs + half, velocityDegPerS: -direction * next.speedDegPerS, offsetDeg: 0 });
     } else {
-      knots.push({ tMs: leg.endMs, velocityDegPerS: leg.velocity, offsetDeg: 0 });
+      knots.push({ tMs: endMs, velocityDegPerS: velocity, offsetDeg: 0 });
     }
+    direction = direction === 1 ? -1 : 1;
   }
   for (let i = 1; i < knots.length; i++) {
     const a = knots[i - 1]!;
@@ -62,6 +78,48 @@ export function planTrackPath(rng: Rng, durationMs: number = TASKS.TRACK_ROUND_M
     b.offsetDeg = a.offsetDeg + ((a.velocityDegPerS + b.velocityDegPerS) / 2) * ((b.tMs - a.tMs) / 1000);
   }
   return knots;
+}
+
+/** The furthest the target gets from where the round began: at a reversal, or at the end. */
+function farthestOffsetDeg(knots: readonly TrackKnot[]): number {
+  let farthest = 0;
+  for (let i = 1; i < knots.length; i++) {
+    const a = knots[i - 1]!;
+    const b = knots[i]!;
+    farthest = Math.max(farthest, Math.abs(b.offsetDeg));
+    if (a.velocityDegPerS * b.velocityDegPerS < 0) {
+      const zeroMs = a.tMs + ((b.tMs - a.tMs) * a.velocityDegPerS) / (a.velocityDegPerS - b.velocityDegPerS);
+      farthest = Math.max(farthest, Math.abs(a.offsetDeg + (a.velocityDegPerS * (zeroMs - a.tMs)) / 2000));
+    }
+  }
+  return farthest;
+}
+
+/**
+ * The path of one round from the legs of its scored part: a lead-in of its own for the
+ * unscored time, then the legs in a random order, starting to the left or to the right at
+ * random. Orders are tried until the target stays near where the round began; should none
+ * do, the one that strays least is taken.
+ */
+export function arrangeTrackPath(legs: readonly TrackLeg[], rng: Rng): TrackKnot[] {
+  let best: TrackKnot[] | null = null;
+  let bestOffset = Number.POSITIVE_INFINITY;
+  for (let attempt = 0; attempt < TASKS.TRACK_ARRANGE_TRIES; attempt++) {
+    const order = [...drawLegs(rng, TASKS.TRACK_UNSCORED_MS), ...rng.shuffle(legs.slice())];
+    const knots = knotsOf(order, rng.sign());
+    const offset = farthestOffsetDeg(knots);
+    if (offset <= TASKS.TRACK_MAX_OFFSET_DEG) return knots;
+    if (offset < bestOffset) {
+      best = knots;
+      bestOffset = offset;
+    }
+  }
+  return best!;
+}
+
+/** A path for one round that stands alone: its own legs, arranged. */
+export function planTrackPath(rng: Rng): TrackKnot[] {
+  return arrangeTrackPath(planTrackLegs(rng), rng);
 }
 
 /** Where the target is at a time since the round began; positive is to the right of the centre. */

@@ -1,0 +1,93 @@
+/**
+ * Which sensitivities a session tests (spec section 13). Six blocks: the current sensitivity
+ * S0 first and last, two neighbours of the centre in random order, and two blocks that are
+ * chosen once the first three have been played.
+ *
+ * In the first session the centre is S0. Later it is T, the estimate from all sessions so far:
+ * the peak of the curve, or the better end of the tested range when the curve has no peak there,
+ * which moves the candidates towards that end.
+ */
+import { SEARCH } from '../config';
+import { cmPer360 } from '../core/math';
+import { roundTo } from '../core/stats';
+import type { Rng } from '../tasks/rng';
+
+export interface Hardware {
+  dpi: number;
+  mYaw: number;
+}
+
+/** Lowest and highest sensitivity a candidate may have: SEARCH.CM_RANGE at this DPI. */
+export function sensLimits(hardware: Hardware): [number, number] {
+  // cm/360 falls as the sensitivity rises; cmPer360(dpi, 1, mYaw) is the cm/360 of sens 1.
+  const atOne = cmPer360(hardware.dpi, 1, hardware.mYaw);
+  return [atOne / SEARCH.CM_RANGE[1], atOne / SEARCH.CM_RANGE[0]];
+}
+
+const tooClose = (a: number, b: number): boolean => Math.abs(a / b - 1) < SEARCH.MIN_SEPARATION;
+
+/**
+ * A candidate made fit for a session: within the limits, rounded, and not closer than
+ * SEARCH.MIN_SEPARATION to any value the session already tests. One that is too close is moved
+ * by SEARCH.SHIFT away from that value, or the other way when that leaves the limits.
+ */
+export function candidate(value: number, taken: readonly number[], limits: readonly [number, number]): number {
+  const clamp = (v: number): number => Math.min(limits[1], Math.max(limits[0], v));
+  const settle = (v: number): number => roundTo(clamp(v), SEARCH.SENS_DECIMALS);
+  let result = settle(value);
+  for (let tries = 0; tries < 12; tries++) {
+    const near = taken.find((other) => tooClose(result, other));
+    if (near === undefined) return result;
+    const moved = (result >= near ? [result * (1 + SEARCH.SHIFT), result / (1 + SEARCH.SHIFT)] : [result / (1 + SEARCH.SHIFT), result * (1 + SEARCH.SHIFT)]).map(settle);
+    const free = moved.find((v) => !taken.some((other) => tooClose(v, other)));
+    if (free !== undefined) return free;
+    // Neither way is free yet: go on in the first direction that is not stopped by a limit.
+    result = moved.find((v) => v !== result) ?? result;
+  }
+  return result;
+}
+
+/**
+ * Blocks 1 to 3: S0, then the centre × SEARCH.STEP and ÷ SEARCH.STEP in random order.
+ * @param target T from the sessions so far; null in the first session
+ */
+export function planOpening(s0: number, target: number | null, hardware: Hardware, rng: Rng): number[] {
+  const limits = sensLimits(hardware);
+  const centre = target ?? s0;
+  const up = candidate(centre * SEARCH.STEP, [s0], limits);
+  const down = candidate(centre / SEARCH.STEP, [s0, up], limits);
+  return [s0, ...rng.shuffle([up, down])];
+}
+
+/**
+ * Blocks 4 to 6, chosen from how the first three went.
+ *
+ * First session: around the best of the three (the table of spec section 13).
+ * Later sessions: T, then the geometric mean of T and whichever of its two neighbours scored better.
+ * The last block is S0 again.
+ *
+ * @param opening the sensitivities of blocks 1 to 3, as planOpening gave them
+ * @param scores  their composite scores; null for a block that could not be scored
+ */
+export function planClosing(s0: number, target: number | null, opening: readonly number[], scores: ReadonlyArray<number | null>, hardware: Hardware): number[] {
+  const limits = sensLimits(hardware);
+  const value = (i: number): number => scores[i] ?? Number.NEGATIVE_INFINITY;
+  const taken = [...opening];
+  const add = (wanted: number): number => {
+    const made = candidate(wanted, taken, limits);
+    taken.push(made);
+    return made;
+  };
+  if (target === null) {
+    // Ties, and a session whose first blocks could not be scored, stay with S0.
+    let best = 0;
+    for (const i of [1, 2]) if (value(i) > value(best)) best = i;
+    if (best === 0) return [add(s0 * SEARCH.FINE_STEP), add(s0 / SEARCH.FINE_STEP), s0];
+    return opening[best]! > s0
+      ? [add(s0 * SEARCH.FAR_STEP), add(s0 * SEARCH.FINE_STEP), s0]
+      : [add(s0 / SEARCH.FAR_STEP), add(s0 / SEARCH.FINE_STEP), s0];
+  }
+  const better = value(2) > value(1) ? opening[2]! : opening[1]!;
+  const fourth = add(target);
+  return [fourth, add(Math.sqrt(target * better)), s0];
+}

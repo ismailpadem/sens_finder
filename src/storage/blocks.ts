@@ -12,8 +12,9 @@ import { BLOCKS_BY_PROFILE, STORES } from './db';
 /**
  * Version of the stored shape.
  * 1: movement start by rule 1 (`moveGateCounts`). 2: by the launch (`movementStartRule`, `launch` per trial), and `test`.
+ * 3: blocks of a session (`kind: 'session'`, `sessionId`, `sessionOrder`).
  */
-export const BLOCK_FORMAT = 2;
+export const BLOCK_FORMAT = 3;
 
 /** The picture the block was played on. */
 export interface BlockView {
@@ -31,9 +32,11 @@ export interface BlockRecord extends Omit<BlockResult, 'events'> {
   id: string;
   profileId: string;
   format: number;
-  /** 'practice': a single block at one sensitivity, outside any session. */
-  kind: 'practice';
+  /** 'practice': a single block at one sensitivity, outside any session. 'session': one of the blocks of a search session. */
+  kind: 'practice' | 'session';
   sessionId: string | null;
+  /** Position in its session, from 0; absent for a practice block. */
+  sessionOrder?: number;
   /** Wall-clock times; the times inside the trials are on the browser's own time line. */
   startedAt: string;
   endedAt: string;
@@ -60,18 +63,22 @@ export interface BlockMeta {
   declaredDpi: number;
   view: BlockView;
   test: boolean;
+  /** The session the block was played in; left out for a practice block. */
+  session?: { id: string; order: number };
 }
 
 /** Splits what a block produced into the record and its mouse reports, which are stored apart. */
 export function makeBlockRecord(result: BlockResult, meta: BlockMeta): { record: BlockRecord; events: StoredEvents } {
   const { events, ...rest } = result;
+  const { session, ...own } = meta;
   return {
     record: {
       ...rest,
-      ...meta,
+      ...own,
       format: BLOCK_FORMAT,
-      kind: 'practice',
-      sessionId: null,
+      kind: session ? 'session' : 'practice',
+      sessionId: session?.id ?? null,
+      ...(session ? { sessionOrder: session.order } : {}),
       tasks: TASKS,
       validity: blockValidity(result),
       eventCount: events.t.length,

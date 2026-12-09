@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TASKS } from '../config';
-import { FlickTask, planFlick, planWarmup, type FlickPlan } from './flick';
+import { arrangeFlick, FlickTask, planFlick, planFlickSet, planWarmup, type FlickItem, type FlickPlan } from './flick';
 import { drift, reach, record, tremor, type Motion } from './handSim';
 import { Rng } from './rng';
 import type { TargetModel } from './scene';
@@ -83,6 +83,33 @@ describe('flick plan', () => {
     expect(planFlick(new Rng(43))).not.toEqual(a);
     const sorted = TASKS.FLICK_CONDITIONS.flatMap((c) => Array.from({ length: 6 }, () => c.id));
     expect(a.map((p) => p.conditionId)).not.toEqual(sorted);
+  });
+
+  it('gives the blocks of a session the same targets, each in its own order and with its own sides', () => {
+    const set = planFlickSet(new Rng(42));
+    expect(set).toHaveLength(36);
+    const key = (p: FlickItem): string => `${p.conditionId}/${p.distanceDeg}/${p.slopeDeg}/${p.diameterDeg}`;
+    const a = arrangeFlick(set, new Rng(1));
+    const b = arrangeFlick(set, new Rng(2));
+    // What makes a trial hard is the same in both blocks: how far, at what slope, how big.
+    expect(a.map(key).sort()).toEqual(set.map(key).sort());
+    expect(b.map(key).sort()).toEqual(set.map(key).sort());
+    // The order, the sides and the waits are each block's own.
+    expect(a.map(key)).not.toEqual(b.map(key));
+    const sideOf = (plans: FlickPlan[]): string => plans.slice().sort((x, y) => (key(x) < key(y) ? -1 : 1)).map((p) => p.side).join();
+    expect(sideOf(a)).not.toBe(sideOf(b));
+    expect(a.map((p) => p.foreperiodMs).sort()).not.toEqual(b.map((p) => p.foreperiodMs).sort());
+    for (const plans of [a, b]) {
+      expect(plans.map((p) => p.planIndex)).toEqual(Array.from({ length: 36 }, (_, i) => i));
+      for (const condition of TASKS.FLICK_CONDITIONS) {
+        const own = plans.filter((p) => p.conditionId === condition.id);
+        expect(own.filter((p) => p.side === 1)).toHaveLength(3);
+        expect(own.filter((p) => p.side === -1)).toHaveLength(3);
+      }
+    }
+    // Arranging does not touch the set, and the same seed arranges it the same way.
+    expect(set).toEqual(planFlickSet(new Rng(42)));
+    expect(arrangeFlick(set, new Rng(1))).toEqual(a);
   });
 
   it('plans ten warm-up trials over the conditions', () => {

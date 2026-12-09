@@ -251,11 +251,19 @@ export const TASKS = {
   TRACK_DIAMETER_DEG: 2.29,
   /** Angular speed between reversals: a player running at 215–250 units/s seen from 500–1000 units. */
   TRACK_SPEED_DEG_PER_S: [12, 27],
-  /** Time between two reversals. */
-  TRACK_LEG_MS: [400, 1200],
+  /**
+   * Time between two reversals. 0.4–1.2 s until 9 December 2026: in the first real blocks the
+   * first 400 ms after a reversal were half of the time and held 61–67% of the error, so the
+   * task measured reaction more than following.
+   */
+  TRACK_LEG_MS: [600, 1600],
+  /** The error of the first part of each leg measures the reaction to the reversal; the score is taken after it. */
+  TRACK_SETTLE_MS: 400,
+  /** A round's legs are put in a new order until the target stays within TRACK_MAX_OFFSET_DEG; at most this many tries. */
+  TRACK_ARRANGE_TRIES: 400,
   /** At a reversal the speed goes linearly from the old to the new value over this time. */
   TRACK_TURN_MS: 150,
-  /** A leg that would carry the target further than this from where the round began is cut short. */
+  /** The target stays within this angle of where the round began. */
   TRACK_MAX_OFFSET_DEG: 40,
 
   /** D. Wide turn: each angle once to the right and once to the left. */
@@ -271,6 +279,122 @@ export const TASKS = {
 
   /** A block with a lower flick hit rate is marked suspicious (spec section 12). */
   MIN_HIT_RATE: 0.6,
+} as const;
+
+/** Scoring (spec section 12). The thresholds of the diagnostics are experimental. */
+export const SCORING = {
+  /** Flick: the shot error along the movement axis, in target diameters, is limited to ± this. */
+  ERROR_CLAMP: 4,
+  /** Effective width = this × the RMS of those errors × the target diameter (ISO 9241-9). */
+  EFFECTIVE_WIDTH_FACTOR: 4.133,
+  /** A block of shots without any spread would divide by zero; the RMS is never taken below this. */
+  MIN_SPREAD: 0.02,
+  /** What a block needs for a score: scored flick trials, milliseconds of steady tracking, wide turns. */
+  MIN_FLICK_TRIALS: 18,
+  MIN_TRACK_MS: 5000,
+  MIN_TURNS: 3,
+  /** Weights of the sub-scores in the composite. To be reviewed after the first real session. */
+  WEIGHTS: { flick: 0.7, tracking: 0.2, turn: 0.1 },
+  /** A trial flagged for a late frame is left out when that frame was longer than this many median frames. */
+  LATE_FRAME_EXCLUDE_FACTOR: 3,
+  /**
+   * Blocks with one of these validity reasons were not measured properly and get no score.
+   * A low hit rate or many discarded trials are left in: at a bad sensitivity they are the finding.
+   */
+  UNSCORED_REASONS: ['timestamp-check', 'lock-lost', 'late-frames', 'incomplete'],
+
+  /** Diagnostics: the first move ends when the angular speed first falls below this share of its peak. */
+  FIRST_MOVE_END_FRACTION: 0.15,
+  /** Angular speed is the net movement in a window of this width, sliding in 1 ms steps. */
+  SPEED_WINDOW_MS: 11,
+  /**
+   * A peak of the speed counts as a move of its own when it reaches this share of the highest
+   * peak and this speed, and the speed fell below this share of the lower of two neighbouring peaks in between.
+   */
+  PEAK_MIN_FRACTION: 0.05,
+  PEAK_MIN_DEG_PER_S: 4,
+  PEAK_DIP_FRACTION: 0.5,
+  /** One or two counts in a window are not a move, whatever angle they stand for at a high sensitivity. */
+  PEAK_MIN_COUNTS: 3,
+} as const;
+
+/** Sensitivity search (spec section 13). */
+export const SEARCH = {
+  BLOCKS_PER_SESSION: 6,
+  /** Candidates around the starting point, and the steps of the fourth and fifth block. */
+  STEP: 1.35,
+  FINE_STEP: 1.16,
+  FAR_STEP: 1.82,
+  /** A candidate closer than this to another value of the session is moved by SHIFT. */
+  MIN_SEPARATION: 0.03,
+  SHIFT: 0.1,
+  /** Candidates stay within this range of cm/360. */
+  CM_RANGE: [15, 100],
+  /** Candidates are rounded to this many decimals. */
+  SENS_DECIMALS: 3,
+  /** Rest between two blocks; a click skips it. */
+  BREAK_MS: 25000,
+
+  /** A session needs this many scored blocks to enter the fit. */
+  MIN_BLOCKS_PER_SESSION: 3,
+  BOOTSTRAP_REPEATS: 1000,
+  /** Fixed, so that the same raw data always gives the same interval. */
+  BOOTSTRAP_SEED: 20261209,
+  /** The reported interval of the peak and of the gain. */
+  INTERVAL: 0.8,
+  /** The best range: where the fitted curve stays above this share of its peak. */
+  BEST_RANGE_FRACTION: 0.97,
+  /** The recommendation is rounded to this many decimals. */
+  RECOMMEND_DECIMALS: 2,
+  /** A predicted gain below this is not worth a change. */
+  MIN_GAIN: 0.03,
+  /** Confidence: half-width of the interval, as a fraction of the peak. */
+  WIDE_INTERVAL: 0.15,
+  NARROW_INTERVAL: 0.08,
+  HIGH_CONFIDENCE_DAYS: 3,
+  /** A 180° turn that needs more than this share of the mousepad's width is warned about. */
+  MOUSEPAD_FRACTION: 0.6,
+  /** Outside this range of cm/360 the recommendation lies outside the best range found in research. */
+  RESEARCH_CM_RANGE: [20, 80],
+  /** The two ways to time a flick, and the fits with and without unsteady trials, disagree when their peaks differ by more than this. */
+  PEAK_AGREEMENT: 0.1,
+} as const;
+
+/**
+ * The virtual player of the simulation test (spec section 15, phase 4). Its trials scatter as
+ * the trials of the two real blocks of 9 December 2026 did; how its performance depends on the
+ * sensitivity is set, since that is what the search has to find.
+ */
+export const SIMULATION = {
+  RUNS: 200,
+  /** The player's current sensitivity and DPI: 41.6 cm/360. */
+  S0: 1.25,
+  DPI: 800,
+  M_YAW: 0.022,
+  /**
+   * ln(performance) = −CURVATURE × ln(sens / optimum)². 0.45 costs 4% at a sensitivity 35% off
+   * the optimum and 15% at one 82% off. With the scatter below, the answer of a single session
+   * then varies by about ±12%.
+   */
+  CURVATURE: 0.45,
+  /** Flick: movement time a + b × log2(distance / diameter + 1), log-normal scatter; reaction; shot error in target diameters. */
+  FITTS_A_MS: 184,
+  FITTS_B_MS: 84,
+  MT_LOG_SD: 0.25,
+  REACTION_MS: [240, 30],
+  ERROR_MEAN: -0.05,
+  ERROR_SD: 0.27,
+  /** Tracking: mean error of steady following per leg, log-normal scatter. */
+  TRACK_ERROR_DEG: 1.5,
+  TRACK_LOG_SD: 0.45,
+  /** Wide turn: time from the target to the hit for 90°, 135° and 180°, log-normal scatter. */
+  TURN_MS: [1250, 1550, 1850],
+  TURN_LOG_SD: 0.15,
+  /** A session's level (day form) and its trend per block, in log units. */
+  DAY_LOG_SD: 0.05,
+  TREND_LOG_SD: 0.01,
+  /** What moves a whole block beyond that trend; the bootstrap cannot see it. Not measured yet: an assumption. */
+  BLOCK_LOG_SD: 0.03,
 } as const;
 
 /** Entering fullscreen with a raw pointer lock. */
@@ -307,6 +431,6 @@ export const SETUP = {
 /** Local storage (IndexedDB). */
 export const STORAGE = {
   DB_NAME: 'sens-bulucu',
-  /** 1: profiles. 2: blocks and their mouse events. */
-  DB_VERSION: 2,
+  /** 1: profiles. 2: blocks and their mouse events. 3: sessions. */
+  DB_VERSION: 3,
 } as const;

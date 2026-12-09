@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import { SEARCH } from '../config';
+import { cmPer360 } from '../core/math';
+import { Rng } from '../tasks/rng';
+import { candidate, planClosing, planOpening, sensLimits } from './protocol';
+
+const MINE = { dpi: 1600, mYaw: 0.022 };
+const WIDE = { dpi: 800, mYaw: 0.022 };
+const close = (value: number, wanted: number): void => expect(value).toBeCloseTo(wanted, 3);
+
+describe('limits', () => {
+  it('are 15 and 100 cm/360 at the profile DPI', () => {
+    const [low, high] = sensLimits(MINE);
+    expect(cmPer360(MINE.dpi, low, MINE.mYaw)).toBeCloseTo(100, 9);
+    expect(cmPer360(MINE.dpi, high, MINE.mYaw)).toBeCloseTo(15, 9);
+    expect(low).toBeCloseTo(0.2598, 4);
+    expect(high).toBeCloseTo(1.7318, 4);
+  });
+});
+
+describe('a candidate', () => {
+  const limits = sensLimits(WIDE);
+
+  it('is rounded to three decimals and held within the limits', () => {
+    expect(candidate(1.23456, [], limits)).toBe(1.235);
+    expect(candidate(0.1, [], limits)).toBe(0.52);
+    expect(candidate(9, [], limits)).toBe(3.464);
+  });
+
+  it('closer than 3% to a value of the session is moved by 10%, away from that value', () => {
+    expect(candidate(1.02, [1], limits)).toBe(1.122);
+    expect(candidate(0.98, [1], limits)).toBe(0.891);
+    expect(candidate(1, [1], limits)).toBe(1.1);
+    // 3% apart is far enough.
+    expect(candidate(1.031, [1], limits)).toBe(1.031);
+  });
+
+  it('is moved the other way when the first way is taken or stopped by a limit', () => {
+    expect(candidate(1.02, [1, 1.12], limits)).toBe(0.927);
+    // At the upper limit there is no room above.
+    expect(candidate(4, [3.464], limits)).toBe(3.149);
+  });
+});
+
+describe('first session', () => {
+  it('opens with S0 and its two neighbours at ×1.35 and ÷1.35 in random order', () => {
+    const orders = new Set<string>();
+    for (let seed = 0; seed < 40; seed++) {
+      const opening = planOpening(1.25, null, WIDE, new Rng(seed));
+      expect(opening).toHaveLength(3);
+      expect(opening[0]).toBe(1.25);
+      expect(opening.slice(1).sort()).toEqual([0.926, 1.688]);
+      orders.add(opening.slice(1).join());
+    }
+    expect(orders.size).toBe(2);
+  });
+
+  it('closes around the best of the first three', () => {
+    const opening = [1.25, 1.688, 0.926];
+    // S0 was best: ×1.16 and ÷1.16.
+    let closing = planClosing(1.25, null, opening, [1.05, 1, 0.95], WIDE);
+    close(closing[0]!, 1.25 * 1.16);
+    close(closing[1]!, 1.25 / 1.16);
+    expect(closing[2]).toBe(1.25);
+    // The upper neighbour was best: ×1.82 and ×1.16.
+    closing = planClosing(1.25, null, opening, [1, 1.05, 0.95], WIDE);
+    close(closing[0]!, 1.25 * 1.82);
+    close(closing[1]!, 1.25 * 1.16);
+    // The lower neighbour was best: ÷1.82 and ÷1.16; it does not matter in which order the neighbours were played.
+    closing = planClosing(1.25, null, [1.25, 0.926, 1.688], [1, 1.05, 0.95], WIDE);
+    close(closing[0]!, 1.25 / 1.82);
+    close(closing[1]!, 1.25 / 1.16);
+    expect(closing[2]).toBe(1.25);
+  });
+
+  it('stays with S0 when the first blocks could not be scored', () => {
+    const closing = planClosing(1.25, null, [1.25, 1.688, 0.926], [null, null, null], WIDE);
+    close(closing[0]!, 1.25 * 1.16);
+    close(closing[1]!, 1.25 / 1.16);
+    // One scored neighbour beats an unscored S0.
+    close(planClosing(1.25, null, [1.25, 1.688, 0.926], [null, 0.9, null], WIDE)[0]!, 1.25 * 1.82);
+  });
+
+  it('keeps every candidate within 15–100 cm/360 and apart from the others', () => {
+    // 0.3 at 1600 DPI is 86.6 cm/360: ÷1.35 would be 117 cm/360 and is held at 100.
+    const opening = planOpening(0.3, null, MINE, new Rng(1));
+    expect(opening.slice(1).sort()).toEqual([0.26, 0.405]);
+    const closing = planClosing(0.3, null, opening, opening.map((s) => (s === 0.26 ? 1.1 : 1)), MINE);
+    for (const value of closing.slice(0, 2)) {
+      expect(value).toBeGreaterThanOrEqual(0.26);
+      expect(cmPer360(MINE.dpi, value, MINE.mYaw)).toBeLessThanOrEqual(100.1);
+    }
+    const all = [...opening, ...closing.slice(0, 2)];
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) expect(Math.abs(all[i]! / all[j]! - 1)).toBeGreaterThanOrEqual(SEARCH.MIN_SEPARATION - 1e-9);
+    }
+  });
+
+  it('for the profile of 9 December: 0.45 at 1600 DPI', () => {
+    const opening = planOpening(0.45, null, MINE, new Rng(3));
+    expect(opening.slice(1).sort()).toEqual([0.333, 0.608]);
+    expect(planClosing(0.45, null, opening, [1, 1, 1], MINE)).toEqual([0.522, 0.388, 0.45]);
+    const lower = planClosing(0.45, null, opening, opening.map((s) => (s === 0.333 ? 1.1 : 1)), MINE);
+    // ÷1.82 would be 0.247 (105 cm/360): held at 100 cm/360.
+    expect(lower).toEqual([0.26, 0.388, 0.45]);
+  });
+});
+
+describe('later sessions', () => {
+  it('open with S0 and the neighbours of T', () => {
+    const opening = planOpening(1.25, 1.6, WIDE, new Rng(2));
+    expect(opening[0]).toBe(1.25);
+    expect(opening.slice(1).sort()).toEqual([1.185, 2.16]);
+  });
+
+  it('close with T and the geometric mean of T and its better neighbour', () => {
+    const opening = [1.25, 2.16, 1.185];
+    let closing = planClosing(1.25, 1.6, opening, [1, 1.04, 1.01], WIDE);
+    expect(closing[0]).toBe(1.6);
+    close(closing[1]!, Math.sqrt(1.6 * 2.16));
+    expect(closing[2]).toBe(1.25);
+    closing = planClosing(1.25, 1.6, opening, [1, 1.01, 1.04], WIDE);
+    close(closing[1]!, Math.sqrt(1.6 * 1.185));
+  });
+
+  it('never test a value twice, except S0: T equal to S0 is moved by 10%', () => {
+    const opening = planOpening(1.25, 1.25, WIDE, new Rng(2));
+    expect(opening.slice(1).sort()).toEqual([0.926, 1.688]);
+    const closing = planClosing(1.25, 1.25, opening, [1, 1.04, 1.01], WIDE);
+    expect(closing[0]).toBe(1.375);
+    expect(closing[2]).toBe(1.25);
+    const all = [...opening, closing[0]!, closing[1]!];
+    expect(new Set(all).size).toBe(5);
+    // A neighbour of T that falls on S0 is moved as well: T = S0 × 1.35.
+    const shifted = planOpening(1.25, 1.6875, WIDE, new Rng(2));
+    expect(shifted.slice(1).sort()).toEqual([1.375, 2.278]);
+  });
+
+  it('move towards the end of the range when T is that end', () => {
+    // The first session ended with "extend upwards": T is its highest value, 1.25 × 1.82.
+    const opening = planOpening(1.25, 2.275, WIDE, new Rng(5));
+    expect(Math.max(...opening)).toBeCloseTo(2.275 * 1.35, 2);
+    // And stops at 15 cm/360.
+    const top = planOpening(1.25, 3.3, WIDE, new Rng(5));
+    expect(Math.max(...top)).toBe(3.464);
+  });
+});

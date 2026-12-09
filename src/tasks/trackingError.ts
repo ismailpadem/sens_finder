@@ -27,6 +27,8 @@ export interface TrackFrame {
   errorDeg: number;
   /** Infinity before the first reversal of the round. */
   sinceReversalMs: number;
+  /** Which leg of the path the frame lies in: the number of reversals before it. */
+  leg: number;
 }
 
 type RoundData = Pick<TrackRoundRecord, 'startT' | 'knots' | 'samples'>;
@@ -50,6 +52,7 @@ export function scoredFrames(round: RoundData, unscoredMs: number = TASKS.TRACK_
       weightMs,
       errorDeg: separationDeg({ yawDeg: aimYawDeg[i]!, pitchDeg: aimPitchDeg[i]! }, { yawDeg: targetYawDeg[i]!, pitchDeg: 0 }),
       sinceReversalMs: elapsed - last,
+      leg: next,
     });
   }
   return frames;

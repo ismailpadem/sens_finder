@@ -39,9 +39,19 @@ describe('block record', () => {
     expect(record.flick).toHaveLength(36);
     expect(record.sensitivity).toBe(1);
     expect(record.declaredDpi).toBe(1600);
-    expect(record.format).toBe(2);
+    expect(record.format).toBe(3);
     expect(record.movementStartRule).toBe(2);
     expect(record.test).toBe(false);
+    expect('sessionOrder' in record).toBe(false);
+    expect('session' in record).toBe(false);
+  });
+
+  it('of a session block names its session and its place in it', () => {
+    const { record } = makeBlockRecord(result(), { ...meta('b2', 'p1', '2026-12-10T10:00:00.000Z'), session: { id: 's1', order: 3 } });
+    expect(record.kind).toBe('session');
+    expect(record.sessionId).toBe('s1');
+    expect(record.sessionOrder).toBe(3);
+    expect('session' in record).toBe(false);
   });
 });
 
@@ -164,8 +174,8 @@ describe('database upgrade', () => {
 
     const db = await openDb(factory, 'upgrade');
     expect(db.version).toBe(STORAGE.DB_VERSION);
-    expect(STORAGE.DB_VERSION).toBe(2);
-    expect([...db.objectStoreNames].sort()).toEqual(['blockEvents', 'blocks', 'meta', 'profiles']);
+    expect(STORAGE.DB_VERSION).toBe(3);
+    expect([...db.objectStoreNames].sort()).toEqual(['blockEvents', 'blocks', 'meta', 'profiles', 'sessions']);
     expect(await getAll(db, STORES.profiles)).toEqual([profile]);
     const store = new BlockStore(db);
     const { record, events } = makeBlockRecord(result(), meta('b1', 'p1', '2026-12-09T10:00:00.000Z'));
@@ -192,7 +202,7 @@ describe('database upgrade', () => {
     // The user closes that tab: the upgrade goes through.
     other.close();
     const db = await opening;
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(STORAGE.DB_VERSION);
     db.close();
   });
 

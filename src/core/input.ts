@@ -34,6 +34,15 @@ export class AimState {
     this.pitchPerCount = pitchDegPerCount(conversion.sensitivity);
   }
 
+  /** Degrees the view turns for one count, as set by the conversion in use. Read-only: for display and for the development check. */
+  get yawDegPerCount(): number {
+    return this.yawPerCount;
+  }
+
+  get pitchDegPerCount(): number {
+    return this.pitchPerCount;
+  }
+
   /** Apply one mouse event. dx > 0 turns right, dy > 0 (mouse pulled back) looks down. */
   apply(dx: number, dy: number): void {
     this.yawDeg += dx * this.yawPerCount;

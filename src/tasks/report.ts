@@ -5,7 +5,7 @@ import type { Launch } from './movement';
 import type { ShotRecord } from './shot';
 import { summarizeBlock } from './summary';
 
-export const BLOCK_REPORT_FORMAT = 2;
+export const BLOCK_REPORT_FORMAT = 3;
 
 const r = (value: number | null, decimals = 3): number | null => (value === null ? null : roundTo(value, decimals));
 
@@ -51,6 +51,8 @@ export function buildBlockReport(record: BlockRecord, generatedAt: string): Reco
       id: record.id,
       profileId: record.profileId,
       kind: record.kind,
+      sessionId: record.sessionId,
+      sessionOrder: record.sessionOrder ?? null,
       format: record.format,
       startedAt: record.startedAt,
       endedAt: record.endedAt,

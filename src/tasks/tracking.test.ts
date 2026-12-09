@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TASKS } from '../config';
 import { Rng } from './rng';
 import { Sim } from './testSim';
-import { planTrackPath, TrackRound, trackOffsetDeg } from './tracking';
+import { arrangeTrackPath, planTrackLegs, planTrackPath, TrackRound, trackOffsetDeg } from './tracking';
 import type { TrackKnot } from './types';
 
 const [MIN_SPEED, MAX_SPEED] = TASKS.TRACK_SPEED_DEG_PER_S;
@@ -22,11 +22,12 @@ function reversals(knots: readonly TrackKnot[]): number[] {
 }
 
 describe('tracking path', () => {
-  it('moves at 12–27°/s between reversals and reverses every 0.4–1.2 s', () => {
+  it('moves at 12–27°/s between reversals and reverses every 0.6–1.6 s', () => {
+    expect([MIN_LEG, MAX_LEG]).toEqual([600, 1600]);
     for (let seed = 1; seed <= 40; seed++) {
       const knots = planTrackPath(new Rng(seed));
       expect(knots[0]!.tMs).toBe(0);
-      expect(knots[knots.length - 1]!.tMs).toBeGreaterThanOrEqual(TASKS.TRACK_ROUND_MS);
+      expect(knots[knots.length - 1]!.tMs).toBeCloseTo(TASKS.TRACK_ROUND_MS, 6);
       for (const knot of knots) {
         const speed = Math.abs(knot.velocityDegPerS);
         expect(speed).toBeGreaterThanOrEqual(MIN_SPEED);
@@ -71,10 +72,82 @@ describe('tracking path', () => {
       const knots = planTrackPath(new Rng(seed));
       for (let t = 0; t <= TASKS.TRACK_ROUND_MS; t += 10) worst = Math.max(worst, Math.abs(trackOffsetDeg(knots, t)));
     }
-    // The limit is soft by one shortest, slowest leg: neither length nor speed goes below its minimum.
-    expect(worst).toBeLessThanOrEqual(TASKS.TRACK_MAX_OFFSET_DEG + (MIN_SPEED * MIN_LEG) / 1000 + 1e-9);
+    expect(worst).toBeLessThanOrEqual(TASKS.TRACK_MAX_OFFSET_DEG + 1e-9);
     expect(worst).toBeGreaterThan(TASKS.TRACK_MAX_OFFSET_DEG / 2);
   });
+
+  it('has a lead-in for the unscored time and reverses where the scored part begins', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const turns = reversals(planTrackPath(new Rng(seed)));
+      const atStart = turns.filter((t) => Math.abs(t - TASKS.TRACK_UNSCORED_MS) <= TASKS.TRACK_TURN_MS / 2);
+      expect(atStart).toHaveLength(1);
+      // Two legs before it, nine after it.
+      expect(turns.filter((t) => t < atStart[0]!)).toHaveLength(1);
+      expect(turns.filter((t) => t > atStart[0]!)).toHaveLength(8);
+    }
+  });
+});
+
+describe('legs of a tracking round', () => {
+  const scoredMs = TASKS.TRACK_ROUND_MS - TASKS.TRACK_UNSCORED_MS;
+
+  it('are nine legs of 0.6–1.6 s that fill the scored time exactly', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const legs = planTrackLegs(new Rng(seed));
+      expect(legs).toHaveLength(9);
+      expect(legs.reduce((sum, leg) => sum + leg.ms, 0)).toBeCloseTo(scoredMs, 6);
+      for (const leg of legs) {
+        expect(leg.ms).toBeGreaterThanOrEqual(MIN_LEG);
+        expect(leg.ms).toBeLessThanOrEqual(MAX_LEG);
+        expect(leg.speedDegPerS).toBeGreaterThanOrEqual(MIN_SPEED);
+        expect(leg.speedDegPerS).toBeLessThanOrEqual(MAX_SPEED);
+      }
+    }
+  });
+
+  /** Speed and duration of the legs of the scored part of a path, in the order they are run. */
+  const scoredLegs = (knots: readonly TrackKnot[]): Array<[number, number]> => {
+    const ends = [...reversals(knots), TASKS.TRACK_ROUND_MS];
+    const legs: Array<[number, number]> = [];
+    // Leg boundaries are the middles of the turn windows; the speed is that of the knot that ends the leg.
+    const boundaries = knots.filter((_, i) => i > 0 && i % 2 === 1).map((knot, i, all) => (i === all.length - 1 ? knot.tMs : knot.tMs + TASKS.TRACK_TURN_MS / 2));
+    let previous = 0;
+    boundaries.forEach((end, i) => {
+      const speed = Math.abs(knots[2 * i + 1]!.velocityDegPerS);
+      if (previous >= TASKS.TRACK_UNSCORED_MS - 1e-6) legs.push([speed, end - previous]);
+      previous = end;
+    });
+    expect(boundaries.length).toBe(ends.length);
+    return legs;
+  };
+
+  it('are the same legs in every arrangement, in another order and starting either way', () => {
+    const legs = planTrackLegs(new Rng(77));
+    const wanted = legs.map((leg): [number, number] => [leg.speedDegPerS, leg.ms]).sort((a, b) => a[0] - b[0]);
+    const orders = new Set<string>();
+    const firstDirections = new Set<number>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const knots = arrangeTrackPath(legs, new Rng(seed));
+      const found = scoredLegs(knots);
+      orders.add(found.map((leg) => leg[0].toFixed(3)).join(','));
+      const sortedFound = found.slice().sort((a, b) => a[0] - b[0]);
+      expect(sortedFound).toHaveLength(wanted.length);
+      sortedFound.forEach((leg, i) => {
+        expect(leg[0]).toBeCloseTo(wanted[i]![0], 9);
+        expect(leg[1]).toBeCloseTo(wanted[i]![1], 6);
+      });
+      // The first scored leg runs to the left in some blocks and to the right in others.
+      firstDirections.add(Math.sign(knots[5]!.velocityDegPerS));
+      let worst = 0;
+      for (let t = 0; t <= TASKS.TRACK_ROUND_MS; t += 10) worst = Math.max(worst, Math.abs(trackOffsetDeg(knots, t)));
+      expect(worst).toBeLessThanOrEqual(TASKS.TRACK_MAX_OFFSET_DEG + 1e-9);
+    }
+    expect(orders.size).toBeGreaterThan(25);
+    expect(firstDirections.size).toBe(2);
+  });
+});
+
+describe('tracking path, as stored', () => {
 
   it('is fixed by the seed', () => {
     expect(planTrackPath(new Rng(8))).toEqual(planTrackPath(new Rng(8)));

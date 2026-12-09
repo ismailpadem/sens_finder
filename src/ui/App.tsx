@@ -5,21 +5,23 @@ import { defaultSettings, profileLabel, type ProfileSettings } from '../storage/
 import { CalibrationScreen } from './CalibrationScreen';
 import { FreeLookScreen } from './FreeLookScreen';
 import { PracticeScreen } from './PracticeScreen';
+import { SessionScreen } from './SessionScreen';
 import { SetupScreen } from './SetupScreen';
 import { StageHost, useRunnerBusy } from './StageHost';
 import { useProfiles } from './useProfiles';
 
-type Screen = 'setup' | 'calibration' | 'free-look' | 'practice';
+type Screen = 'setup' | 'calibration' | 'free-look' | 'practice' | 'session';
 
 const SCREENS: ReadonlyArray<{ id: Screen; label: string }> = [
   { id: 'setup', label: 'Kurulum' },
   { id: 'calibration', label: 'Kalibrasyon' },
   { id: 'free-look', label: 'Serbest bakış' },
   { id: 'practice', label: 'Deneme bloğu' },
+  { id: 'session', label: 'Oturum' },
 ];
 
 export function App({ services }: { services: Services }): ReactNode {
-  const { store, blocks, engine, runner, env } = services;
+  const { store, blocks, sessions, engine, runner, env } = services;
   const state = useProfiles(store);
   const { profiles, active } = state;
   const [screen, setScreen] = useState<Screen>('setup');
@@ -46,15 +48,19 @@ export function App({ services }: { services: Services }): ReactNode {
   const onDelete = (): void => {
     if (!active) return;
     const ok = window.confirm(
-      `“${profileLabel(active.settings)}” profili, kalibrasyon sonuçları ve bu profille kaydedilen bloklar silinsin mi? Bu geri alınamaz.`,
+      `“${profileLabel(active.settings)}” profili, kalibrasyon sonuçları ve bu profille kaydedilen oturumlar ile bloklar silinsin mi? Bu geri alınamaz.`,
     );
     if (!ok) return;
     const { id } = active;
-    // The blocks go first, and the profile only once they are gone: blocks left without a profile could never be found again.
-    void blocks.removeForProfile(id).then(
-      () => state.remove(id),
-      (error: unknown) => window.alert(`Profilin blokları silinemedi; profil yerinde bırakıldı. (${error instanceof Error ? error.message : String(error)})`),
-    );
+    // The recordings go first, and the profile only once they are gone: records left without a profile could never be found again.
+    void sessions
+      .removeForProfile(id)
+      .then(() => blocks.removeForProfile(id))
+      .then(
+        () => state.remove(id),
+        (error: unknown) =>
+          window.alert(`Profilin oturumları ve blokları silinemedi; profil yerinde bırakıldı. (${error instanceof Error ? error.message : String(error)})`),
+      );
   };
 
   return (
@@ -140,6 +146,19 @@ export function App({ services }: { services: Services }): ReactNode {
               env={env}
               runner={runner}
               blocks={blocks}
+              testMode={services.testMode}
+              onPatch={state.patchCalibration}
+              onOpenCalibration={() => setScreen('calibration')}
+            />
+          ) : null}
+          {current === 'session' && active ? (
+            <SessionScreen
+              key={active.id}
+              profile={active}
+              env={env}
+              runner={runner}
+              blocks={blocks}
+              sessions={sessions}
               testMode={services.testMode}
               onPatch={state.patchCalibration}
               onOpenCalibration={() => setScreen('calibration')}

@@ -24,14 +24,21 @@ export class Sim {
   /** 'stacked' gives every sub-event of a main event one coarse timestamp, as Firefox did in phase 0. */
   stamps: 'distinct' | 'stacked' = 'distinct';
   private lastFrame: number | null = null;
-  private readonly yawPerCount: number;
-  private readonly pitchPerCount: number;
+  private yawPerCount: number;
+  private pitchPerCount: number;
 
   constructor(
     private readonly receiver: Receiver,
-    readonly conversion: AimConversion = { sensitivity: 1, mYaw: 0.022 },
+    public conversion: AimConversion = { sensitivity: 1, mYaw: 0.022 },
   ) {
     this.core.aim.setConversion(conversion);
+    this.yawPerCount = yawDegPerCount(conversion.sensitivity, conversion.mYaw);
+    this.pitchPerCount = pitchDegPerCount(conversion.sensitivity);
+  }
+
+  /** The player learns that the view now turns at another sensitivity (a session changes it between blocks). */
+  follow(conversion: AimConversion): void {
+    this.conversion = conversion;
     this.yawPerCount = yawDegPerCount(conversion.sensitivity, conversion.mYaw);
     this.pitchPerCount = pitchDegPerCount(conversion.sensitivity);
   }

@@ -1,4 +1,5 @@
-// Development check: drives the setup, the calibration and a practice block in a headless Chrome.
+// Development check: drives the setup, the calibration, a practice block and a search session in a headless Chrome.
+// With the session it takes about twenty minutes: the blocks are played in real time.
 //
 //   node scripts/smoke.mjs [url] [screenshot-dir] [--real-lock --user-approved]
 //
@@ -265,6 +266,7 @@ const SIMULATION = `(() => {
    * there and shoots; it follows the tracking target.
    *
    * @param options.sens, options.mYaw  the conversion of the block, to turn angles into counts
+   * @param options.follow    read the conversion from the app instead: a session changes it from block to block
    * @param options.until     stop when the progress line at the edge of the stage starts with this text
    * @param options.lateShots deliver the last piece of every movement after the click, with an older
    *                          timestamp: the fault the click-while-moving test looks for
@@ -272,11 +274,12 @@ const SIMULATION = `(() => {
   sim.play = async (options) => {
     const { runner, recorder } = window.__services;
     const aim = recorder.core.aim;
-    const yawPer = options.sens * options.mYaw;
-    const pitchPer = options.sens * 0.022;
-    const stats = { trialFrames: 0, centreTextFrames: 0, arrowFrames: 0, cards: [], cardTexts: [], edges: [], stoppedAt: null };
+    const yawPer = () => (options.follow ? aim.yawDegPerCount : options.sens * options.mYaw);
+    const pitchPer = () => (options.follow ? aim.pitchDegPerCount : options.sens * 0.022);
+    const stats = { trialFrames: 0, centreTextFrames: 0, arrowFrames: 0, cards: [], cardTexts: [], edges: [], edgeShapes: [], stoppedAt: null };
     sim.playStats = stats;
-    const countsTo = (d) => ({ dx: Math.round((d.yawDeg - aim.yawDeg) / yawPer), dy: Math.round(-(d.pitchDeg - aim.pitchDeg) / pitchPer) });
+    const shapes = new Set();
+    const countsTo = (d) => ({ dx: Math.round((d.yawDeg - aim.yawDeg) / yawPer()), dy: Math.round(-(d.pitchDeg - aim.pitchDeg) / pitchPer()) });
     /** Moves towards d by at most cap counts on the longer axis; true when the crosshair is on it afterwards. */
     const stepToward = (d, cap) => {
       const { dx, dy } = countsTo(d);
@@ -292,6 +295,7 @@ const SIMULATION = `(() => {
     let seenAt = null;
     let cardSince = null;
     let cardClicked = false;
+    let cardTitle = null;
     let moved = false;
     while (locked) {
       await frame();
@@ -305,17 +309,32 @@ const SIMULATION = `(() => {
         if (scene.arrow !== 0) stats.arrowFrames++;
       }
       if (edge && stats.edges[stats.edges.length - 1] !== edge.split(' · ')[0]) stats.edges.push(edge.split(' · ')[0]);
+      // Everything the edge of the stage ever said, with the counters taken out.
+      if (edge) {
+        const shape = (document.querySelector('.stage-edge')?.textContent ?? '').replace(/\\d+/g, '#');
+        if (!shapes.has(shape)) {
+          shapes.add(shape);
+          stats.edgeShapes.push(shape);
+        }
+      }
       if (options.until && edge.startsWith(options.until)) {
         stats.stoppedAt = edge;
         break;
       }
       if (card) {
         seenAt = null;
+        const title = card.querySelector('.stage-panel-title').firstElementChild.textContent;
+        // One card can follow another directly: the rest between two blocks, then the first card of the next block.
+        if (title !== cardTitle) {
+          cardTitle = title;
+          cardSince = null;
+          cardClicked = false;
+        }
         // Once clicked, the card is still in the page until the next frame is drawn.
         if (cardClicked) continue;
         if (cardSince === null) {
           cardSince = performance.now();
-          stats.cards.push(card.querySelector('.stage-panel-title').firstElementChild.textContent);
+          stats.cards.push(title);
           stats.cardTexts.push(card.innerText);
         }
         if (performance.now() - cardSince > 900) {
@@ -326,6 +345,7 @@ const SIMULATION = `(() => {
       }
       cardSince = null;
       cardClicked = false;
+      cardTitle = null;
       if (!scene) continue;
       const start = scene.targets.find((t) => t.kind === 'start');
       const target = scene.targets.find((t) => t.kind === 'target');
@@ -453,26 +473,52 @@ const blockResult = () =>
     };
   })()`);
 const practiceMessage = () => evaluate(`document.querySelector('[data-practice-message]')?.innerText ?? ''`);
-/** Records in the two block stores, read straight from IndexedDB. */
+/** Records in the block stores and the session store, read straight from IndexedDB. */
 const storedBlocks = () =>
   evaluate(`new Promise((resolve, reject) => {
     const open = indexedDB.open('sens-bulucu');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction(['blocks', 'blockEvents']);
+      const tx = db.transaction(['blocks', 'blockEvents', 'sessions']);
       const blocks = tx.objectStore('blocks').getAll();
       const events = tx.objectStore('blockEvents').getAll();
+      const sessions = tx.objectStore('sessions').getAll();
       tx.oncomplete = () => {
         db.close();
         resolve({
           version: db.version,
-          blocks: blocks.result.map((b) => ({ id: b.id, status: b.status, eventCount: b.eventCount, flick: b.flick.length, profileId: b.profileId, test: b.test, format: b.format, rule: b.movementStartRule })),
+          blocks: blocks.result.map((b) => ({
+            id: b.id, status: b.status, eventCount: b.eventCount, flick: b.flick.length, profileId: b.profileId, test: b.test, format: b.format, rule: b.movementStartRule,
+            kind: b.kind, sessionId: b.sessionId, sessionOrder: b.sessionOrder ?? null, sensitivity: b.sensitivity, timestampCheck: b.timestampCheck !== null,
+          })),
           events: events.result.map((e) => ({ t: e.t.length, dx: e.dx.constructor.name })),
+          sessions: sessions.result
+            .sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1))
+            .map((s) => ({ id: s.id, status: s.status, s0: s.s0, target: s.target, planned: s.planned, blockIds: s.blockIds, test: s.test, profileId: s.profileId })),
         });
       };
     };
   })`);
+/** The session card and the answer card of the session screen, as far as they are shown. */
+const sessionView = () =>
+  evaluate(`(() => {
+    const el = document.querySelector('[data-session-result]');
+    const answer = document.querySelector('[data-estimate-verdict]');
+    return {
+      session: el === null ? null : {
+        id: el.dataset.sessionResult,
+        status: el.dataset.sessionStatus,
+        rows: [...el.querySelectorAll('[data-session-row]')].map((tr) => ({ order: Number(tr.dataset.sessionRow), sens: Number(tr.dataset.rowSens), text: tr.innerText.replace(/\\s+/g, ' ') })),
+        text: el.innerText,
+      },
+      verdict: answer?.dataset.estimateVerdict ?? null,
+      headline: answer?.querySelector('[data-estimate-headline]')?.innerText ?? null,
+      subScores: [...document.querySelectorAll('[data-subscore]')].map((tr) => tr.innerText.replace(/\\s+/g, ' ')),
+      message: document.querySelector('[data-session-message]')?.innerText ?? '',
+      listed: [...document.querySelectorAll('.card select option')].map((o) => o.textContent),
+    };
+  })()`);
 const waitEdge = async (prefix, timeoutMs = 120000) => {
   const start = Date.now();
   for (;;) {
@@ -775,12 +821,12 @@ try {
   let stored = await storedBlocks();
   check(
     'blocks are stored with their mouse events, as 16-bit counts',
-    stored.version === 2 && stored.blocks.length === 3 && stored.events.length === 3 && stored.events.every((e, i) => e.dx === 'Int16Array' && e.t > 0) && stored.blocks.some((b) => b.status === 'completed' && b.flick >= 36),
+    stored.version === 3 && stored.blocks.length === 3 && stored.events.length === 3 && stored.events.every((e, i) => e.dx === 'Int16Array' && e.t > 0) && stored.blocks.some((b) => b.status === 'completed' && b.flick >= 36),
     JSON.stringify(stored),
   );
   check(
     'blocks recorded on the ?test-hooks page are marked as test blocks',
-    stored.blocks.every((b) => b.test === true && b.format === 2 && b.rule === 2),
+    stored.blocks.every((b) => b.test === true && b.format === 3 && b.rule === 2 && b.kind === 'practice' && b.sessionId === null),
     JSON.stringify(stored.blocks.map((b) => [b.test, b.format, b.rule])),
   );
 
@@ -831,6 +877,181 @@ try {
     const exportNote = await evaluate(`document.querySelector('[data-export-note]')?.innerText ?? ''`);
     check('the page says which file was written', exportedName !== null && exportNote.includes(exportedName), exportNote);
   }
+
+  // A search session (spec section 13): six blocks, each at a sensitivity the stage never names.
+  // A failure in here is reported and the run goes on with the checks that follow.
+  let sessionBlocks = 0;
+  try {
+    await clickButton('Oturum');
+    await sleep(600);
+    let view = await sessionView();
+    const s0Field = await evaluate(`document.querySelector('[data-session-s0]')?.value ?? null`);
+    check(
+      'the session screen offers the current sensitivity as S0 and has no result before the first session',
+      s0Field === String(SENS) && view.session === null && view.verdict === null && (await evaluate(`document.querySelector('[data-test-mode]') !== null`)),
+      `S0 field ${s0Field}`,
+    );
+    await clickButton('Oturumu başlat');
+    await waitRunning();
+    await shot('session-first-card');
+    const sessionStats = await sim('play({ follow: true })');
+    await waitIdle(8000);
+    await sleep(2500);
+    const blockCards = 'A. Isınma | B. Flick | C. Takip | C. Takip | C. Takip | D. Geniş dönüş';
+    check('the session runs six blocks with a rest between them', sessionStats.cards.join(' | ') === Array(6).fill(blockCards).join(' | Mola | '), sessionStats.cards.join(' | '));
+    view = await sessionView();
+    stored = await storedBlocks();
+    const played = stored.sessions[0] ?? null;
+    const own = stored.blocks.filter((b) => b.kind === 'session').sort((a, b) => a.sessionOrder - b.sessionOrder);
+    sessionBlocks = own.length;
+    const round3 = (v) => Math.round(v * 1000) / 1000;
+    check(
+      'the session is completed: S0 first and last, its two neighbours second and third, no other value twice',
+      view.session !== null &&
+        view.session.status === 'completed' &&
+        view.session.rows.length === 6 &&
+        played !== null &&
+        played.status === 'completed' &&
+        played.planned.length === 6 &&
+        played.planned[0] === SENS &&
+        played.planned[5] === SENS &&
+        JSON.stringify(played.planned.slice(1, 3).sort((a, b) => a - b)) === JSON.stringify([round3(SENS / 1.35), round3(SENS * 1.35)]) &&
+        new Set(played.planned).size === 5,
+      JSON.stringify(played?.planned),
+    );
+    check(
+      'once the session is over the result reveals the sensitivity of every block',
+      view.session !== null && played !== null && view.session.rows.every((row, i) => row.order === i && row.sens === played.planned[i]),
+      (view.session?.rows ?? []).map((row) => row.sens).join(' '),
+    );
+    const said = [...sessionStats.cardTexts, ...sessionStats.edgeShapes].join('\n');
+    const hidden = played === null ? [] : played.planned.filter((v) => v !== SENS).map(String);
+    check(
+      'blind test: the stage names the block and never the sensitivity',
+      played !== null &&
+        !/sens|çarpan|cm\/360/i.test(said) &&
+        hidden.every((v) => !said.includes(v)) &&
+        [1, 2, 3, 4, 5, 6].every((k) => said.includes(`Blok ${k} / 6`)) &&
+        sessionStats.edgeShapes.length > 0 &&
+        sessionStats.edgeShapes.every((shape) => shape.includes('Blok # / #')),
+      sessionStats.edgeShapes.slice(0, 4).join(' | '),
+    );
+    check('no text stands in the middle of the stage while a target of the session is shown', sessionStats.trialFrames > 15000 && sessionStats.centreTextFrames === 0, `${sessionStats.centreTextFrames} of ${sessionStats.trialFrames} frames`);
+    check(
+      'every block of the session is stored under it with its own mouse events; only the first one checks the timestamps',
+      played !== null &&
+        own.length === 6 &&
+        played.blockIds.join() === own.map((b) => b.id).join() &&
+        own.every((b, i) => b.sessionId === played.id && b.sensitivity === played.planned[i] && b.status === 'completed' && b.flick >= 36 && b.test === true && b.format === 3 && b.timestampCheck === (i === 0)) &&
+        stored.blocks.length === 9 &&
+        stored.events.length === 9 &&
+        played.test === true &&
+        played.target === null,
+      JSON.stringify(own.map((b) => [b.sessionOrder, b.sensitivity, b.status, b.eventCount])),
+    );
+    // Headless Chrome may draw late frames; a block marked for them is not scored, and then there may be too few for a curve.
+    const unscored = (view.session?.rows ?? []).filter((row) => row.text.includes('puanlanmadı')).length;
+    check(
+      'the answer is computed from the session, with every sub-score fitted on its own',
+      unscored === 0 ? ['keep', 'change', 'extend-up', 'extend-down'].includes(view.verdict) && view.subScores.length === 4 : view.verdict !== null,
+      `${view.verdict}: ${view.headline} (${unscored} block(s) not scored) | ${view.subScores.join(' | ')}`,
+    );
+    check(
+      'the session card shows the scores of every block and warns that one session can be off',
+      view.session !== null && view.session.text.includes('Oturum ortalamasına göre alt puanlar') && (await cardText('Sonuç')).includes(unscored === 0 ? 'Tek oturumun sonucu' : 'Tarayıcı testi'),
+      (view.session?.rows[0]?.text ?? '').slice(0, 160),
+    );
+    await shot('session-result');
+
+    await clickButton('Oturum raporunu kopyala');
+    await sleep(500);
+    const sessionReport = JSON.parse(await evaluate('navigator.clipboard.readText()'));
+    check(
+      'the session report is JSON with one row per block and the answer',
+      sessionReport.reportKind === 'session' && sessionReport.sessions.length === 1 && sessionReport.sessions[0].blocks.length === 6 && sessionReport.estimate.verdict === view.verdict && sessionReport.sessions[0].blocks.every((b) => b.diagnostics !== null),
+      `${sessionReport.sessions?.[0]?.blocks?.length} blocks, verdict ${sessionReport.estimate?.verdict}`,
+    );
+
+    if (downloadsSet) {
+      await clickButton('Oturumu dosyaya aktar');
+      let sessionFile = null;
+      for (let i = 0; i < 200 && sessionFile === null; i++) {
+        await sleep(100);
+        sessionFile = readdirSync(downloadDir).find((name) => name.startsWith('cs2-sens-oturum-') && name.endsWith('.json')) ?? null;
+      }
+      await sleep(1000);
+      const exportedSession = sessionFile === null ? null : JSON.parse(readFileSync(join(downloadDir, sessionFile), 'utf8'));
+      check(
+        'the session export is one local file with the six blocks and every one of their mouse events',
+        sessionFile !== null &&
+          /^cs2-sens-oturum-\d{8}-\d{6}-sens1\.1\.json$/.test(sessionFile) &&
+          exportedSession.exportKind === 'session-raw' &&
+          exportedSession.session.id === played?.id &&
+          exportedSession.blocks.length === 6 &&
+          exportedSession.blocks.every((part, i) => part.block.id === own[i].id && part.events.count === own[i].eventCount && part.events.t.length === part.events.count && part.block.tracking.length === 3),
+        sessionFile === null ? 'no file' : `${sessionFile}: ${exportedSession.blocks.map((part) => part.events.count).join(' / ')} events`,
+      );
+      const sessionNote = await evaluate(`document.querySelector('[data-session-export-note]')?.innerText ?? ''`);
+      check('the page says which session file was written', sessionFile !== null && sessionNote.includes(sessionFile), sessionNote);
+    }
+
+    // The number of a block opens that block's own result card.
+    await clickButton('2', 'Oturum ·');
+    await sleep(700);
+    block = await blockResult();
+    check(
+      'a block of the session can be opened: its own result card, at its own sensitivity',
+      block !== null && block.status === 'completed' && (block.flickTotal ?? '').startsWith('36 / 36') && played !== null && (await cardText('Blok sonucu')).includes(`sens ${played.planned[1]}`),
+      `${block?.status} | flick ${block?.flickTotal}`,
+    );
+
+    // A second session, left in the flick task of its second block: what was played is kept.
+    await clickButton('Oturumu başlat');
+    await waitRunning();
+    const cutStats = await sim(`play({ follow: true, until: 'B · Flick · Blok 2 / 6 · 5' })`);
+    await evaluate('document.exitPointerLock()');
+    await waitIdle(8000);
+    await sleep(2500);
+    view = await sessionView();
+    stored = await storedBlocks();
+    const cut = stored.sessions[1] ?? null;
+    const cutBlocks = cut === null ? [] : stored.blocks.filter((b) => b.sessionId === cut.id).sort((a, b) => a.sessionOrder - b.sessionOrder);
+    sessionBlocks += cutBlocks.length;
+    check(
+      'a session that is left keeps its finished block and the unfinished one as far as it got',
+      cutStats.stoppedAt !== null &&
+        cut !== null &&
+        cut.status === 'aborted' &&
+        cut.planned.length === 3 &&
+        cut.planned[0] === SENS &&
+        cut.blockIds.length === 2 &&
+        cutBlocks.map((b) => b.status).join() === 'completed,aborted' &&
+        view.message.includes('Oturum yarıda kesildi') &&
+        view.message.includes('2 blok saklandı'),
+      `${cut?.status} ${JSON.stringify(cut?.planned)} | ${view.message}`,
+    );
+    check(
+      'the session that was left is shown with its unfinished block marked as not scored, and both sessions are listed',
+      view.session !== null && view.session.id === cut?.id && view.session.status === 'aborted' && view.session.rows.length === 2 && view.session.rows[1].text.includes('puanlanmadı') && view.listed.length === 2,
+      `${view.session?.rows.map((row) => row.text.slice(-40)).join(' | ')} / ${view.listed.join(' | ')}`,
+    );
+    // The second session is planned around the estimate of the first, when the first gave one.
+    check(
+      'a later session is planned around the estimate so far',
+      cut !== null && (cut.target === null ? unscored > 0 || view.verdict === 'insufficient' : typeof cut.target === 'number' && cut.target > 0),
+      `T = ${cut?.target}`,
+    );
+    await shot('session-aborted');
+  } catch (error) {
+    check('session flow completed', false, error instanceof Error ? error.message : String(error));
+    await shot('session-failure').catch(() => undefined);
+    // Whatever state the session was left in, the checks that follow need an idle stage.
+    await evaluate('document.exitPointerLock()').catch(() => undefined);
+    await sleep(1500);
+    stored = await storedBlocks();
+    sessionBlocks = stored.blocks.filter((b) => b.kind === 'session').length;
+  }
+  const storedTotal = 3 + sessionBlocks;
   rmSync(downloadDir, { recursive: true, force: true });
   await clickButton('Kalibrasyon');
   await sleep(300);
@@ -980,11 +1201,19 @@ try {
   block = await blockResult();
   const listed = await evaluate(`[...document.querySelectorAll('.card select option')].map((o) => o.textContent)`);
   check(
-    'blocks survive a reload: the newest is shown and the earlier ones are listed',
+    'practice blocks survive a reload: the newest is shown and the earlier ones are listed; the blocks of a session are not among them',
     block !== null && block.status === 'completed' && (block.flickTotal ?? '').startsWith('36 / 36') && listed.length === 3,
     listed.join(' | '),
   );
   check('test blocks are labelled in the list', listed.every((text) => text.includes('· test')), listed.join(' | '));
+  await clickButton('Oturum');
+  await sleep(1500);
+  const reloaded = await sessionView();
+  check(
+    'sessions survive a reload: the last one is shown, both are listed and labelled as test sessions',
+    reloaded.session !== null && reloaded.session.status === 'aborted' && reloaded.listed.length === 2 && reloaded.listed.every((text) => text.includes('· test')),
+    reloaded.listed.join(' | '),
+  );
 
   // The same profile on a normally opened page: the blocks a script played are not among its results.
   await send('Page.navigate', { url });
@@ -1002,8 +1231,16 @@ try {
     !normalPage.result && normalPage.listed === 0 && !normalPage.banner && !normalPage.hooks,
     JSON.stringify(normalPage),
   );
+  await clickButton('Oturum');
+  await sleep(800);
+  const normalSession = await sessionView();
+  check(
+    'on a normally opened page the test sessions are not shown and enter no answer',
+    normalSession.session === null && normalSession.verdict === null && normalSession.listed.length === 0,
+    JSON.stringify({ session: normalSession.session?.id ?? null, verdict: normalSession.verdict, listed: normalSession.listed.length }),
+  );
   stored = await storedBlocks();
-  check('the test blocks themselves stay stored', stored.blocks.length === 3 && stored.events.length === 3);
+  check('the test blocks themselves stay stored', stored.blocks.length === storedTotal && stored.events.length === storedTotal, `${stored.blocks.length} of ${storedTotal}`);
   await send('Page.navigate', { url: pageUrl });
   await sleep(2000);
   await clickButton('Kalibrasyon');
@@ -1059,15 +1296,24 @@ try {
   await sleep(400);
   check('a new profile starts without blocks and with the practice block locked', (await blockResult()) === null && (await evaluate(`document.querySelector('[data-practice-blocked]') !== null`)));
   stored = await storedBlocks();
-  check('the blocks of the old profile are still stored', stored.blocks.length === 3 && new Set(stored.blocks.map((b) => b.profileId)).size === 1);
+  check('the blocks of the old profile are still stored', stored.blocks.length === storedTotal && new Set(stored.blocks.map((b) => b.profileId)).size === 1);
   await clickButton('Profili sil');
   await sleep(500);
   stored = await storedBlocks();
-  check('deleting the new profile leaves the old profile and its blocks', dialogs.length === 1 && stored.blocks.length === 3 && stored.events.length === 3, dialogs.join(' | '));
+  const sessionsBefore = stored.sessions.length;
+  check(
+    'deleting the new profile leaves the old profile with its blocks and sessions',
+    dialogs.length === 1 && stored.blocks.length === storedTotal && stored.events.length === storedTotal && stored.sessions.every((s) => s.profileId === stored.blocks[0]?.profileId),
+    dialogs.join(' | '),
+  );
   await clickButton('Profili sil');
   await sleep(500);
   stored = await storedBlocks();
-  check('deleting a profile removes its blocks and their mouse events', dialogs.length === 2 && dialogs[1].includes('bloklar') && stored.blocks.length === 0 && stored.events.length === 0, JSON.stringify(stored));
+  check(
+    'deleting a profile removes its sessions, its blocks and their mouse events',
+    dialogs.length === 2 && dialogs[1].includes('oturumlar') && dialogs[1].includes('bloklar') && stored.blocks.length === 0 && stored.events.length === 0 && stored.sessions.length === 0,
+    `${sessionsBefore} session(s) before; after: ${JSON.stringify(stored)}`,
+  );
   check('with no profile left the setup screen is shown', (await evaluate('document.body.innerText')).includes('Profili oluştur'));
   await createProfile();
 

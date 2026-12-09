@@ -196,14 +196,16 @@ export function BlockResult({ block, blocks }: { block: BlockRecord; blocks: Pic
               <thead>
                 <tr>
                   <th style={{ textAlign: 'left' }}>Tur</th>
-                  <th>Ortalama açısal hata</th>
-                  <th>Hedef üstünde kalma</th>
+                  <th>Kararlı izleme hatası</th>
+                  <th>Tüm turun hatası (bilgi)</th>
+                  <th>Hedef üstünde kalma (bilgi)</th>
                 </tr>
               </thead>
               <tbody>
                 {summary.tracking.rounds.map((round) => (
                   <tr key={round.round}>
                     <td style={{ textAlign: 'left' }}>{round.round + 1}</td>
+                    <td>{num(round.steadyErrorDeg, 2)}°</td>
                     <td>{num(round.meanErrorDeg, 2)}°</td>
                     <td>{pct(round.onTargetFraction)}</td>
                   </tr>
@@ -212,11 +214,16 @@ export function BlockResult({ block, blocks }: { block: BlockRecord; blocks: Pic
                   <td style={{ textAlign: 'left' }}>
                     <strong>Toplam</strong>
                   </td>
+                  <td data-track-steady>{num(summary.tracking.steadyErrorDeg, 2)}°</td>
                   <td>{num(summary.tracking.meanErrorDeg, 2)}°</td>
                   <td>{pct(summary.tracking.onTargetFraction)}</td>
                 </tr>
               </tbody>
             </table>
+            <p className="note">
+              Kararlı izleme: hedef yön değiştirdikten {TASKS.TRACK_SETTLE_MS} ms sonrası; ölçülen sürenin {pct(summary.tracking.steadyTimeShare)} kadarı. Yön
+              değişiminden sonraki ilk {TASKS.TRACK_SETTLE_MS} ms toplam hatanın {pct(summary.tracking.reversalErrorShare)} kadarını topladı.
+            </p>
           </>
         ) : null}
 
@@ -228,7 +235,8 @@ export function BlockResult({ block, blocks }: { block: BlockRecord; blocks: Pic
                 <tr>
                   <th style={{ textAlign: 'left' }}>Açı</th>
                   <th>Deneme</th>
-                  <th>Medyan süre (hareket başlangıcı → isabet)</th>
+                  <th>Medyan süre (hedef → isabet)</th>
+                  <th>Kalkış → isabet (bilgi)</th>
                 </tr>
               </thead>
               <tbody>
@@ -236,6 +244,7 @@ export function BlockResult({ block, blocks }: { block: BlockRecord; blocks: Pic
                   <tr key={a.angleDeg}>
                     <td style={{ textAlign: 'left' }}>{a.angleDeg}°</td>
                     <td>{a.trials}</td>
+                    <td>{ms(a.medianTotalMs)}</td>
                     <td>{ms(a.medianTurnMs)}</td>
                   </tr>
                 ))}
@@ -246,12 +255,14 @@ export function BlockResult({ block, blocks }: { block: BlockRecord; blocks: Pic
                   <td>
                     {summary.turns.trials} / {summary.turns.planned}
                   </td>
+                  <td data-turn-total>{ms(summary.turns.medianTotalMs)}</td>
                   <td>{ms(summary.turns.medianTurnMs)}</td>
                 </tr>
               </tbody>
             </table>
             <p className="note">
-              Iska atış: {summary.turns.misses}; atılan deneme: {withReasons(summary.turns.discarded, summary.turns.discardedBy)}.
+              Süre hedefin belirmesinden isabete kadardır; mouse’u kaldırıp yer açmak için geçen zaman da içindedir (medyan kalkış {ms(summary.turns.medianLaunchMs)}
+              ). Iska atış: {summary.turns.misses}; atılan deneme: {withReasons(summary.turns.discarded, summary.turns.discardedBy)}.
             </p>
           </>
         ) : null}
@@ -332,8 +343,10 @@ export function PracticeScreen({ profile, env, runner, blocks, testMode, onPatch
     blocks.listForProfile(profile.id, testMode).then(
       (found) => {
         if (cancelled) return;
-        setList(found);
-        setSelectedId(found[0]?.id ?? null);
+        // The blocks of a search session are shown on the session screen.
+        const own = found.filter((block) => block.kind !== 'session');
+        setList(own);
+        setSelectedId(own[0]?.id ?? null);
       },
       (error: unknown) => {
         if (!cancelled) setMessage(`Kayıtlı bloklar okunamadı: ${errorText(error)}`);

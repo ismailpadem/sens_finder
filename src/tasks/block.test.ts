@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TASKS } from '../config';
 import { EventLog } from '../input/inputCore';
-import { BlockStep, packEvents } from './block';
+import { BlockStep, packEvents, planSessionTasks } from './block';
 import { buildBlockReport } from './report';
 import { blockValidity, PLANNED, summarizeBlock } from './summary';
 import { play, playBlock, Sim } from './testSim';
@@ -148,6 +148,32 @@ describe('block', () => {
     expect(summary.turns.byAngle.map((a) => a.trials)).toEqual([2, 2, 2]);
     expect(summary.turns.byAngle[2]!.medianTurnMs!).toBeGreaterThan(summary.turns.byAngle[0]!.medianTurnMs!);
     expect(PLANNED).toEqual({ flick: 36, tracking: 3, turns: 6 });
+  });
+});
+
+describe('the tasks of a session', () => {
+  const flickOf = (seed: number, tasks = planSessionTasks(99)): string[] => {
+    const { step, sim } = playBlock({}, { seed, tasks });
+    return step.result(sim.core)!.flick.map((t) => `${t.conditionId}/${t.distanceDeg.toFixed(6)}/${Math.abs(t.slopeDeg).toFixed(6)}`);
+  };
+
+  it('are fixed by the session seed', () => {
+    const tasks = planSessionTasks(99);
+    expect(planSessionTasks(99)).toEqual(tasks);
+    expect(planSessionTasks(100).flick).not.toEqual(tasks.flick);
+    expect(planSessionTasks(100).track).not.toEqual(tasks.track);
+    expect(tasks.flick).toHaveLength(36);
+    expect(tasks.track).toHaveLength(TASKS.TRACK_ROUNDS);
+  });
+
+  it('give two blocks the same flick targets in another order; a block that stands alone draws its own', () => {
+    const a = flickOf(1);
+    const b = flickOf(2);
+    expect(a).not.toEqual(b);
+    expect(a.slice().sort()).toEqual(b.slice().sort());
+    const { step, sim } = playBlock({}, { seed: 1 });
+    const alone = step.result(sim.core)!.flick.map((t) => `${t.conditionId}/${t.distanceDeg.toFixed(6)}/${Math.abs(t.slopeDeg).toFixed(6)}`);
+    expect(alone.slice().sort()).not.toEqual(a.slice().sort());
   });
 });
 

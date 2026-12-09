@@ -1,0 +1,176 @@
+/**
+ * From stored sessions and blocks to what the session screen shows: the input of the estimate,
+ * one row per block, and the copyable report. Nothing here is stored; all of it is computed
+ * from the raw records each time.
+ */
+import { SCORING, SEARCH } from '../config';
+import { cmPer360 } from '../core/math';
+import { median, roundTo } from '../core/stats';
+import type { BlockDiagnostics } from '../scoring/diagnostics';
+import type { SubScores } from '../scoring/scores';
+import { isScorable, unitsOf } from '../scoring/units';
+import { sensNotes, type Estimate, type SensNotes, type SessionInput } from '../search/estimate';
+import type { BlockRecord } from '../storage/blocks';
+import type { SessionRecord } from '../storage/sessions';
+import { summarizeBlock, type SuspectReason } from '../tasks/summary';
+import type { BlockStatus } from '../tasks/types';
+
+/** The local calendar day of a wall-clock time, 'YYYY-MM-DD'. */
+export function localDay(iso: string): string {
+  const date = new Date(iso);
+  const two = (value: number): string => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
+/** The blocks of a session in the order they were played. */
+export function blocksOf(session: Pick<SessionRecord, 'id'>, blocks: readonly BlockRecord[]): BlockRecord[] {
+  return blocks.filter((block) => block.sessionId === session.id).sort((a, b) => (a.sessionOrder ?? 0) - (b.sessionOrder ?? 0));
+}
+
+/** What the estimate is computed from: every session, oldest first, with its blocks that may be scored. */
+export function sessionInputs(sessions: readonly SessionRecord[], blocks: readonly BlockRecord[]): SessionInput[] {
+  return sessions
+    .slice()
+    .sort((a, b) => (a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : 0))
+    .map((session) => ({
+      id: session.id,
+      day: localDay(session.startedAt),
+      s0: session.s0,
+      blocks: blocksOf(session, blocks)
+        .filter((block) => isScorable(block.validity))
+        .map((block) => ({ order: block.sessionOrder ?? 0, sensitivity: block.sensitivity, units: unitsOf(block) })),
+    }));
+}
+
+/** One block of a session as the result table shows it. */
+export interface BlockRow {
+  id: string;
+  order: number;
+  sensitivity: number;
+  cmPer360: number;
+  status: BlockStatus;
+  /** False when the block was not measured properly: it has no scores. */
+  scorable: boolean;
+  reasons: SuspectReason[];
+  scores: SubScores | null;
+  /** Composite within its session, and the same with the session's trend taken out, relative to the curve's best point. */
+  composite: number | null;
+  adjusted: number | null;
+  fitted: number | null;
+  /** Did the block enter the fit? */
+  used: boolean;
+  hitRate: number | null;
+  /** Flick: medians from the launch to the shot and from the target to the shot. */
+  medianMoveMs: number | null;
+  medianTotalMs: number | null;
+  /** Tracking: steady following (scored), and the whole scored part (information). */
+  steadyErrorDeg: number | null;
+  wholeErrorDeg: number | null;
+  /** Wide turn: median from the target to the hit. */
+  turnMs: number | null;
+  /** Flick trials that count; among them those with an uncertain launch; trials left out of the score for a flag. */
+  flickTrials: number;
+  noisy: number;
+  flagged: number;
+  discarded: number;
+}
+
+export function blockRows(session: Pick<SessionRecord, 'id'>, blocks: readonly BlockRecord[], result: Estimate | null): BlockRow[] {
+  return blocksOf(session, blocks).map((block) => {
+    const order = block.sessionOrder ?? 0;
+    const summary = summarizeBlock(block);
+    const scorable = isScorable(block.validity);
+    const units = scorable ? unitsOf(block) : null;
+    const point = result?.points.find((p) => p.sessionId === session.id && p.order === order) ?? null;
+    return {
+      id: block.id,
+      order,
+      sensitivity: block.sensitivity,
+      cmPer360: cmPer360(block.declaredDpi, block.sensitivity, block.mYaw),
+      status: block.status,
+      scorable,
+      reasons: block.validity.reasons,
+      scores: point?.scores ?? null,
+      composite: point?.composite ?? null,
+      adjusted: point?.adjusted ?? null,
+      fitted: point?.fitted ?? null,
+      used: point?.used ?? false,
+      hitRate: summary.flick.hitRate,
+      medianMoveMs: summary.flick.medianMovementMs,
+      medianTotalMs: units ? median(units.flick.map((unit) => unit.totalMs)) : null,
+      steadyErrorDeg: summary.tracking.steadyErrorDeg,
+      wholeErrorDeg: summary.tracking.meanErrorDeg,
+      turnMs: summary.turns.medianTotalMs,
+      flickTrials: summary.flick.trials,
+      noisy: summary.flick.noisy,
+      flagged: units ? units.flagged.flick + units.flagged.track + units.flagged.turn : 0,
+      discarded: summary.discards.discarded,
+    };
+  });
+}
+
+export interface ProfileHardware {
+  dpi: number;
+  mYaw: number;
+  mousepadWidthCm: number;
+}
+
+/** Notes for the sensitivity an estimate points at: the recommendation, or the end of the range it asks to go beyond. */
+export function notesFor(result: Estimate, hardware: ProfileHardware): SensNotes | null {
+  const sens = result.recommended ?? result.target?.sens ?? null;
+  return sens === null ? null : sensNotes(sens, hardware);
+}
+
+export const SESSION_REPORT_FORMAT = 1;
+
+const rounded = (_key: string, value: unknown): unknown => (typeof value === 'number' && Number.isFinite(value) ? roundTo(value, 5) : value);
+
+/**
+ * "Oturum raporunu kopyala": the sessions with one row per block, and the answer computed from
+ * all of them. No trial rows and no mouse reports: those are in the raw export.
+ * @param diagnostics per block id, for the blocks whose mouse reports were read
+ */
+export function buildSessionReport(
+  sessions: readonly SessionRecord[],
+  blocks: readonly BlockRecord[],
+  result: Estimate,
+  hardware: ProfileHardware,
+  diagnostics: ReadonlyMap<string, BlockDiagnostics>,
+  generatedAt: string,
+): string {
+  const { points, fit, ...answer } = result;
+  const report = {
+    tool: 'cs2-sens-bulucu',
+    reportKind: 'session',
+    reportFormat: SESSION_REPORT_FORMAT,
+    generatedAt,
+    hardware,
+    constants: {
+      weights: SCORING.WEIGHTS,
+      unscoredReasons: SCORING.UNSCORED_REASONS,
+      steps: [SEARCH.STEP, SEARCH.FINE_STEP, SEARCH.FAR_STEP],
+      bootstrapRepeats: SEARCH.BOOTSTRAP_REPEATS,
+      interval: SEARCH.INTERVAL,
+      minGain: SEARCH.MIN_GAIN,
+    },
+    sessions: sessions.map((session) => ({
+      id: session.id,
+      startedAt: session.startedAt,
+      endedAt: session.endedAt,
+      day: localDay(session.startedAt),
+      status: session.status,
+      s0: session.s0,
+      target: session.target,
+      planned: session.planned,
+      test: session.test,
+      blocks: blockRows(session, blocks, result).map((row) => ({ ...row, diagnostics: diagnostics.get(row.id) ?? null })),
+    })),
+    estimate: {
+      ...answer,
+      fit,
+      notes: notesFor(result, hardware),
+      fittedBlocks: points.filter((point) => point.used).length,
+    },
+  };
+  return JSON.stringify(report, rounded, 1);
+}

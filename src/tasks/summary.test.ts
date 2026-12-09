@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { TASKS } from '../config';
+import { median } from '../core/stats';
 import { blockValidity, PLANNED, summarizeBlock } from './summary';
 import { playBlock } from './testSim';
+import { reversalShare } from './trackingError';
 import type { BlockResult, DiscardReason, FlickTrialRecord, TurnTrialRecord } from './types';
 
 let played: BlockResult | null = null;
@@ -92,5 +94,40 @@ describe('reaction times of a block', () => {
     expect(summary.flick.minReactionMs).toBe(Math.min(...reactions));
     expect(summary.flick.minReactionMs!).toBeGreaterThanOrEqual(TASKS.MIN_REACTION_MS);
     expect(summarizeBlock({ ...block, flick: [] }).flick.minReactionMs).toBeNull();
+  });
+});
+
+describe('the figures the tracking and turn scores are computed from', () => {
+  it('separates steady following from the time just after a reversal', () => {
+    const block = base();
+    const { tracking } = summarizeBlock(block);
+    const share = reversalShare(block.tracking, TASKS.TRACK_SETTLE_MS);
+    expect(tracking.steadyErrorDeg).toBe(share.meanErrorOutsideDeg);
+    expect(tracking.steadyTimeShare!).toBeCloseTo(share.outsideMs / (share.insideMs + share.outsideMs), 12);
+    expect(tracking.reversalErrorShare).toBe(share.errorShare);
+    // With legs of 0.6 to 1.6 s, well over a third of the scored time is steady following.
+    expect(tracking.steadyTimeShare!).toBeGreaterThan(0.35);
+    expect(tracking.steadyTimeShare!).toBeLessThan(0.9);
+    // The whole scored part is the two parts together, weighted by their time.
+    const whole = (share.meanErrorOutsideDeg! * share.outsideMs + share.meanErrorInsideDeg! * share.insideMs) / (share.insideMs + share.outsideMs);
+    expect(tracking.meanErrorDeg!).toBeCloseTo(whole, 9);
+    expect(tracking.rounds).toHaveLength(TASKS.TRACK_ROUNDS);
+    for (const round of tracking.rounds) expect(round.steadyErrorDeg!).toBeGreaterThan(0);
+    expect(summarizeBlock({ ...block, tracking: [] }).tracking.steadyErrorDeg).toBeNull();
+  });
+
+  it('times a wide turn from the appearance of the target: the time before the launch is part of it', () => {
+    const block = base();
+    const { turns } = summarizeBlock(block);
+    for (const trial of block.turns) expect(trial.hitT! - trial.onsetT).toBeCloseTo(trial.reactionMs! + trial.turnMs!, 6);
+    expect(turns.medianTotalMs).toBe(median(block.turns.map((trial) => trial.hitT! - trial.onsetT)));
+    expect(turns.medianLaunchMs).toBe(median(block.turns.map((trial) => trial.reactionMs!)));
+    expect(turns.medianLaunchMs!).toBeGreaterThanOrEqual(TASKS.MIN_REACTION_MS);
+    expect(turns.medianTotalMs!).toBeGreaterThan(turns.medianTurnMs!);
+    expect(turns.byAngle.map((angle) => angle.angleDeg)).toEqual([90, 135, 180]);
+    expect(turns.byAngle[2]!.medianTotalMs!).toBeGreaterThan(turns.byAngle[0]!.medianTotalMs!);
+    // A turn that was discarded, or never hit, has no total time.
+    const open = { ...block.turns[0]!, hitT: null, turnMs: null };
+    expect(summarizeBlock({ ...block, turns: [open] }).turns.medianTotalMs).toBeNull();
   });
 });

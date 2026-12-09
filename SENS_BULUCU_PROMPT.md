@@ -190,16 +190,17 @@ Her görevden önce ekranın ortasında yönerge kartı çıkar; tıklayınca g�
 
 **C. Takip** — 3 tur, her biri 12 saniye.
 
-- 2.29° çaplı hedef ufuk hizasında sağa sola hareket eder. Açısal hız 12–27°/s (215–250 birim/s koşan bir oyuncunun 500–1000 birim uzaktan görünümü). 0.4–1.2 saniyede bir rastgele yön değişimi, dönüşte kısa yavaşlama.
-- Yön her seferinde tersine döner; dönüşte hız 150 ms içinde doğrusal değişir. Hedef, turun başladığı yerden ±40°'den fazla uzaklaşmaz: sınıra yaklaşınca o bacak önce kısalır, sonra yavaşlar, ama 0.4 saniyenin ve 12°/s'nin altına inmez. Tur, baktığım yerde başlar.
+- 2.29° çaplı hedef ufuk hizasında sağa sola hareket eder. Açısal hız 12–27°/s (215–250 birim/s koşan bir oyuncunun 500–1000 birim uzaktan görünümü). 0.6–1.6 saniyede bir rastgele yön değişimi, dönüşte kısa yavaşlama.
+- Yön her seferinde tersine döner; dönüşte hız 150 ms içinde doğrusal değişir. Tur, baktığım yerde başlar. Hedef, turun başladığı yerden ±40°'den fazla uzaklaşmaz. Bunun için bacaklar kısaltılmaz ya da yavaşlatılmaz, çünkü bir oturumun blokları aynı bacak kümesini kullanır (Bölüm 13); bacakların sırası, hedef ±40° içinde kalana kadar yeniden karıştırılır. (Bu yöntem Faz 4'te geldi; onayım bekleniyor, `FAZ4_RAPOR.md`.)
 - Her turun ilk 2 saniyesi puansız.
-- Ölçüm: ortalama açısal hata ve nişangâhın hedef üstünde kaldığı sürenin oranı.
-- Bacak süresi (0.4–1.2 s) ilk gerçek bloktan sonra sorgulandı; karar Bölüm 15'teki hesaba bağlı.
+- Ölçüm: ortalama açısal hata ve nişangâhın hedef üstünde kaldığı sürenin oranı. Puan, yön değişiminden 400 ms sonrasındaki kararlı izleme hatasından hesaplanır (Bölüm 12); tüm turun hatası bilgi olarak gösterilir. Ham örnekler olduğu gibi saklanır.
+- Bacak süresi önce 0.4–1.2 s idi. İki gerçek blokta (9 Aralık 2026) yön değişiminden sonraki ilk 400 ms sürenin %49–51'ini ama hatanın %61–67'sini taşıdı; o pencerede ortalama hata 2.4–2.8°, dışında 1.5°, tepe 100–300 ms arasındaydı. Görev izlemeden çok tepkiyi ölçüyordu. Bu yüzden bacak süresi 0.6–1.6 s oldu ve puan kararlı izlemeden hesaplanıyor.
 
 **D. Geniş dönüş** — 6 deneme.
 
 - Hedef 90°, 135° ya da 180° yanda ya da arkada, ufuk hizasında belirir (her açı bir sağ bir sol). Ekrandaki ok yönü gösterir. Hedef çapı 4.59°.
-- Ölçüm: hareket başlangıcından (kalkış) isabete kadar geçen süre. Iska denemeyi bitirmez.
+- Ölçüm: hedefin belirmesinden isabete kadar geçen süre; kalkıştan önceki bekleme de içindedir. Iska denemeyi bitirmez.
+- Neden kalkıştan değil: ikinci gerçek blokta sola dönüşlerde kalkış 681–799 ms'de, sağa dönüşlerde 367–385 ms'deydi ve kalkıştan önce mouse neredeyse hiç sayım göndermedi (0.1–0.2 cm). O süre büyük olasılıkla mouse'u kaldırıp yer açmaya gidiyor. Düşük sens'in dönüşteki gerçek bedeli budur; puana girer. Kalkıştan isabete kadar geçen süre ve kalkış süresi ayrıca kaydedilir, bilgi olarak gösterilir.
 - Flick'teki 300–700 ms bekleme, kalkış tanımı ve 100 ms kuralı burada da geçerlidir. Süre sınırı 10 saniyedir.
 - Bir sonraki başlangıç noktası baktığım yere konur; geri dönmem gerekmez. Dönüşler bir yönde üst üste gelebilir (en çok 405°). Bu yüzden yönerge kartı şunu da yazar: "Her denemeden önce mouse'u mousepad'in ortasına al."
 - Ok nişangâhın üstünde, ekran yüksekliğinin %16'sı kadar yukarıda durur; hedef nişangâha 30°'den yakınken gizlenir.
@@ -255,11 +256,11 @@ Flick puanı iki süreyle de hesaplanır: MT olarak hareket süresi (kalkış �
 
 Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış da, isabetli ama yavaş atış da puanı düşürür. ISO'daki standart sapma yerine RMS kullanılır; böylece sürekli aşma ya da kısa kalma da hataya dahil olur. Açı farkları için yaw ve pitch farklarını düzlem koordinatı say; hedefler ufka yakın olduğu için yeterlidir.
 
-**Takip puanı:** `1 / ortalama açısal hata`.
+**Takip puanı:** `1 / kararlı izleme hatası`. Kararlı izleme hatası, yön değişiminden en az 400 ms sonraki örneklerin süreyle ağırlıklı ortalama açısal hatasıdır (derece). Tüm turun ortalama hatası puana girmez; bilgi olarak gösterilir.
 
-**Dönüş puanı:** `1 / medyan süre`.
+**Dönüş puanı:** `1 / medyan süre`. Süre, hedefin belirmesinden isabete kadardır (saniye); kalkıştan isabete kadar değil (Bölüm 11, D).
 
-**Blok bileşik puanı:** her alt puan, o oturumdaki blokların ortalamasına bölünerek 1.0 çevresine getirilir, sonra ağırlıklı toplanır. Varsayılan ağırlıklar: flick 0.70, takip 0.20, dönüş 0.10. Ayarlardan değiştirilebilir.
+**Blok bileşik puanı:** her alt puan, o oturumdaki blokların ortalamasına bölünerek 1.0 çevresine getirilir, sonra ağırlıklı toplanır. Varsayılan ağırlıklar: flick 0.70, takip 0.20, dönüş 0.10. Ayarlardan değiştirilebilir. Ağırlıklar ilk gerçek oturumdan sonra gözden geçirilecek; o yüzden sonuç her alt puanın sens'e göre değişimini ayrı ayrı gösterir (Bölüm 14).
 
 **Tanılayıcı ölçümler** (puana girmez, sonuçta gösterilir):
 
@@ -329,6 +330,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - eDPI, cm/360 (beyan edilen DPI'a göre; not olarak yazılır) ve aynı hızın 400, 800, 1600 DPI karşılıkları.
 - Puan–sens grafiği: ölçülen bloklar nokta olarak, uydurulan eğri, belirsizlik bandı, mevcut sens ve profesyonellerin orta bandı (704–960 eDPI) işaretli.
 - Blok tablosu: sens, throughput, isabet oranı, medyan süre, takip hatası, dönüş süresi, aşma ya da kısa kalma, düzeltme sayısı.
+- Her alt puanın (flick, takip, dönüş) sens'e göre değişimi ayrı ayrı.
 - Kopyalanabilir konsol komutu, örneğin `sensitivity 1.23`.
 - Açık uyarılar: tek oturum ±%10–15 oynayabilir; tarayıcı testi sekmeyi (recoil), hareketi ve oyunun kendi gecikmesini ölçmez.
 
@@ -374,11 +376,12 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - [ ] **Dur.** Deneme bloğunu oynayıp görev akışını onaylayacağım; puanlama onun üstüne kurulur.
 - [ ] Durak sonrası: kalkış tanımı, ham blok dışa aktarma, atılan deneme sayımları, test bloğu işareti, hedef rengi (Bölüm 8, 11, 12). **Dur.** İlk bloğu dışa aktarıp `faz3/` klasörüne koyacağım, sonra yeni bir blok oynayıp onu da aktaracağım.
 - [ ] Kalkış tanımını bu iki bloğun gerçek verisiyle ayarla, dosyaları birim testlerine fikstür yap. Bölüm 12'deki kabul ölçütleri iki blokta da geçiyorsa Faz 4'e başla; geçmiyorsa raporla. (9 Aralık 2026: geçti; sabitler değişmedi.)
-- [ ] Takip: kayıtlı örneklerden, hatanın ne kadarının yön değişiminden sonraki ilk 400 ms'de biriktiğini hesapla. Pay %60'ı aşıyorsa görev izlemeyi değil tepkiyi ölçüyor demektir; o zaman bacak süresini uzatmayı (örneğin 0.6–1.6 s) öner. Karar bende.
+- [ ] Takip: kayıtlı örneklerden, hatanın ne kadarının yön değişiminden sonraki ilk 400 ms'de biriktiğini hesapla. Pay %60'ı aşıyorsa görev izlemeyi değil tepkiyi ölçüyor demektir; o zaman bacak süresini uzatmayı (örneğin 0.6–1.6 s) öner. Karar bende. (9 Aralık 2026: pay %61–67 çıktı. Karar: bacak süresi 0.6–1.6 s, puan kararlı izleme hatasından; Bölüm 11 ve 12.)
 
 **Faz 4 — Puanlama ve arama**
 
-- [ ] Puanlama fonksiyonları (Bölüm 12) ve sentetik veriyle birim testleri. Flick puanı iki süreyle; atılan ve işaretli denemeler Bölüm 12'deki kurallarla puan dışında.
+- [ ] Puanlama fonksiyonları (Bölüm 12) ve sentetik veriyle birim testleri. Flick puanı iki süreyle; atılan ve işaretli denemeler Bölüm 12'deki kurallarla puan dışında. Dönüş süresi hedefin belirmesinden; takip puanı kararlı izleme hatasından.
+- [ ] Oturum sonucu her alt puanın sens'e göre değişimini ayrı ayrı gösterir; ağırlıklar ilk gerçek oturumdan sonra gözden geçirilir.
 - [ ] Bir oturumdaki bloklar eşit zorlukta (Bölüm 13).
 - [ ] Oturum protokolü, kör test, molalar (Bölüm 13).
 - [ ] Eğri uydurma, bootstrap, karar kuralları.
