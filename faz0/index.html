@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS2 Sens Bulucu — Faz 0 Tanılama</title>
+<style>
+  :root { color-scheme: dark; --bg:#101214; --card:#181b1f; --line:#2b3037; --tx:#e7e9ea; --mut:#98a2ad; --ok:#46c28a; --warn:#e2a93b; --bad:#ef6461; --acc:#6aa9ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--tx); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+  header, main { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
+  header { padding-top: 28px; }
+  main { padding-bottom: 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; font-weight: 600; }
+  h2 { font-size: 17px; margin: 0 0 10px; font-weight: 600; }
+  p { margin: 0 0 10px; }
+  .mut { color: var(--mut); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 16px 0; }
+  ol { margin: 0; padding-left: 22px; }
+  li { margin: 3px 0; }
+  button { font: inherit; font-weight: 600; color: #0b0d0f; background: var(--acc); border: 0; border-radius: 7px; padding: 9px 16px; cursor: pointer; margin: 4px 8px 4px 0; }
+  button.sec { background: #2b3037; color: var(--tx); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  input[type=number] { font: inherit; width: 110px; background: #0f1113; color: var(--tx); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin-left: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 10px 0; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 5px 12px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--mut); font-weight: 500; }
+  table.kv th { width: 300px; }
+  table.grid th, table.grid td { text-align: right; white-space: nowrap; }
+  table.grid th:first-child, table.grid td:first-child { text-align: left; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .note { border-left: 3px solid var(--warn); padding: 7px 12px; margin: 10px 0; background: #201c12; border-radius: 0 6px 6px 0; }
+  .note.bad { border-color: var(--bad); background: #241616; }
+  .note.ok { border-color: var(--ok); background: #13211b; }
+  #stage { position: relative; height: 340px; background: #0b0d0f; border-radius: 8px; overflow: hidden; user-select: none; }
+  #stage:fullscreen { height: 100vh; width: 100vw; border-radius: 0; }
+  #cv { display: block; width: 100%; height: 100%; }
+  #hud { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; pointer-events: none; font-size: 18px; text-shadow: 0 1px 3px #000; }
+  #hud .big { font-size: 26px; font-weight: 600; margin-bottom: 6px; }
+  textarea { width: 100%; height: 170px; background: #0f1113; color: var(--mut); border: 1px solid var(--line); border-radius: 6px; font: 12px/1.4 Consolas, monospace; padding: 8px; margin-top: 10px; }
+  code { font-family: Consolas, monospace; background: #0f1113; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CS2 Sens Bulucu — Faz 0 Tanılama</h1>
+  <p class="mut">Bu sayfa yalnızca ölçüm yapar. Hiçbir veri bilgisayarından çıkmaz. CS2 kapalıyken kullan.</p>
+</header>
+<main>
+  <noscript><div class="note bad">Bu sayfa JavaScript gerektirir.</div></noscript>
+
+  <section class="card">
+    <h2>Nasıl yapılır</h2>
+    <ol>
+      <li>Bu pencereyi <b>Samsung G4</b> monitöre taşı ve büyüt. Sayfa yakınlaştırması %100 olsun (<code>Ctrl+0</code>).</li>
+      <li>Oyun oynadığın <b>mouse</b>'u kullan (dokunmatik yüzeyi değil). Yanına bir cetvel al.</li>
+      <li>Sırayla 1, 2 ve 3 numaralı testleri yap. Test 2'yi iki kez yap: önce normal haliyle, sonra karşılaştırma kutusu işaretliyken.</li>
+      <li>En altta <b>Raporu kopyala</b>'ya bas ve çıkan metni Claude'a yapıştır.</li>
+      <li>Bu pencereyi kapat, aynı adımları diğer tarayıcıda tekrarla.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Otomatik tespitler</h2>
+    <div id="envOut" class="mut">Ölçülüyor…</div>
+  </section>
+
+  <section class="card" id="stageCard">
+    <div id="stage"><canvas id="cv"></canvas><div id="hud"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>1 · Ham kilit ve olay sayacı</h2>
+    <p>Düğmeye basınca imleç kilitlenir. Mouse'u <b>10 saniye boyunca durmadan, hızlı daireler çizerek</b> oynat. Süre dolunca test kendiliğinden biter.</p>
+    <div class="row">
+      <label>Mouse yazılımında ayarlı polling rate (Hz), biliyorsan
+        <input id="inPoll" type="number" min="100" max="8000" step="1" placeholder="örn. 1000"></label>
+    </div>
+    <button id="btnFree">Testi başlat</button>
+    <div id="freeOut"></div>
+  </section>
+
+  <section class="card">
+    <h2>2 · Cetvel testi (gerçek DPI)</h2>
+    <p>Mouse'un bir kenarını cetvelin 0 çizgisine hizala. <b>Sol tuşa bas ve basılı tut</b>, mouse'u düz bir çizgide aşağıdaki mesafe kadar sağa kaydır, <b>tuşu bırak</b>. Üç kez tekrarla. Kaydırırken ekrana değil cetvele bak; sonuçlar üçüncü tekrardan sonra gösterilir.</p>
+    <div class="row">
+      <label>Mouse yazılımında ayarlı DPI
+        <input id="inDpi" type="number" min="50" max="64000" step="1" placeholder="örn. 800"></label>
+      <label>Mesafe (cm)
+        <input id="inCm" type="number" min="2" max="60" step="0.1" value="10"></label>
+    </div>
+    <div class="row">
+      <label><input id="inNormal" type="checkbox"> Karşılaştırma ölçümü: ham olmayan (normal) kilitle ölç. Ham ölçüm bitince bu kutuyu işaretle ve testi bir kez daha yap. İki sonucun farklı çıkması, ham kilidin Windows imleç ayarlarını gerçekten devre dışı bıraktığını gösterir.</label>
+    </div>
+    <button id="btnRuler">Cetvel testini başlat</button>
+    <div id="rulerOut"></div>
+  </section>
+
+  <section class="card">
+    <h2>3 · Kare hızı</h2>
+    <p>Beş saniye boyunca kare aralıklarını ölçer. Ölçüm sırasında mouse'a dokunma. Tam ekran ölçümü asıl olandır.</p>
+    <button id="btnFsFrames">Tam ekranda ölç (5 sn)</button>
+    <button id="btnWinFrames" class="sec">Pencerede ölç (5 sn)</button>
+    <div id="framesOut"></div>
+  </section>
+
+  <section class="card">
+    <h2>4 · Rapor</h2>
+    <div id="summaryOut"></div>
+    <button id="btnCopy">Raporu kopyala</button>
+    <span id="copyMsg" class="mut"></span>
+    <textarea id="reportText" readonly aria-label="Rapor (JSON)" placeholder="Rapor burada görünecek."></textarea>
+  </section>
+
+  <pre id="selftestOut" hidden></pre>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+// ---------------------------------------------------------------- helpers
+const $ = (id) => document.getElementById(id);
+const num = (a, b) => a - b;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function round(v, d = 3) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return null;
+  const k = Math.pow(10, d);
+  return Math.round(v * k) / k;
+}
+function fx(v, d = 2) { return (v === null || v === undefined || !Number.isFinite(v)) ? '—' : Number(v).toFixed(d); }
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function mean(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; }
+function pick(sorted, p) {
+  if (!sorted.length) return null;
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))))];
+}
+function mod(a, n) { return ((a % n) + n) % n; }
+function kv(rows) {
+  return '<table class="kv">' + rows.map((r) =>
+    `<tr><th>${r[0]}</th><td class="${r[2] || ''}">${r[1]}</td></tr>`).join('') + '</table>';
+}
+
+// Largest grid step (ms) that at least 98% of the values sit on. 0 = finer than 1 µs.
+const QUANTA = [16, 8, 4, 2, 1, 0.5, 0.25, 0.2, 0.125, 0.1, 0.05, 0.02, 0.01, 0.005, 0.001];
+function estimateQuantum(values) {
+  if (!values || values.length < 20) return null;
+  for (const q of QUANTA) {
+    let ok = 0;
+    for (const v of values) { const r = v / q; if (Math.abs(r - Math.round(r)) < 0.02) ok++; }
+    if (ok / values.length >= 0.98) return q;
+  }
+  return 0;
+}
+
+function measureNowResolution(budgetMs = 150, maxChanges = 600) {
+  const values = [];
+  let prev = performance.now();
+  const t0 = prev;
+  let calls = 0;
+  while (values.length < maxChanges) {
+    const t = performance.now();
+    calls++;
+    if (t !== prev) { values.push(t); prev = t; }
+    if (t - t0 > budgetMs) break;
+  }
+  const deltas = [];
+  for (let i = 1; i < values.length; i++) deltas.push(values[i] - values[i - 1]);
+  deltas.sort(num);
+  return {
+    crossOriginIsolated: !!self.crossOriginIsolated,
+    samples: values.length,
+    calls,
+    minDeltaMs: deltas.length ? round(deltas[0], 5) : null,
+    medianDeltaMs: deltas.length ? round(deltas[deltas.length >> 1], 5) : null,
+    quantumMs: estimateQuantum(values),
+  };
+}
+
+// ------------------------------------------- non-isolated baseline, then redirect
+// "/" is served without isolation headers, "/izole/" with them. Opening "/" measures the
+// timer once without isolation, stores it, and moves on to the isolated page.
+const params = new URLSearchParams(location.search);
+const isHttp = /^https?:$/.test(location.protocol);
+const LS_KEY = 'sensbulucu.faz0.timerNonIsolated';
+if (isHttp && !location.pathname.startsWith('/izole') && !params.has('normal')) {
+  try {
+    const base = measureNowResolution();
+    base.at = new Date().toISOString();
+    localStorage.setItem(LS_KEY, JSON.stringify(base));
+  } catch (e) { /* storage blocked: baseline simply stays empty */ }
+  location.replace('/izole/' + location.search);
+  return;
+}
+
+// ---------------------------------------------------------------- state
+const FREE_MS = 10000;      // length of the free-move test, counted from the first movement
+const RULER_REPEATS = 3;
+const TS_CAP = 60000;       // max stored timestamps per test
+const JUMP_COUNTS = 3000;   // single-event jump threshold (spec section 7)
+
+const report = {
+  tool: 'sens-bulucu-faz0',
+  version: 1,
+  createdAt: null,
+  path: location.pathname,
+  env: {},
+  timer: {},
+  gpu: {},
+  lock: { rawStatus: 'not-tested', attempts: [] },
+  declared: { dpi: null, pollingHz: null },
+  freeMove: null,
+  ruler: null,
+  rulerNormalLock: null,
+  frames: { windowed: null, fullscreen: null },
+  errors: [],
+};
+window.addEventListener('error', (e) => { report.errors.push(`${e.message} @${e.lineno}:${e.colno}`); });
+window.addEventListener('unhandledrejection', (e) => { report.errors.push('rejection: ' + String(e.reason && e.reason.message || e.reason)); });
+
+const stage = $('stage'), cv = $('cv'), hudEl = $('hud');
+let mode = null;          // null | 'free' | 'ruler'
+let lockKind = null;      // 'raw' | 'normal'
+let free = null;
+let rulerRun = null;
+let frameCap = null;
+let curX = 0, curY = 0;   // visual marker position in canvas pixels
+
+function hud(html) { hudEl.innerHTML = html; }
+const IDLE_HUD = `<span class="mut">Test alanı. Aşağıdaki testlerden birini başlat.</span>`;
+
+// ---------------------------------------------------------------- WebGL
+const GL_ATTRS = { powerPreference: 'high-performance', antialias: false, alpha: false, depth: false, stencil: false };
+let gl = null;
+try { gl = cv.getContext('webgl2', GL_ATTRS) || cv.getContext('webgl', GL_ATTRS); } catch (e) { gl = null; }
+
+function glInfo(g) {
+  if (!g) return { ok: false };
+  const out = {
+    ok: true,
+    api: (typeof WebGL2RenderingContext !== 'undefined' && g instanceof WebGL2RenderingContext) ? 'webgl2' : 'webgl',
+    vendor: g.getParameter(g.VENDOR),
+    renderer: g.getParameter(g.RENDERER),
+  };
+  try {
+    const ext = g.getExtension('WEBGL_debug_renderer_info');
+    if (ext) {
+      out.unmaskedVendor = g.getParameter(ext.UNMASKED_VENDOR_WEBGL);
+      out.unmaskedRenderer = g.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+    }
+  } catch (e) { /* extension unavailable */ }
+  const attrs = g.getContextAttributes();
+  out.powerPreferenceAttr = attrs ? attrs.powerPreference : null;
+  out.kind = gpuKind(out.unmaskedRenderer || out.renderer || '');
+  return out;
+}
+function gpuKind(name) {
+  if (/nvidia|geforce|rtx|gtx/i.test(name)) return 'nvidia';
+  if (/intel|uhd|iris/i.test(name)) return 'intel';
+  if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return 'software';
+  return 'other';
+}
+function probeGpu(pref) {
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 16;
+    const g = c.getContext('webgl2', { powerPreference: pref }) || c.getContext('webgl', { powerPreference: pref });
+    const info = glInfo(g);
+    if (g) { const lose = g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); }
+    return info;
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
+async function probeWebGpu() {
+  if (!navigator.gpu) return { supported: false };
+  const out = { supported: true };
+  for (const pref of ['high-performance', 'low-power']) {
+    try {
+      const ad = await navigator.gpu.requestAdapter({ powerPreference: pref });
+      const info = ad ? (ad.info || (ad.requestAdapterInfo ? await ad.requestAdapterInfo() : null)) : null;
+      out[pref] = info ? { vendor: info.vendor, architecture: info.architecture, device: info.device, description: info.description } : null;
+    } catch (e) { out[pref] = { error: String(e && e.message || e) }; }
+  }
+  return out;
+}
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(stage.clientWidth * dpr));
+  const h = Math.max(1, Math.round(stage.clientHeight * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; curX = w / 2; curY = h / 2; }
+}
+function rect(x, y, w, h, r, g, b) {
+  // y is given from the top; GL scissor counts from the bottom
+  gl.scissor(Math.floor(x), Math.floor(cv.height - y - h), Math.max(1, Math.floor(w)), Math.max(1, Math.floor(h)));
+  gl.clearColor(r, g, b, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+}
+function draw(ts) {
+  if (!gl) return;
+  const w = cv.width, h = cv.height, dpr = window.devicePixelRatio || 1;
+  gl.disable(gl.SCISSOR_TEST);
+  gl.clearColor(0.043, 0.051, 0.059, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.SCISSOR_TEST);
+  rect(0, h / 2, w, Math.max(1, dpr), 0.14, 0.16, 0.19);             // horizon line
+  const bx = ((ts / 1000 * 0.35) % 1) * w;                            // steadily moving bar: makes stutter visible
+  rect(bx, 0, 3 * dpr, h, 0.16, 0.19, 0.23);
+  if (mode) {
+    const s = 12 * dpr;
+    const held = mode === 'ruler' && rulerRun && rulerRun.seg && rulerRun.seg.active;
+    if (held) rect(curX - s / 2, curY - s / 2, s, s, 0.89, 0.66, 0.23);
+    else rect(curX - s / 2, curY - s / 2, s, s, 0.27, 0.76, 0.54);
+  }
+}
+
+// ---------------------------------------------------------------- environment
+function detectBrowser() {
+  const ua = navigator.userAgent;
+  let m;
+  if ((m = ua.match(/Firefox\/([\d.]+)/))) return { name: 'Firefox', version: m[1] };
+  if ((m = ua.match(/Edg\/([\d.]+)/))) return { name: 'Edge', version: m[1] };
+  if ((m = ua.match(/Chrome\/([\d.]+)/))) return { name: 'Chrome', version: m[1] };
+  return { name: 'bilinmiyor', version: '' };
+}
+function snapshotDisplay() {
+  const dpr = window.devicePixelRatio || 1;
+  return {
+    devicePixelRatio: dpr,
+    screenCss: [screen.width, screen.height],
+    screenPhysicalApprox: [Math.round(screen.width * dpr), Math.round(screen.height * dpr)],
+    inner: [innerWidth, innerHeight],
+    outer: [outerWidth, outerHeight],
+    windowPos: [window.screenX, window.screenY],
+    visualViewportScale: window.visualViewport ? window.visualViewport.scale : null,
+    isExtended: ('isExtended' in screen) ? screen.isExtended : null,
+    fullscreen: !!document.fullscreenElement,
+  };
+}
+function withTimeout(promise, ms, fallback) {
+  return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(fallback), ms))]);
+}
+function collectEnv() {
+  const e = report.env;
+  e.userAgent = navigator.userAgent;
+  e.browser = detectBrowser();
+  e.protocol = location.protocol;
+  e.isSecureContext = !!self.isSecureContext;
+  e.crossOriginIsolated = !!self.crossOriginIsolated;
+  e.hardwareConcurrency = navigator.hardwareConcurrency || null;
+  e.deviceMemoryGb = navigator.deviceMemory || null;
+  e.hasGetCoalescedEvents = typeof PointerEvent !== 'undefined' && typeof PointerEvent.prototype.getCoalescedEvents === 'function';
+  e.hasPointerRawUpdate = 'onpointerrawupdate' in window;
+  e.display = snapshotDisplay();
+
+  let baseline = null;
+  try { baseline = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (err) { baseline = null; }
+  report.timer = { performanceNow: measureNowResolution(), performanceNowNonIsolated: baseline };
+
+  report.gpu = {
+    main: glInfo(gl),
+    probeDefault: probeGpu('default'),
+    probeLowPower: probeGpu('low-power'),
+    webgpu: null,
+  };
+  renderEnv();
+
+  // Slow or optional probes: they fill in later and must never hold the page up.
+  if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+    withTimeout(navigator.userAgentData.getHighEntropyValues(['platformVersion', 'fullVersionList', 'architecture']), 3000, null)
+      .then((h) => { if (h) e.uaData = { platform: h.platform, platformVersion: h.platformVersion, architecture: h.architecture, fullVersionList: h.fullVersionList }; })
+      .catch(() => {});
+  }
+  withTimeout(probeWebGpu(), 4000, { supported: true, timedOut: true })
+    .then((w) => { report.gpu.webgpu = w; })
+    .catch(() => {});
+}
+function gpuName(i) { return (i && i.ok) ? (i.unmaskedRenderer || i.renderer || '?') : 'WebGL bağlamı açılamadı'; }
+function displayRow() {
+  const d = snapshotDisplay();
+  const p = d.screenPhysicalApprox;
+  let hint = 'başka bir ekran';
+  if (p[0] === 1920 && p[1] === 1080) hint = 'Samsung G4 ile uyumlu';
+  else if (Math.abs(p[0] - 2560) <= 2 && Math.abs(p[1] - 1600) <= 2) hint = 'dizüstü ekranı gibi görünüyor; pencereyi Samsung G4\'e taşı';
+  const cls = hint.startsWith('Samsung') ? 'ok' : 'warn';
+  return [`Pencerenin bulunduğu ekran`, `${p[0]}×${p[1]} piksel, ölçek %${Math.round(d.devicePixelRatio * 100)} — ${hint}`, cls];
+}
+function renderEnv() {
+  const e = report.env, t = report.timer, g = report.gpu;
+  const rows = [];
+  rows.push(['Tarayıcı', esc(`${e.browser.name} ${e.browser.version}`)]);
+  rows.push(displayRow());
+  rows.push(['Güvenli bağlam / kaynak izolasyonu',
+    `${e.isSecureContext ? 'evet' : 'hayır'} / ${e.crossOriginIsolated ? 'açık' : 'kapalı'}`,
+    e.isSecureContext ? '' : 'warn']);
+  const pn = t.performanceNow, pb = t.performanceNowNonIsolated;
+  rows.push(['<code>performance.now()</code> çözünürlüğü',
+    `${fx(pn.minDeltaMs, 4)} ms (bu sayfa${pn.crossOriginIsolated ? ', izolasyon açık' : ''})` +
+    (pb ? ` · izolasyon kapalıyken ${fx(pb.minDeltaMs, 4)} ms` : '')]);
+  const main = g.main;
+  rows.push(['Ekran kartı (<code>high-performance</code> isteğiyle)', esc(gpuName(main)),
+    main.kind === 'nvidia' ? 'ok' : 'warn']);
+  rows.push(['Ekran kartı (tercih belirtilmeden)', esc(gpuName(g.probeDefault))]);
+  rows.push(['Alt hareket listesi (<code>getCoalescedEvents</code>)', e.hasGetCoalescedEvents ? 'var' : 'yok', e.hasGetCoalescedEvents ? '' : 'warn']);
+  let html = kv(rows);
+  if (main.ok && main.kind !== 'nvidia') {
+    html += `<div class="note">Tarayıcı NVIDIA kartı kullanmıyor gibi görünüyor. Testlere devam et; rapora yazılacak.</div>`;
+  }
+  if (e.browser.name === 'Firefox') {
+    html += `<p class="mut" style="margin-top:8px">Firefox ekran kartı modelini gizler ("or similar"); yalnızca üretici adı (NVIDIA ya da Intel) güvenilirdir.</p>`;
+  }
+  if (!isHttp) {
+    html += `<div class="note">Sayfa dosyadan açılmış. Asıl ölçüm için <code>Faz0_Chrome.bat</code> ya da <code>Faz0_Firefox.bat</code> ile aç.</div>`;
+  }
+  if (html === lastEnvHtml) return;   // keep the table still so text in it can be selected
+  lastEnvHtml = html;
+  $('envOut').className = '';
+  $('envOut').innerHTML = html;
+}
+let lastEnvHtml = '';
+
+// ---------------------------------------------------------------- pointer lock
+let lockWaiter = null;
+function waitLockChange(ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { lockWaiter = null; resolve(document.pointerLockElement === cv); }, ms);
+    lockWaiter = (locked) => { clearTimeout(timer); lockWaiter = null; resolve(locked); };
+  });
+}
+async function requestLock(wantRaw) {
+  const a = { at: new Date().toISOString(), requested: wantRaw ? 'raw' : 'normal', optionRead: false, returnedPromise: false, result: null, errorName: null, errorMessage: null, status: null };
+  report.lock.attempts.push(a);
+  if (report.lock.attempts.length > 12) report.lock.attempts.shift();
+  let ret;
+  try {
+    if (wantRaw) {
+      // The getter tells us whether the browser looks at the option at all.
+      const opts = {};
+      Object.defineProperty(opts, 'unadjustedMovement', { enumerable: true, get() { a.optionRead = true; return true; } });
+      ret = cv.requestPointerLock(opts);
+    } else {
+      ret = cv.requestPointerLock();
+    }
+    if (ret && typeof ret.then === 'function') {
+      a.returnedPromise = true;
+      await ret;
+      a.result = 'granted';
+    } else {
+      a.result = (await waitLockChange(2000)) ? 'granted-no-promise' : 'failed-no-promise';
+    }
+  } catch (err) {
+    a.result = 'rejected';
+    a.errorName = (err && err.name) || 'Error';
+    a.errorMessage = (err && err.message) || String(err);
+  }
+  a.lockedAfter = document.pointerLockElement === cv;
+  const granted = a.result === 'granted' || a.result === 'granted-no-promise';
+  if (!wantRaw) a.status = granted ? 'normal' : 'error';
+  else if (a.result === 'granted') a.status = a.optionRead ? 'granted' : 'granted-option-not-read';
+  else if (a.result === 'granted-no-promise') a.status = a.optionRead ? 'unknown-no-promise' : 'unknown-option-not-read';
+  else if (a.errorName === 'NotSupportedError') a.status = 'not-supported';
+  else a.status = 'error';
+  if (wantRaw && (a.status !== 'error' || report.lock.rawStatus === 'not-tested')) report.lock.rawStatus = a.status;
+  renderSummary();
+  return { granted, status: a.status, attempt: a };
+}
+function rawStatusText(s) {
+  switch (s) {
+    case 'granted': return ['Evet. Ham kilit verildi.', 'ok'];
+    case 'granted-option-not-read': return ['Belirsiz. Kilit verildi ama tarayıcı ham seçeneğini hiç okumadı.', 'warn'];
+    case 'unknown-no-promise':
+    case 'unknown-option-not-read': return ['Belirsiz. Kilit verildi ama tarayıcı ham mod için onay bildirmiyor.', 'warn'];
+    case 'not-supported': return ['Hayır. Tarayıcı ham girdiyi desteklemiyor (NotSupportedError).', 'bad'];
+    case 'error': return ['Kilit alınamadı. Bir iki saniye bekleyip yeniden dene.', 'warn'];
+    default: return ['Henüz test edilmedi.', 'mut'];
+  }
+}
+function lockFailHtml(res) {
+  const a = res.attempt;
+  if (res.status === 'not-supported') {
+    return `<div class="note bad"><b>Ham girdi yok.</b> Bu tarayıcı ham kilidi reddetti (NotSupportedError). Test başlatılmadı. Chrome ya da Edge ile aç.</div>`;
+  }
+  return `<div class="note">Kilit alınamadı: <code>${esc(a.errorName || a.result)}</code> ${esc(a.errorMessage || '')}<br>Esc'den hemen sonra tarayıcı kısa süre kilit vermez. Bir iki saniye bekleyip yeniden dene.</div>`;
+}
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === cv;
+  if (lockWaiter) lockWaiter(locked);
+  if (!locked) endMode();
+});
+document.addEventListener('pointerlockerror', () => { if (lockWaiter) lockWaiter(false); });
+
+function endMode() {
+  if (mode === 'free') finalizeFree();
+  else if (mode === 'ruler') finalizeRuler();
+  mode = null;
+}
+function coalescedOf(e) {
+  if (typeof e.getCoalescedEvents !== 'function') return [];
+  try { return e.getCoalescedEvents() || []; } catch (err) { return []; }
+}
+
+// ---------------------------------------------------------------- test 1: free move
+function newFree() {
+  return {
+    firstMoveAt: null, lastMoveAt: null, ending: false, done: false,
+    main: { n: 0, sumX: 0, sumY: 0, absX: 0, absY: 0, maxAbs: 0, jumps: 0, nonInt: 0 },
+    coal: { parents: 0, parentsEmpty: 0, n: 0, sumX: 0, sumY: 0, absX: 0, absY: 0, maxPerParent: 0, nonInt: 0,
+            mismatchParents: 0, mismatchAbs: 0, examples: [], parentsAllSameTs: 0, parentTsDiffersFromLast: 0 },
+    coalTs: [], lag: [], mainPerSec: [], coalPerSec: [], frameDeltas: [],
+  };
+}
+async function startFree() {
+  if (mode || frameCap) return;
+  stage.scrollIntoView({ block: 'center' });
+  const res = await requestLock(true);
+  if (!res.granted) { $('freeOut').innerHTML = lockFailHtml(res); return; }
+  lockKind = 'raw';
+  free = newFree();
+  free.lockStatus = res.status;
+  mode = 'free';
+  $('freeOut').innerHTML = '';
+}
+function freeOnMove(e, mx, my, list, tNow) {
+  const f = free;
+  if (f.firstMoveAt === null) f.firstMoveAt = tNow;
+  f.lastMoveAt = tNow;
+  const sec = Math.floor((tNow - f.firstMoveAt) / 1000);
+  const m = f.main;
+  m.n++; m.sumX += mx; m.sumY += my; m.absX += Math.abs(mx); m.absY += Math.abs(my);
+  const big = Math.max(Math.abs(mx), Math.abs(my));
+  if (big > m.maxAbs) m.maxAbs = big;
+  if (big > JUMP_COUNTS) m.jumps++;
+  if (!Number.isInteger(mx) || !Number.isInteger(my)) m.nonInt++;
+  f.mainPerSec[sec] = (f.mainPerSec[sec] || 0) + 1;
+
+  const c = f.coal;
+  if (list.length) {
+    c.parents++;
+    let cx = 0, cy = 0, allSame = list.length > 1;
+    const t0 = list[0].timeStamp;
+    for (let i = 0; i < list.length; i++) {
+      const ce = list[i], dx = ce.movementX, dy = ce.movementY;
+      cx += dx; cy += dy; c.absX += Math.abs(dx); c.absY += Math.abs(dy);
+      if (!Number.isInteger(dx) || !Number.isInteger(dy)) c.nonInt++;
+      if (ce.timeStamp !== t0) allSame = false;
+      if (f.coalTs.length < TS_CAP) f.coalTs.push(ce.timeStamp);
+    }
+    c.n += list.length; c.sumX += cx; c.sumY += cy;
+    if (list.length > c.maxPerParent) c.maxPerParent = list.length;
+    if (allSame) c.parentsAllSameTs++;
+    if (list[list.length - 1].timeStamp !== e.timeStamp) c.parentTsDiffersFromLast++;
+    if (Math.abs(cx - mx) > 1e-6 || Math.abs(cy - my) > 1e-6) {
+      c.mismatchParents++;
+      c.mismatchAbs += Math.abs(cx - mx) + Math.abs(cy - my);
+      if (c.examples.length < 5) c.examples.push({ main: [mx, my], coalesced: list.slice(0, 12).map((x) => [x.movementX, x.movementY]) });
+    }
+    f.coalPerSec[sec] = (f.coalPerSec[sec] || 0) + list.length;
+  } else {
+    c.parentsEmpty++;
+    if (f.coalTs.length < TS_CAP) f.coalTs.push(e.timeStamp);
+    f.coalPerSec[sec] = (f.coalPerSec[sec] || 0) + 1;
+  }
+  if (f.lag.length < TS_CAP) f.lag.push(tNow - e.timeStamp);
+  if (tNow - f.firstMoveAt >= FREE_MS && !f.ending) {
+    f.ending = true;
+    if (document.pointerLockElement === cv) document.exitPointerLock();
+  }
+}
+function perSecStats(arr, fullSeconds) {
+  const v = [];
+  for (let i = 0; i < fullSeconds; i++) v.push(arr[i] || 0);
+  if (!v.length) return { median: null, max: null };
+  const s = v.slice().sort(num);
+  return { median: s[s.length >> 1], max: s[s.length - 1] };
+}
+function frameStats(deltas) {
+  if (!deltas || deltas.length < 10) return null;
+  const s = deltas.slice().sort(num);
+  const med = s[s.length >> 1];
+  let o15 = 0, o2 = 0;
+  for (const d of deltas) { if (d > med * 1.5) o15++; if (d > med * 2) o2++; }
+  return {
+    frames: deltas.length,
+    medianMs: round(med, 4),
+    hz: round(1000 / med, 2),
+    meanMs: round(mean(deltas), 4),
+    p99Ms: round(pick(s, 0.99), 3),
+    maxMs: round(s[s.length - 1], 3),
+    over1_5xMedian: o15,
+    over1_5xMedianPct: round(o15 / deltas.length * 100, 3),
+    over2xMedian: o2,
+    over2xMedianPct: round(o2 / deltas.length * 100, 3),
+  };
+}
+function finalizeFree() {
+  const f = free;
+  if (!f || f.done) return;
+  f.done = true;
+  const movingMs = f.firstMoveAt !== null ? f.lastMoveAt - f.firstMoveAt : 0;
+  const fullSec = Math.floor(movingMs / 1000);
+  const ts = f.coalTs;
+  const deltas = [];
+  let backwards = 0, zero = 0;
+  for (let i = 1; i < ts.length; i++) {
+    const d = ts[i] - ts[i - 1];
+    if (d > 0) deltas.push(d); else if (d < 0) backwards++; else zero++;
+  }
+  const sd = deltas.slice().sort(num);
+  const hist = new Map();
+  for (const d of deltas) { const k = Math.round(d * 100) / 100; hist.set(k, (hist.get(k) || 0) + 1); }
+  const top = [...hist.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const lag = f.lag.slice().sort(num);
+  const med = sd.length ? sd[sd.length >> 1] : null;
+  const m = f.main, c = f.coal;
+  const declaredPoll = parseFloat($('inPoll').value);
+  report.declared.pollingHz = Number.isFinite(declaredPoll) ? declaredPoll : null;
+  report.freeMove = {
+    lockKind, lockStatus: f.lockStatus || null,
+    movingMs: round(movingMs, 1),
+    completed: movingMs >= FREE_MS - 50,
+    main: {
+      events: m.n, sumX: m.sumX, sumY: m.sumY, absX: m.absX, absY: m.absY,
+      maxAbsSingle: m.maxAbs, jumpsOver3000: m.jumps, nonIntegerEvents: m.nonInt,
+      perSec: perSecStats(f.mainPerSec, fullSec),
+    },
+    coalesced: {
+      parentsWithList: c.parents, parentsWithEmptyList: c.parentsEmpty, events: c.n,
+      sumX: c.sumX, sumY: c.sumY, absX: c.absX, absY: c.absY,
+      avgPerParent: c.parents ? round(c.n / c.parents, 2) : null, maxPerParent: c.maxPerParent,
+      nonIntegerEvents: c.nonInt,
+      mismatchParents: c.mismatchParents, mismatchAbsCounts: round(c.mismatchAbs, 3), mismatchExamples: c.examples,
+      parentsAllSameTimestamp: c.parentsAllSameTs, parentTimestampDiffersFromLast: c.parentTsDiffersFromLast,
+      perSec: perSecStats(f.coalPerSec, fullSec),
+    },
+    sumsMatch: c.parents > 0 ? (c.mismatchParents === 0) : null,
+    timestamps: {
+      source: c.parents ? (c.parentsEmpty ? 'mixed' : 'coalesced') : 'main',
+      samples: ts.length,
+      quantumMs: estimateQuantum(ts),
+      minPositiveDeltaMs: sd.length ? round(sd[0], 5) : null,
+      p10DeltaMs: round(pick(sd, 0.10), 4),
+      medianDeltaMs: round(med, 4),
+      p90DeltaMs: round(pick(sd, 0.90), 4),
+      rateHzFromMedianDelta: med ? round(1000 / med, 1) : null,
+      topDeltasMs: top,
+      backwards, zeroDeltas: zero,
+      dispatchLagMs: { median: round(pick(lag, 0.5), 3), p95: round(pick(lag, 0.95), 3), max: round(lag.length ? lag[lag.length - 1] : null, 3) },
+    },
+    framesWhileMoving: frameStats(f.frameDeltas),
+  };
+  hud(IDLE_HUD);
+  renderFree();
+  renderSummary();
+}
+function renderFree() {
+  const r = report.freeMove;
+  if (!r) return;
+  const rows = [];
+  const st = rawStatusText(r.lockStatus);
+  rows.push(['Ham kilit', st[0], st[1]]);
+  rows.push(['Hareket süresi', `${fx(r.movingMs / 1000, 1)} sn`, r.completed ? '' : 'warn']);
+  rows.push(['Ana olay (<code>pointermove</code>)', `${r.main.events} olay · medyan ${fx(r.main.perSec.median, 0)}/sn`]);
+  if (r.coalesced.parentsWithList) {
+    rows.push(['Alt hareket', `${r.coalesced.events} olay · medyan ${fx(r.coalesced.perSec.median, 0)}/sn · tepe ${fx(r.coalesced.perSec.max, 0)}/sn`]);
+    rows.push(['Alt hareketlerin toplamı = ana olay?',
+      r.sumsMatch ? `Evet, ${r.coalesced.parentsWithList} olayın hepsinde eşit` : `Hayır: ${r.coalesced.mismatchParents} olayda fark var (toplam ${fx(r.coalesced.mismatchAbsCounts, 0)} sayım)`,
+      r.sumsMatch ? 'ok' : 'bad']);
+  } else {
+    rows.push(['Alt hareket', 'Tarayıcı alt hareket listesi vermedi', 'warn']);
+  }
+  rows.push(['Tam sayı olmayan hareket değeri', r.main.nonIntegerEvents ? `${r.main.nonIntegerEvents} olay (ölçekleme belirtisi)` : 'yok', r.main.nonIntegerEvents ? 'bad' : 'ok']);
+  rows.push(['Olay zaman damgası', `ızgara ${fx(r.timestamps.quantumMs, 3)} ms · medyan aralık ${fx(r.timestamps.medianDeltaMs, 3)} ms (≈ ${fx(r.timestamps.rateHzFromMedianDelta, 0)} Hz)`]);
+  rows.push(['Olaydan işleyiciye gecikme', `medyan ${fx(r.timestamps.dispatchLagMs.median, 2)} ms · %95 ${fx(r.timestamps.dispatchLagMs.p95, 2)} ms`]);
+  const fr = r.framesWhileMoving;
+  if (fr) rows.push(['Hareket sırasında kareler', `${fx(fr.hz, 1)} Hz · 1.5 katı aşan kare %${fx(fr.over1_5xMedianPct, 2)}`, fr.over1_5xMedianPct > 2 ? 'warn' : '']);
+  let html = kv(rows);
+  if (!r.completed) html += `<div class="note">Test erken bitti. Sağlıklı sonuç için testi yeniden başlat ve 10 saniye boyunca mouse'u durmadan oynat.</div>`;
+  $('freeOut').innerHTML = html;
+}
+
+// ---------------------------------------------------------------- test 2: ruler
+function newRuler(kind, status) {
+  const dpi = parseFloat($('inDpi').value);
+  const cm = parseFloat($('inCm').value);
+  return {
+    lockKind: kind, lockStatus: status,
+    declaredDpi: Number.isFinite(dpi) && dpi > 0 ? dpi : null,
+    distanceCm: Number.isFinite(cm) && cm > 0 ? cm : 10,
+    repeats: [], discarded: 0, seg: null, done: false,
+    log: [],            // flat: timestamp, dx, dy for every (coalesced) movement, in dispatch order
+  };
+}
+async function startRuler() {
+  if (mode || frameCap) return;
+  const wantRaw = !$('inNormal').checked;
+  stage.scrollIntoView({ block: 'center' });
+  const res = await requestLock(wantRaw);
+  if (!res.granted) { $('rulerOut').innerHTML = lockFailHtml(res); return; }
+  lockKind = wantRaw ? 'raw' : 'normal';
+  rulerRun = newRuler(lockKind, res.status);
+  report.declared.dpi = rulerRun.declaredDpi;
+  cv.addEventListener('pointerrawupdate', onRawUpdate);
+  mode = 'ruler';
+  $('rulerOut').innerHTML = '';
+  rulerHud();
+}
+function rulerHud(extra) {
+  const r = rulerRun;
+  if (!r) return;
+  const n = r.repeats.length;
+  if (r.seg && r.seg.active) { hud(`<div class="big">Ölçülüyor…</div>Tam ${fx(r.distanceCm, 1)} cm kaydır, sonra tuşu bırak.`); return; }
+  if (n >= RULER_REPEATS) { hud(`<div class="big">Tamamlandı</div>`); return; }
+  hud(`<div class="big">Tekrar ${n + 1} / ${RULER_REPEATS}</div>` +
+      `Mouse'u 0 çizgisine koy. Sol tuşa basılı tut, ${fx(r.distanceCm, 1)} cm kaydır, bırak.` +
+      (extra ? `<br><span class="warn">${extra}</span>` : '') +
+      (r.lockKind === 'normal' ? `<br><span class="warn">Karşılaştırma ölçümü (ham olmayan kilit)</span>` : '') +
+      `<br><span class="mut">Vazgeçmek için Esc.</span>`);
+}
+function rulerOnMove(e, mx, my, list) {
+  const r = rulerRun;
+  let cn = 0, cx = 0, cy = 0;
+  if (list.length) {
+    for (let i = 0; i < list.length; i++) {
+      const ce = list[i];
+      r.log.push(ce.timeStamp, ce.movementX, ce.movementY);
+      cx += ce.movementX; cy += ce.movementY; cn++;
+    }
+  } else {
+    r.log.push(e.timeStamp, mx, my);
+  }
+  const s = r.seg;
+  if (s && s.active) {
+    s.main.n++; s.main.sumX += mx; s.main.sumY += my;
+    const big = Math.max(Math.abs(mx), Math.abs(my));
+    if (big > s.main.maxAbs) s.main.maxAbs = big;
+    if (!Number.isInteger(mx) || !Number.isInteger(my)) s.main.nonInt++;
+    if (list.length) {
+      s.coal.n += cn; s.coal.sumX += cx; s.coal.sumY += cy; s.coal.parents++;
+      if (Math.abs(cx - mx) > 1e-6 || Math.abs(cy - my) > 1e-6) s.coal.mismatchParents++;
+    } else {
+      s.coal.parentsEmpty++;
+    }
+  }
+}
+function onRawUpdate(e) {
+  const r = rulerRun;
+  if (mode !== 'ruler' || !r || !r.seg || !r.seg.active) return;
+  const w = r.seg.raw;
+  w.n++; w.sumX += e.movementX; w.sumY += e.movementY;
+  const list = coalescedOf(e);
+  for (let i = 0; i < list.length; i++) { w.coalN++; w.coalSumX += list[i].movementX; w.coalSumY += list[i].movementY; }
+}
+function rulerDown(e) {
+  const r = rulerRun;
+  if (r.repeats.length >= RULER_REPEATS || (r.seg && (r.seg.active || r.seg.pending))) return;
+  r.seg = {
+    active: true, pending: false, downTs: e.timeStamp, upTs: null, logIdxDown: r.log.length, logIdxUp: null,
+    main: { n: 0, sumX: 0, sumY: 0, maxAbs: 0, nonInt: 0 },
+    coal: { n: 0, sumX: 0, sumY: 0, parents: 0, parentsEmpty: 0, mismatchParents: 0 },
+    raw: { n: 0, sumX: 0, sumY: 0, coalN: 0, coalSumX: 0, coalSumY: 0 },
+  };
+  rulerHud();
+}
+function rulerUp(e) {
+  const r = rulerRun;
+  const s = r.seg;
+  if (!s || !s.active) return;
+  s.active = false; s.pending = true; s.upTs = e.timeStamp; s.logIdxUp = r.log.length;
+  // Wait a moment so that any movement dispatched late still lands in the log.
+  setTimeout(() => finalizeSegment(r, s), 150);
+}
+function finalizeSegment(r, s) {
+  s.pending = false;
+  const inches = r.distanceCm / 2.54;
+  const net = Math.hypot(s.main.sumX, s.main.sumY);
+  if (net < 100) { r.discarded++; r.seg = null; if (mode === 'ruler') rulerHud('Çok kısa hareket, sayılmadı.'); return; }
+  // Re-attribute by timestamp and cross-check the dispatch order.
+  let tn = 0, tx = 0, ty = 0, beforeDownStampedAfter = 0, insideStampedOutside = 0, afterUpStampedBefore = 0;
+  const log = r.log;
+  for (let i = 0; i < log.length; i += 3) {
+    const t = log[i];
+    const inTime = t >= s.downTs && t <= s.upTs;
+    if (inTime) { tn++; tx += log[i + 1]; ty += log[i + 2]; }
+    if (i < s.logIdxDown) { if (t > s.downTs) beforeDownStampedAfter++; }
+    else if (i < s.logIdxUp) { if (!inTime) insideStampedOutside++; }
+    else if (t < s.upTs) afterUpStampedBefore++;
+  }
+  const durMs = s.upTs - s.downTs;
+  const hasCoal = s.coal.parents > 0;
+  const rawN = s.raw.n;
+  const rep = {
+    n: r.repeats.length + 1,
+    durationMs: round(durMs, 1),
+    speedCmPerSec: durMs > 0 ? round(r.distanceCm / (durMs / 1000), 1) : null,
+    main: { events: s.main.n, sumX: s.main.sumX, sumY: s.main.sumY, maxAbsSingle: s.main.maxAbs, nonIntegerEvents: s.main.nonInt },
+    coalescedByDispatch: hasCoal ? { events: s.coal.n, sumX: s.coal.sumX, sumY: s.coal.sumY, mismatchParents: s.coal.mismatchParents, parentsWithEmptyList: s.coal.parentsEmpty } : null,
+    byTimestamp: { events: tn, sumX: tx, sumY: ty },
+    rawUpdate: rawN ? { events: rawN, sumX: s.raw.sumX, sumY: s.raw.sumY, coalescedEvents: s.raw.coalN, coalescedSumX: s.raw.coalSumX, coalescedSumY: s.raw.coalSumY } : null,
+    order: { beforeDownStampedAfter, insideStampedOutside, afterUpStampedBefore },
+    netCounts: round(net, 2),
+    angleDeg: round(Math.atan2(s.main.sumY, s.main.sumX) * 180 / Math.PI, 2),
+    dpi: round(net / inches, 1),
+    dpiXOnly: round(Math.abs(s.main.sumX) / inches, 1),
+    dpiByTimestamp: round(Math.hypot(tx, ty) / inches, 1),
+    dpiRawUpdate: rawN ? round(Math.hypot(s.raw.sumX, s.raw.sumY) / inches, 1) : null,
+  };
+  rep.coalescedAgrees = hasCoal ? (s.coal.mismatchParents === 0 && s.coal.parentsEmpty === 0) : null;
+  rep.timestampAgrees = Math.abs(tx - s.main.sumX) < 1e-6 && Math.abs(ty - s.main.sumY) < 1e-6;
+  rep.rawUpdateAgrees = rawN ? (Math.abs(s.raw.sumX - s.main.sumX) < 1e-6 && Math.abs(s.raw.sumY - s.main.sumY) < 1e-6) : null;
+  r.repeats.push(rep);
+  r.seg = null;
+  r.log = [];   // each repeat is checked on its own; keeps the log small
+  storeRuler(r);
+  if (mode === 'ruler') rulerHud();
+  if (r.repeats.length >= RULER_REPEATS && document.pointerLockElement === cv) {
+    setTimeout(() => { if (document.pointerLockElement === cv) document.exitPointerLock(); }, 500);
+  }
+}
+function classifyRatio(ratio) {
+  if (Math.abs(ratio - 1) <= 0.07) return { code: 'normal' };
+  let best = null;
+  for (const c of [0.5, 2 / 3, 0.75, 0.8, 1.25, 4 / 3, 1.5, 1.75, 2, 2.5, 3]) {
+    const err = Math.abs(ratio / c - 1);
+    if (err <= 0.04 && (!best || err < best.err)) best = { factor: c, err };
+  }
+  return best ? { code: 'scale-suspect', factor: round(best.factor, 3) } : { code: 'mismatch' };
+}
+function storeRuler(r) {
+  const obj = {
+    lockKind: r.lockKind, lockStatus: r.lockStatus, declaredDpi: r.declaredDpi, distanceCm: r.distanceCm,
+    devicePixelRatio: window.devicePixelRatio, discardedShortMoves: r.discarded, repeats: r.repeats, summary: null,
+  };
+  if (r.repeats.length) {
+    const d = r.repeats.map((x) => x.dpi);
+    const avg = mean(d), lo = Math.min(...d), hi = Math.max(...d);
+    const s = { repeats: d.length, meanDpi: round(avg, 1), minDpi: lo, maxDpi: hi, spreadPct: round((hi - lo) / avg * 100, 2) };
+    if (r.declaredDpi) {
+      const ratio = avg / r.declaredDpi;
+      s.ratioToDeclared = round(ratio, 4);
+      s.deviationPct = round((ratio - 1) * 100, 2);
+      s.verdict = classifyRatio(ratio);
+    }
+    s.coalescedAgrees = r.repeats.every((x) => x.coalescedAgrees !== false);
+    s.timestampAgrees = r.repeats.every((x) => x.timestampAgrees);
+    s.rawUpdateAgrees = r.repeats.some((x) => x.rawUpdateAgrees !== null) ? r.repeats.every((x) => x.rawUpdateAgrees !== false) : null;
+    obj.summary = s;
+  }
+  report[r.lockKind === 'raw' ? 'ruler' : 'rulerNormalLock'] = obj;
+  return obj;
+}
+function finalizeRuler() {
+  const r = rulerRun;
+  if (!r || r.done) return;
+  r.done = true;
+  cv.removeEventListener('pointerrawupdate', onRawUpdate);
+  if (r.seg && r.seg.active) { r.seg.active = false; r.seg = null; r.discarded++; }
+  storeRuler(r);
+  hud(IDLE_HUD);
+  // A segment may still be waiting for its 150 ms grace period.
+  setTimeout(() => { renderRuler(); renderSummary(); }, 200);
+}
+function rulerTable(obj, title) {
+  if (!obj) return '';
+  let html = `<p style="margin-top:12px"><b>${title}</b></p>`;
+  if (!obj.repeats.length) return html + `<div class="note">Hiç tekrar kaydedilmedi.</div>`;
+  html += '<table class="grid"><tr><th>Tekrar</th><th>Σdx</th><th>Σdy</th><th>Net sayım</th><th>DPI</th><th>Süre</th><th>Hız</th><th>Alt hareket</th><th>pointerrawupdate</th></tr>';
+  for (const p of obj.repeats) {
+    html += `<tr><td>${p.n}</td><td>${fx(p.main.sumX, 0)}</td><td>${fx(p.main.sumY, 0)}</td><td>${fx(p.netCounts, 0)}</td><td><b>${fx(p.dpi, 1)}</b></td>` +
+      `<td>${fx(p.durationMs / 1000, 2)} sn</td><td>${fx(p.speedCmPerSec, 1)} cm/sn</td>` +
+      `<td class="${p.coalescedAgrees === false ? 'bad' : ''}">${p.coalescedAgrees === null ? '—' : (p.coalescedAgrees ? 'eşit' : 'farklı')}</td>` +
+      `<td class="${p.rawUpdateAgrees === false ? 'warn' : ''}">${p.rawUpdate ? `${fx(p.dpiRawUpdate, 1)} DPI` : '—'}</td></tr>`;
+  }
+  html += '</table>';
+  const s = obj.summary;
+  if (s) {
+    let line = `Ortalama <b>${fx(s.meanDpi, 1)} DPI</b> · tekrarlar arası fark %${fx(s.spreadPct, 1)}`;
+    let cls = '';
+    if (obj.declaredDpi && obj.lockKind === 'raw') {
+      line += ` · beyan edilen ${fx(obj.declaredDpi, 0)} DPI'dan sapma %${fx(s.deviationPct, 1)}`;
+      if (s.verdict.code === 'normal') { cls = 'ok'; line += '. Normal aralıkta (±%7); sayımlar ölçeklenmeden geliyor.'; }
+      else if (s.verdict.code === 'scale-suspect') { cls = 'bad'; line += `. Oran ${fx(s.verdict.factor, 3)} katına yakın: birim ya da ölçekleme hatası olabilir.`; }
+      else { cls = ''; line += '. ±%7 aralığının dışında; beyan edilen DPI değerini ve mesafeyi kontrol et.'; }
+    } else if (obj.lockKind === 'raw') {
+      line += '. Beyan edilen DPI girilmediği için karşılaştırma yapılmadı.';
+    }
+    html += `<div class="note ${cls}">${line}</div>`;
+    if (obj.repeats.length < RULER_REPEATS) html += `<div class="note">Üç tekrar tamamlanmadı (${obj.repeats.length} / ${RULER_REPEATS}).</div>`;
+  }
+  return html;
+}
+function renderRuler() {
+  $('rulerOut').innerHTML = rulerTable(report.ruler, 'Ham kilit') + rulerTable(report.rulerNormalLock, 'Karşılaştırma: ham olmayan kilit');
+}
+
+// ---------------------------------------------------------------- input wiring
+cv.addEventListener('pointermove', (e) => {
+  if (!mode) return;
+  const tNow = performance.now();
+  const mx = e.movementX, my = e.movementY;
+  const list = coalescedOf(e);
+  curX = mod(curX + mx, cv.width || 1);
+  curY = mod(curY + my, cv.height || 1);
+  if (mode === 'free') freeOnMove(e, mx, my, list, tNow);
+  else if (mode === 'ruler') rulerOnMove(e, mx, my, list);
+});
+cv.addEventListener('pointerdown', (e) => {
+  if (mode === 'ruler' && e.button === 0) { e.preventDefault(); rulerDown(e); }
+});
+cv.addEventListener('pointerup', (e) => {
+  if (mode === 'ruler' && e.button === 0) rulerUp(e);
+});
+stage.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---------------------------------------------------------------- test 3: frames
+async function runFrames(fs) {
+  if (mode || frameCap) return;
+  stage.scrollIntoView({ block: 'center' });
+  if (fs) {
+    try { await stage.requestFullscreen(); }
+    catch (err) { $('framesOut').innerHTML = `<div class="note">Tam ekrana geçilemedi: ${esc(err && err.message || err)}</div>`; return; }
+    await sleep(900);
+  }
+  resizeCanvas();
+  const display = snapshotDisplay();
+  const deltas = await new Promise((resolve) => {
+    const now = performance.now();
+    frameCap = { deltas: [], from: now + 300, until: now + 5300, resolve };
+  });
+  const st = frameStats(deltas) || { frames: deltas.length };
+  st.display = display;
+  st.canvasPx = [cv.width, cv.height];
+  st.stillFullscreenAtEnd = !!document.fullscreenElement;
+  st.visibility = document.visibilityState;
+  report.frames[fs ? 'fullscreen' : 'windowed'] = st;
+  if (fs && document.fullscreenElement) { try { await document.exitFullscreen(); } catch (err) { /* already left */ } }
+  hud(IDLE_HUD);
+  renderFrames();
+  renderSummary();
+}
+function framesRow(label, st) {
+  if (!st) return [label, 'ölçülmedi', 'mut'];
+  if (!st.hz) return [label, 'yeterli kare toplanamadı', 'warn'];
+  const p = st.display.screenPhysicalApprox;
+  return [label, `<b>${fx(st.hz, 2)} Hz</b> (medyan ${fx(st.medianMs, 3)} ms) · ${st.frames} kare · 1.5 katı aşan %${fx(st.over1_5xMedianPct, 2)} · 2 katı aşan %${fx(st.over2xMedianPct, 2)} · en uzun ${fx(st.maxMs, 1)} ms · ekran ${p[0]}×${p[1]}`,
+    st.hz < 120 ? 'warn' : ''];
+}
+function renderFrames() {
+  const f = report.frames;
+  let html = kv([framesRow('Tam ekran', f.fullscreen), framesRow('Pencere', f.windowed)]);
+  const best = f.fullscreen || f.windowed;
+  if (best && best.hz && best.hz < 120) html += `<div class="note">Ölçülen yenileme hızı 120 Hz'in altında. Pencerenin Samsung G4'te olduğunu ve monitörün Windows'ta yüksek yenileme hızına ayarlı olduğunu kontrol et.</div>`;
+  if (f.fullscreen && f.fullscreen.stillFullscreenAtEnd === false) html += `<div class="note">Ölçüm bitmeden tam ekrandan çıkıldı. Tam ekran ölçümünü yeniden yap.</div>`;
+  $('framesOut').innerHTML = html;
+}
+
+// ---------------------------------------------------------------- render loop
+let lastFrameTs = null, lastHudAt = 0;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  if (lastFrameTs !== null) {
+    const d = ts - lastFrameTs;
+    if (frameCap && ts >= frameCap.from && ts <= frameCap.until) frameCap.deltas.push(d);
+    if (mode === 'free' && free && free.firstMoveAt !== null && !free.done) free.frameDeltas.push(d);
+  }
+  lastFrameTs = ts;
+  draw(ts);
+  if (frameCap && ts > frameCap.until) { const c = frameCap; frameCap = null; c.resolve(c.deltas); }
+  if (ts - lastHudAt > 200) { lastHudAt = ts; tickHud(); }
+}
+function tickHud() {
+  if (frameCap) {
+    const left = Math.max(0, (frameCap.until - performance.now()) / 1000);
+    hud(`<div class="big">Kare hızı ölçülüyor</div>${Math.ceil(left)} sn · mouse'a dokunma`);
+  } else if (mode === 'free' && free) {
+    const f = free;
+    if (f.firstMoveAt === null) {
+      hud(`<div class="big">Kilit aktif</div>Mouse'u oynatmaya başla: ${FREE_MS / 1000} saniye boyunca hızlı daireler çiz.<br><span class="mut">Vazgeçmek için Esc.</span>`);
+    } else {
+      const el = (performance.now() - f.firstMoveAt) / 1000;
+      const sec = Math.floor(el) - 1;
+      const a = sec >= 0 ? (f.mainPerSec[sec] || 0) : null, b = sec >= 0 ? (f.coalPerSec[sec] || 0) : null;
+      hud(`<div class="big">${Math.max(0, Math.ceil(FREE_MS / 1000 - el))} sn</div>Durmadan hızlı daireler çiz.` +
+          (a !== null ? `<br><span class="mut">ana olay ${a}/sn · alt hareket ${b}/sn · uyuşmazlık ${f.coal.mismatchParents}</span>` : ''));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- summary + report
+function renderSummary() {
+  const rows = [];
+  const st = rawStatusText(report.lock.rawStatus);
+  rows.push(['1. Ham girdi veriliyor mu?', st[0], st[1]]);
+
+  const ru = report.ruler && report.ruler.summary;
+  if (!ru) rows.push(['2. Sayımlar ölçeklenmeden mi geliyor?', 'Cetvel testi bekleniyor.', 'mut']);
+  else if (!report.ruler.declaredDpi) rows.push(['2. Sayımlar ölçeklenmeden mi geliyor?', `Ölçülen ${fx(ru.meanDpi, 1)} DPI. Beyan edilen DPI girilmedi.`, 'warn']);
+  else rows.push(['2. Sayımlar ölçeklenmeden mi geliyor?',
+    `Ölçülen ${fx(ru.meanDpi, 1)} DPI, beyan ${fx(report.ruler.declaredDpi, 0)} DPI, sapma %${fx(ru.deviationPct, 1)}`,
+    ru.verdict.code === 'normal' ? 'ok' : (ru.verdict.code === 'scale-suspect' ? 'bad' : 'warn')]);
+
+  const fm = report.freeMove;
+  if (!fm) rows.push(['3. Alt hareketlerin toplamı ana olayla eşleşiyor mu?', 'Test 1 bekleniyor.', 'mut']);
+  else if (fm.sumsMatch === null) rows.push(['3. Alt hareketlerin toplamı ana olayla eşleşiyor mu?', 'Tarayıcı alt hareket listesi vermedi.', 'warn']);
+  else rows.push(['3. Alt hareketlerin toplamı ana olayla eşleşiyor mu?',
+    fm.sumsMatch ? `Evet (${fm.coalesced.parentsWithList} olay)` : `Hayır (${fm.coalesced.mismatchParents} / ${fm.coalesced.parentsWithList} olayda fark)`,
+    fm.sumsMatch ? 'ok' : 'bad']);
+
+  const pn = report.timer.performanceNow;
+  let q4 = pn ? `performance.now(): ${fx(pn.minDeltaMs, 4)} ms` : '—';
+  if (fm) q4 += ` · olay damgası ızgarası: ${fx(fm.timestamps.quantumMs, 3)} ms`;
+  rows.push(['4. Zaman damgası çözünürlüğü', q4, fm ? '' : 'mut']);
+
+  const fr = report.frames.fullscreen || report.frames.windowed;
+  rows.push(['5. Ölçülen yenileme hızı', (fr && fr.hz) ? `${fx(fr.hz, 2)} Hz (${report.frames.fullscreen ? 'tam ekran' : 'pencere'})` : 'Test 3 bekleniyor.', (fr && fr.hz) ? (fr.hz < 120 ? 'warn' : 'ok') : 'mut']);
+
+  const g = report.gpu.main;
+  rows.push(['6. Tarayıcının kullandığı ekran kartı', g ? esc(gpuName(g)) : '—', g && g.kind === 'nvidia' ? 'ok' : 'warn']);
+  $('summaryOut').innerHTML = kv(rows);
+}
+async function copyReport() {
+  report.createdAt = new Date().toISOString();
+  report.env.display = snapshotDisplay();
+  const p = parseFloat($('inPoll').value), d = parseFloat($('inDpi').value);
+  report.declared.pollingHz = Number.isFinite(p) ? p : report.declared.pollingHz;
+  report.declared.dpi = Number.isFinite(d) ? d : report.declared.dpi;
+  const text = JSON.stringify(report, null, 1);
+  const ta = $('reportText');
+  ta.value = text;
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch (err) {
+    ta.focus(); ta.select();
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+  }
+  $('copyMsg').textContent = ok ? 'Panoya kopyalandı. Şimdi Claude\'a yapıştır.' : 'Otomatik kopyalanamadı. Aşağıdaki metni elle seçip kopyala (Ctrl+A, Ctrl+C).';
+  const missing = [];
+  if (!report.freeMove) missing.push('Test 1');
+  if (!report.ruler) missing.push('Test 2');
+  else if (!report.rulerNormalLock) missing.push('Test 2 karşılaştırma ölçümü');
+  if (!report.frames.fullscreen) missing.push('Test 3 (tam ekran)');
+  if (missing.length) $('copyMsg').textContent += ` Eksik: ${missing.join(', ')}.`;
+}
+
+// ---------------------------------------------------------------- self-test (developer only: ?selftest=1)
+async function selfTest() {
+  const out = { checks: [], pass: true };
+  const check = (name, got, want) => {
+    const ok = typeof want === 'number' ? Math.abs(got - want) < 1e-6 : got === want;
+    out.checks.push({ name, ok, got, want });
+    if (!ok) out.pass = false;
+  };
+  const mk = (type, init) => new PointerEvent(type, Object.assign({ bubbles: true, pointerId: 1, pointerType: 'mouse' }, init || {}));
+  const move = (x, y, parts) => cv.dispatchEvent(mk('pointermove', { movementX: x, movementY: y, coalescedEvents: parts.map((p) => mk('pointermove', { movementX: p[0], movementY: p[1] })) }));
+
+  lockKind = 'raw'; free = newFree(); free.lockStatus = 'selftest'; mode = 'free';
+  for (let i = 0; i < 50; i++) move(10, -2, [[6, -1], [4, -1]]);
+  move(10, 0, [[3, 0]]);                      // deliberate mismatch
+  endMode();
+  check('free.main.events', report.freeMove.main.events, 51);
+  check('free.main.sumX', report.freeMove.main.sumX, 510);
+  check('free.main.sumY', report.freeMove.main.sumY, -100);
+  check('free.coalesced.events', report.freeMove.coalesced.events, 101);
+  check('free.coalesced.sumX', report.freeMove.coalesced.sumX, 503);
+  check('free.mismatchParents', report.freeMove.coalesced.mismatchParents, 1);
+  check('free.sumsMatch', report.freeMove.sumsMatch, false);
+
+  $('inDpi').value = '800'; $('inCm').value = '10';
+  rulerRun = newRuler('raw', 'selftest'); mode = 'ruler';
+  for (let k = 0; k < 3; k++) {
+    move(500, 0, [[500, 0]]);                 // before the button: must not count
+    await sleep(5);
+    cv.dispatchEvent(mk('pointerdown', { button: 0, buttons: 1 }));
+    await sleep(5);
+    for (let i = 0; i < 31; i++) move(100, 1, [[60, 1], [40, 0]]);
+    move(50, 0, [[50, 0]]);
+    await sleep(5);
+    cv.dispatchEvent(mk('pointerup', { button: 0, buttons: 0 }));
+    await sleep(5);
+    move(-700, 0, [[-700, 0]]);               // after release: must not count
+    await sleep(250);
+  }
+  endMode();
+  await sleep(300);
+  const s = report.ruler.summary;
+  check('ruler.repeats', report.ruler.repeats.length, 3);
+  check('ruler.sumX', report.ruler.repeats[0].main.sumX, 3150);
+  check('ruler.sumY', report.ruler.repeats[0].main.sumY, 31);
+  check('ruler.byTimestamp.sumX', report.ruler.repeats[0].byTimestamp.sumX, 3150);
+  check('ruler.dpi', report.ruler.repeats[0].dpi, round(Math.hypot(3150, 31) / (10 / 2.54), 1));
+  check('ruler.verdict', s.verdict.code, 'normal');
+  check('ruler.coalescedAgrees', s.coalescedAgrees, true);
+  check('ruler.timestampAgrees', s.timestampAgrees, true);
+  check('classify 1.5', classifyRatio(1.5).code, 'scale-suspect');
+  check('classify 1.2', classifyRatio(1.12).code, 'mismatch');
+  check('quantum 0.1', estimateQuantum(Array.from({ length: 200 }, (_, i) => 1000 + i * 0.1 * (1 + (i % 3)))), 0.1);
+  check('frameStats hz', frameStats(Array.from({ length: 100 }, (_, i) => (i === 50 ? 12.5 : 4.1667))).hz, round(1000 / 4.1667, 2));
+  out.errors = report.errors;
+  out.env = { isolated: report.env.crossOriginIsolated, gpu: gpuName(report.gpu.main), now: report.timer.performanceNow, baseline: report.timer.performanceNowNonIsolated };
+  const el = $('selftestOut');
+  el.hidden = false;
+  el.textContent = 'SELFTEST ' + (out.pass && !out.errors.length ? 'PASS' : 'FAIL') + '\n' + JSON.stringify(out, null, 1);
+}
+
+// ---------------------------------------------------------------- start
+$('btnFree').addEventListener('click', startFree);
+$('btnRuler').addEventListener('click', startRuler);
+$('btnFsFrames').addEventListener('click', () => runFrames(true));
+$('btnWinFrames').addEventListener('click', () => runFrames(false));
+$('btnCopy').addEventListener('click', copyReport);
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resizeCanvas).observe(stage);
+window.addEventListener('resize', resizeCanvas);
+document.addEventListener('fullscreenchange', resizeCanvas);
+resizeCanvas();
+hud(IDLE_HUD);
+requestAnimationFrame(loop);
+collectEnv();
+renderSummary();
+renderFrames();
+setInterval(() => { if (!mode && !frameCap) renderEnv(); }, 1500);
+if (params.has('selftest')) selfTest();
+})();
+</script>
+</body>
+</html>

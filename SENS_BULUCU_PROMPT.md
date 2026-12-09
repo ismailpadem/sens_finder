@@ -1,0 +1,354 @@
+# CS2 Sens Bulucu — Geliştirme Promptu
+
+Bu belge, CS2 için bana en uygun mouse hassasiyetini (sens) ölçerek bulan bir uygulamanın yapım talimatıdır. Önce tamamını oku, sonra Bölüm 15'teki fazları sırayla uygula.
+
+Not: Ondalık ayırıcı olarak nokta kullanıldı (kodla aynı olsun diye). "Sayım" (count), mouse'un bilgisayara bildirdiği en küçük hareket birimidir.
+
+## 1. Ne yapıyoruz
+
+- **Ürün:** Bilgisayarımda yerel çalışan bir nişan testi uygulaması. Mouse hareketini CS2 ile bire bir aynı şekilde dönüşe çevirir, beni farklı sens değerlerinde test eder ve hangi sens aralığında en iyi nişan aldığımı ölçümle bulur.
+- **Çıktı:** Önerilen sens, en iyi aralık, güven düzeyi, cm/360 ve eDPI karşılığı, CS2 konsoluna yazacağım komut.
+- **İlke:** His ya da tahmin yok. Her öneri ölçülmüş veriye dayanır ve belirsizliğiyle birlikte gösterilir. "Mevcut sens'in zaten iyi, değiştirme" de geçerli bir sonuçtur.
+
+## 2. Tasarımı belirleyen araştırma bulguları
+
+Kaynaklar Bölüm 19'da.
+
+| Bulgu | Uygulamaya etkisi |
+|---|---|
+| CS2'de dönüş = sayım × `sensitivity` × `m_yaw`. `m_yaw` varsayılanı 0.022 derece. | Uygulama aynı formülü kullanır, başka çarpan eklemez. |
+| CS2 mouse'u her zaman ham girdi (raw input) olarak okur; bunun açma kapama ayarı yoktur. | Uygulama da ham girdi almak zorundadır. Ham girdi yoksa test başlamaz. |
+| CS2'nin dikey görüş açısı 73.74° sabittir. Yatay açı en boy oranına göre değişir: 4:3'te 90°, 16:10'da 100.39°, 16:9'da 106.26°. | Kamera bu değerlerle kurulur; 4:3 esnetilmiş görüntü taklit edilir. |
+| NVIDIA'nın kontrollü deneyi (13 oyuncu, 5–160 cm/360 arasında altı seviye) tek bir en iyi değer değil, 20–80 cm/360 arasında geniş bir en iyi aralık buldu. | Uygulama tek sayı yerine "en iyi aralık + önerilen değer + güven" verir. |
+| Aynı deneyde sens yükseldikçe düzeltme hareketi sayısı arttı; sens çok düşükken ilk hamle yavaşladı. Eğilim olarak küçük ve uzak hedefler düşük sens'e, büyük ve yakın hedefler yüksek sens'e yatkın çıktı. | Puan hız ile isabeti birlikte ölçer. Hedef boyutu ve uzaklık dağılımı sonucu etkilediği için CS2'ye benzer seçilir ve sabit tutulur. |
+| Aynı deneyde oyuncuların alıştığı sens, en iyi aralıktaki diğer değerlerden anlamlı ölçüde daha iyi çıkmadı. Kas hafızasının tek bir sens'e kilitli olduğuna dair güçlü kanıt bulunmadı; kısa süreli uyum etkisini ayıklamak için her oturumun ilk yarısı atıldı. | Her blok puansız ısınmayla başlar. Mevcut sens her oturumda iki kez ölçülür. |
+| Aynı işi oyun içinde yapan bir Workshop haritasının yazarı, tek bir ölçümün yaklaşık ±%10–15 oynadığını belirtiyor. | Tek oturum "ön tahmin" sayılır. Uygulama oturumları birleştirir. |
+| Profesyonellerde medyan eDPI 800; oyuncuların orta yarısı 704–960 (43–59 cm/360). | Yalnızca karşılaştırma çizgisi olarak gösterilir; hedef değildir. |
+| Yaygın PSA yöntemi 7 turda "hangisi daha iyi hissettirdi" diye sorar. | Arama mantığı benzer, ama kararı his değil ölçüm verir. |
+
+## 3. Ortam
+
+- Windows 11, arayüz dili İngilizce (menü yolu yazarsan İngilizce yaz).
+- Dell G16 7630: Intel i7-13650HX, RTX 4060 Laptop + Intel UHD, 16 GB RAM.
+- HDMI ile bağlı harici Samsung G4 monitör.
+- CS2'yi 1280×960 (4:3) oynuyorum, FACEIT'te de oynuyorum.
+- Mouse DPI, mevcut sens, mousepad genişliği ve 4:3'ün esnetilmiş mi siyah bantlı mı olduğu: uygulama ilk açılışta sorar.
+
+## 4. Kesin kurallar
+
+1. **CS2'ye dokunma.** Uygulama CS2'den tamamen bağımsızdır. Oyunun sürecine, belleğine, dosyalarına ve Steam klasörüne erişmez. FACEIT ya da VAC ile sorun çıkarabilecek hiçbir şey yapılmaz. Sens'i oyuna ben elle yazarım. Uygulama CS2 kapalıyken kullanılır.
+2. **Her şey yerel.** Hesap, sunucu, telemetri yok. Kurulumdan sonra internetsiz çalışır.
+3. **Ham girdi şart.** Ayrıntı Bölüm 7'de.
+4. **Mouse verisine filtre yok.** Yumuşatma, ivme, tahmin, yuvarlama uygulanmaz.
+5. **Ham veriyi sakla.** Her denemenin ham kaydı saklanır; puanlama sonradan değişirse eski oturumlar yeniden hesaplanabilir.
+6. **Sabitler tek yerde.** Hedef boyutları, deneme sayıları, ağırlıklar ve eşikler tek bir ayar dosyasında durur.
+7. **Arayüz Türkçe.** Konsol komutları ve kod İngilizce kalır.
+8. **Varsayma, ölç.** Emin olmadığın teknik noktayı Faz 0'da ölç ve raporla.
+
+## 5. Teknoloji
+
+- Vite + TypeScript + Three.js. Arayüz için React, test için Vitest, veri için IndexedDB.
+- Arka uç yok. Bağımlılıkları az tut.
+- Hedef tarayıcı Chrome ya da Edge (Chromium). Firefox 152 ve sonrası da ham girdiyi destekliyor; hangisinin bu bilgisayarda doğru çalıştığını Faz 0'da ölç.
+- Geliştirme için `npm run dev`. Benim kullanımım için derlenmiş sürümü çalıştırıp tarayıcıda açan bir `Baslat.bat` hazırla. Testler derlenmiş sürümde yapılır.
+
+## 6. CS2 ile bire bir matematik
+
+```
+derece/sayım (yatay)   = sensitivity × m_yaw        (m_yaw varsayılan 0.022, kurulumda sorulur)
+derece/sayım (dikey)   = sensitivity × 0.022        (m_pitch sabit)
+360° için sayım        = 360 / (sensitivity × m_yaw)
+cm/360                 = 914.4 / (DPI × sensitivity × m_yaw)
+eDPI                   = DPI × sensitivity
+dikey FOV              = 2 × atan(0.75)             = 73.74°
+yatay FOV              = 2 × atan(0.75 × en/boy)
+dürbünlü derece/sayım  = sensitivity × m_yaw × zoom_sensitivity_ratio × (dürbün FOV / 90)
+```
+
+Birim testlerinde kullanılacak doğrulama değerleri (`m_yaw` = 0.022):
+
+| Girdi | Beklenen |
+|---|---|
+| 400 DPI, sens 2.0 | eDPI 800, 51.95 cm/360, 360° = 8181.8 sayım |
+| 800 DPI, sens 1.0 | 51.95 cm/360, 360° = 16363.6 sayım |
+| 400 DPI, sens 3.09 | 33.63 cm/360 |
+| 800 DPI, sens 1.5 | 34.64 cm/360 |
+| eDPI 704 ve 960 | 59.04 ve 43.30 cm/360 |
+| En boy 4:3, 16:10, 16:9 | yatay FOV 90.00°, 100.39°, 106.26° |
+| Dürbün FOV 40°, oran 1.0 | dürbünsüz hızın 0.4444 katı |
+| Dürbün FOV 40° için %0 monitör mesafesi oranı | 0.818933 |
+
+4:3 esnetilmiş notu: Görüntü yatayda 1.333 kat esner. Dönüş miktarı değişmez ama ekranda yatay hareket daha hızlı görünür. Bazı oyuncular bunu dengelemek için `m_yaw 0.0165` kullanır. Bu yüzden `m_yaw` sorulur ve aynen uygulanır.
+
+CS2 ile eşleşme "sayım → derece" üzerinden kurulur. DPI yalnızca cm hesabında kullanılır; bu hesapta kalibrasyonda ölçülen gerçek DPI esas alınır.
+
+## 7. Mouse girdisi
+
+- **Kilit:** `canvas.requestPointerLock({ unadjustedMovement: true })`. İstek `NotSupportedError` ile reddedilirse ham girdi yok demektir: testleri başlatma, "Chrome ya da Edge ile aç" uyarısı göster. Başka bir hataysa (örneğin Esc sonrası kısa bekleme) yeniden dene.
+- **Okuma:** `pointermove` olayındaki `movementX` ve `movementY`. Kamera dönüşünde ana olayın değerleri kullanılır.
+- **Zaman çözünürlüğü:** `getCoalescedEvents()` ile olayın içindeki alt hareketler zaman damgalarıyla kaydedilir. Önce doğrula: alt hareketlerin toplamı ana olayın değerine eşit mi? Değilse yalnızca ana olayı kullan.
+- **`pointerrawupdate` varsayılan yol olmasın.** Firefox'ta, Windows'ta ve yüksek polling rate'te fazla hareket topladığı bir hata raporlandı.
+- **Ölçekleme yok.** Değerleri `devicePixelRatio`, Windows ekran ölçeklemesi ya da sayfa yakınlaştırması ile çarpma, bölme. Chromium'un ham kilit altında sayımları ölçeklemeden verdiği bildiriliyor; bunu kalibrasyonla doğrula.
+- **Doğrudan uygula.** Yaw ve pitch çift duyarlıklı derece olarak tutulur; her olayda `yaw += movementX × sens × m_yaw`. Hareketi kare başına biriktirip yuvarlayarak uygulama. Pitch ±89° ile sınırlanır.
+- **Sıçrama:** Tek olayda aşırı büyük değer (örneğin 3000 sayımdan fazla) görürsen silme; denemeyi "şüpheli" işaretle.
+- **Atış:** `pointerdown` (sol tuş). Atış anındaki bakış yönü, o ana kadarki tüm hareketler uygulanmış haliyle alınır. Olay sırasını zaman damgalarıyla doğrula.
+
+## 8. Görüntü
+
+- **Kamera:** dikey FOV 73.74°. En boy modu kurulumda seçilir:
+  - 16:9 doğal: tam ekran.
+  - 4:3 siyah bantlı: 4:3 görüntü ortada, yanlar siyah.
+  - 4:3 esnetilmiş: 4:3 kamerayla çizilir, tam ekrana yatayda esnetilir. İç çözünürlük seçilebilir (varsayılan 1280×960).
+  - 16:10.
+- **Nişangâh:** sahneyle aynı tuvale çizilir ki esnetmede o da essin. Sabit nişangâh; uzunluk, boşluk, kalınlık, renk, nokta ayarlanır.
+- **Sahne:** sade. Koyu nötr zemin, ufuk çizgisi, derinlik hissi için basit bir duvar ya da ızgara. Hedefler yüksek kontrastlı küreler. Silah modeli, efekt, gölge, son işleme yok.
+- **Hedefler:** kameradan 1000 birim uzaktaki küre yüzeyine yerleştirilir; boyut açısal çapla tanımlanır. Vuruş testi ışın–küre kesişimiyle yapılır. Sekme ve dağılma yok; mermi nişangâhın tam ortasına gider.
+- **Performans:** testler tam ekranda çalışır, kare süreleri kaydedilir. `powerPreference: "high-performance"` iste. Hedef, monitörün yenileme hızında takılmadan çalışmak.
+
+## 9. Kalibrasyon ve tanılama ekranı
+
+Testlerden önce bir kez yapılır, sonuçlar profile kaydedilir.
+
+1. **Ham girdi kontrolü:** kilit ham modda verildi mi?
+2. **Gerçek DPI (cetvel testi):** mouse'u cetvel boyunca tam 10 cm yatay kaydırırım, uygulama sayımları toplayıp DPI'ı hesaplar. Üç tekrarın ortalaması alınır. Beyan edilen DPI'dan sapma ±%7 içindeyse normaldir. Sapma 1.25, 1.5 ya da 2 kat gibi bir orana yakınsa birim hatası vardır; nedenini bul.
+3. **360° doğrulaması:** sahnede bir işaret durur. Uygulama "bu sens'te tam tur X cm" der; mouse'u cetvelle o kadar kaydırınca nişangâh işarete geri dönmelidir. Aynı ölçümü CS2'de aynı sens ile yapıp karşılaştırırım; fark %3'ü geçmemeli.
+4. **İvme kontrolü:** aynı mesafeyi üç kez yavaş, üç kez hızlı kaydırırım. Sayım farkı %3'ü geçerse "mouse yazılımında ivme açık olabilir" uyarısı.
+5. **Bilgi paneli:** saniyedeki olay sayısı (polling rate), ölçülen yenileme hızı, zaman damgası çözünürlüğü, tarayıcının kullandığı ekran kartı. Yenileme hızı 120 Hz altındaysa ya da ekran kartı Intel UHD görünüyorsa uyar.
+6. **"Raporu kopyala":** tüm tanılama sonuçlarını JSON olarak panoya kopyalar.
+
+## 10. Kurulum ekranı
+
+Sorulacaklar: mouse DPI, mevcut CS2 sens, `m_yaw` (varsayılan 0.022), `zoom_sensitivity_ratio` (varsayılan 1.0), en boy modu, mousepad'in kullanılabilir genişliği (cm), nişangâh ayarları. Mevcut sens girilmezse başlangıç noktası eDPI 800 karşılığıdır.
+
+Sonuçlar yalnızca aynı mouse, mousepad ve en boy modu için geçerlidir. Bunlardan biri değişirse yeni profil açılır.
+
+## 11. Test görevleri
+
+**Blok** = tek bir sens değeriyle yapılan test paketi, yaklaşık 2.5 dakika. Sırasıyla A, B, C, D.
+
+**A. Isınma** — 10 flick hedefi, puansız.
+
+**B. Flick** — ana görev, 36 puanlı deneme.
+
+- Akış: ufuk hizasında bir başlangıç noktası belirir, nişangâhı üstüne getirip tıklarım. 300–700 ms rastgele beklemeden sonra hedef belirir. Hedefe gidip tek atış yaparım; isabet de ıska da denemeyi bitirir.
+- Koşullar: her biri 6 deneme, yarısı sağa yarısı sola, sıra rastgele.
+
+| Koşul | Uzaklık | Hedef çapı |
+|---|---|---|
+| Mikro, küçük | 1–2.5° | 0.57° |
+| Mikro, orta | 2–4° | 1.15° |
+| Kısa, küçük | 5–12° | 0.57° |
+| Kısa, orta | 5–12° | 1.15° |
+| Orta, orta | 15–30° | 1.15° |
+| Orta, büyük | 15–30° | 2.29° |
+
+- Yön yataydan en fazla ±15° sapar; CS2'de düşmanlar ufuk hizasındadır.
+- 0.57°, 1.15° ve 2.29°, yaklaşık 10 birim çapındaki bir kafanın 1000, 500 ve 250 birim uzaktan görünümüne denk gelir. Kafa ölçüsü yaklaşık bir kabuldür.
+- Hareket süresi (MT) = atış anı − hareketin başladığı an. Tepki süresi ayrı kaydedilir, puana girmez. Tepki süresi 100 ms'den kısaysa deneme atılır ve sona eklenir.
+- Yönerge ekranda yazar: "Olabildiğince hızlı ol ama ıskalama."
+
+**C. Takip** — 3 tur, her biri 12 saniye.
+
+- 2.29° çaplı hedef ufuk hizasında sağa sola hareket eder. Açısal hız 12–27°/s (215–250 birim/s koşan bir oyuncunun 500–1000 birim uzaktan görünümü). 0.4–1.2 saniyede bir rastgele yön değişimi, dönüşte kısa yavaşlama.
+- Her turun ilk 2 saniyesi puansız.
+- Ölçüm: ortalama açısal hata ve nişangâhın hedef üstünde kaldığı sürenin oranı.
+
+**D. Geniş dönüş** — 6 deneme.
+
+- Hedef 90°, 135° ya da 180° yanda ya da arkada belirir (her açı bir sağ bir sol). Ekrandaki ok yönü gösterir. Hedef çapı 4.59°.
+- Ölçüm: hareket başlangıcından isabete kadar geçen süre. Iska denemeyi bitirmez.
+
+## 12. Ölçüm ve puanlama
+
+**Her denemede saklanacak ham veri:** sens, `m_yaw`, koşul, hedef konumu ve çapı, zaman damgalı mouse olayları (dx, dy), hedefin belirdiği an, hareket başlangıcı, atış anı, atış hatası (hedef merkezine göre; hareket ekseni boyunca işaretli ve toplam), isabet ya da ıska, denemedeki en uzun kare süresi, "şüpheli" işareti, rastgelelik tohumu.
+
+**Flick puanı — throughput (bit/s), ISO 9241-9 yaklaşımı:**
+
+```
+e_i   = (hareket ekseni boyunca işaretli atış hatası) / (hedef çapı)     her deneme için, ±4 ile sınırla
+S_n   = bloktaki e_i değerlerinin karekök ortalaması (RMS, hedef merkezine göre)
+We_i  = 4.133 × S_n × (hedef çapı)                                        etkin genişlik
+Ae_i  = hareket ekseni boyunca gerçekten kat edilen açı
+IDe_i = log2(Ae_i / We_i + 1)
+TP    = ortalama(IDe_i) / ortalama(MT_i)
+```
+
+Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış da, isabetli ama yavaş atış da puanı düşürür. ISO'daki standart sapma yerine RMS kullanılır; böylece sürekli aşma ya da kısa kalma da hataya dahil olur. Açı farkları için yaw ve pitch farklarını düzlem koordinatı say; hedefler ufka yakın olduğu için yeterlidir.
+
+**Takip puanı:** `1 / ortalama açısal hata`.
+
+**Dönüş puanı:** `1 / medyan süre`.
+
+**Blok bileşik puanı:** her alt puan, o oturumdaki blokların ortalamasına bölünerek 1.0 çevresine getirilir, sonra ağırlıklı toplanır. Varsayılan ağırlıklar: flick 0.70, takip 0.20, dönüş 0.10. Ayarlardan değiştirilebilir.
+
+**Tanılayıcı ölçümler** (puana girmez, sonuçta gösterilir):
+
+- İsabet oranı ve medyan hareket süresi.
+- İlk hamlenin hedefi aşması ya da kısa kalması: hareket başladıktan sonra açısal hızın, o hareketin tepe hızının %15'inin altına ilk düştüğü andaki işaretli hata, uzaklığa oranlanır. Artı aştı, eksi kısa kaldı demektir.
+- Düzeltme sayısı: hareket başlangıcı ile atış arasındaki hız tepelerinin sayısı.
+- Bu eşikler deneyseldir; ayarlanabilir sabit olarak tut.
+
+**Geçerlilik kontrolleri:** Ham girdi yoksa, blok sırasında kilit kaybedildiyse, karelerin %2'sinden fazlası medyan kare süresinin iki katını aştıysa ya da isabet oranı %60'ın altındaysa blok "şüpheli" işaretlenir ve nedeni bana söylenir. İsabet %100 ise blok geçerlidir ama "daha hızlı deneyebilirsin" ipucu verilir.
+
+## 13. Sens arama protokolü
+
+**Bir oturum = 6 blok, yaklaşık 18–20 dakika.** S0 = şu an oynadığım sens. T = o ana kadarki birleşik tahmin.
+
+| Blok | İlk oturum | Sonraki oturumlar |
+|---|---|---|
+| 1 | S0 | S0 |
+| 2–3 | S0 × 1.35 ve S0 ÷ 1.35 | T × 1.35 ve T ÷ 1.35 |
+| 4 | Aşağıdaki kurala göre | T |
+| 5 | Aşağıdaki kurala göre | T ile daha iyi çıkan komşusunun geometrik ortası |
+| 6 | S0 | S0 |
+
+İlk oturumda 4. ve 5. blok, ilk üç bloktan en iyi puanı alana göre seçilir:
+
+| En iyi çıkan | 4. blok | 5. blok |
+|---|---|---|
+| S0 | S0 × 1.16 | S0 ÷ 1.16 |
+| S0 × 1.35 | S0 × 1.82 | S0 × 1.16 |
+| S0 ÷ 1.35 | S0 ÷ 1.82 | S0 ÷ 1.16 |
+
+- Bir oturumda S0 dışında hiçbir değer iki kez test edilmez. Bir aday S0'a ya da başka bir adaya %3'ten yakınsa %10 kaydırılır.
+- Adaylar 15–100 cm/360 aralığının dışına çıkmaz.
+- Sırası belli olmayan bloklar rastgele sıralanır.
+- **Kör test:** blok sırasında sens değeri ve çarpanı gösterilmez, yalnızca "Blok 3/6" yazar. Değerler oturum sonunda açıklanır.
+- Bloklar arasında 25 saniyelik mola (geri sayım, atlanabilir).
+- Oturum yarıda kesilirse biten bloklar saklanır.
+
+**Tahmin (eğri uydurma):**
+
+- x = ln(sens), y = ln(bileşik puan).
+- Model: `y = a + d × blok_sırası + b × x + c × x²`. `a` ve `d` her oturum için ayrıdır; `b` ve `c` tüm oturumlarda ortaktır. `d`, oturum içindeki alışma ya da yorulma eğilimidir; 1. ve 6. blok aynı sens olduğu için ölçülebilir.
+- Tepe: `x* = −b / (2c)`, yalnızca `c < 0` ise geçerlidir. Öneri, test edilmiş en düşük ve en yüksek sens arasında kalır.
+- Belirsizlik: denemeler blok içinde yeniden örneklenir (bootstrap, 1000 tekrar), tepe değerinin %80 aralığı bulunur.
+- En iyi aralık: uydurulan eğrinin, tepe puanının %97'sinin üstünde kaldığı sens aralığı.
+- Tepe bulunamazsa (`c ≥ 0`) ya da test aralığının kenarına yapışırsa öneri verilmez; "aralığı şu yöne genişletmek gerekiyor" denir ve sonraki oturumun adayları o yöne kaydırılır. Bu durumda T, en iyi puanı alan kenar değerdir.
+
+**Karar kuralları:**
+
+- Öneri = tepe sens, iki ondalığa yuvarlanır.
+- Güven etiketi: Düşük (1 oturum ya da aralık ±%15'ten geniş), Orta (2 oturum ya da aralık ±%8–15), Yüksek (farklı günlerde en az 3 oturum ve aralık ±%8'den dar).
+- Değiştirmeye değer mi: önerilen sens ile S0 arasındaki tahmini puan farkı %3'ten küçükse ya da farkın %80 aralığı sıfırı içeriyorsa sonuç "Mevcut sens'in en iyi aralıkta, değiştirmene gerek yok" olur.
+- Mousepad uyarısı: 180° dönüş için gereken mesafe (cm/360 ÷ 2) mousepad genişliğinin %60'ını aşıyorsa uyar. Kaba bir kuraldır, engel değildir.
+- Öneri 20–80 cm/360 dışındaysa "araştırmadaki en iyi aralığın dışında" notu düşülür.
+
+## 14. Sonuç, geçmiş ve CS2'de doğrulama
+
+**Sonuç ekranı:**
+
+- Önerilen sens (benim DPI'ımda), en iyi aralık, güven etiketi ve gerekçesi.
+- eDPI, cm/360 ve aynı hızın 400, 800, 1600 DPI karşılıkları.
+- Puan–sens grafiği: ölçülen bloklar nokta olarak, uydurulan eğri, belirsizlik bandı, mevcut sens ve profesyonellerin orta bandı (704–960 eDPI) işaretli.
+- Blok tablosu: sens, throughput, isabet oranı, medyan süre, takip hatası, dönüş süresi, aşma ya da kısa kalma, düzeltme sayısı.
+- Kopyalanabilir konsol komutu, örneğin `sensitivity 1.23`.
+- Açık uyarılar: tek oturum ±%10–15 oynayabilir; tarayıcı testi sekmeyi (recoil), hareketi ve oyunun kendi gecikmesini ölçmez.
+
+**Geçmiş ekranı:** tüm oturumlar, birleşik tahminin oturumdan oturuma değişimi, oturumu silme ya da hesaptan çıkarma, JSON dışa ve içe aktarma.
+
+**CS2 doğrulama günlüğü:** Öneriyi oyunda denemem için basit bir plan ve kayıt formu. Mevcut ve önerilen sens ile A-B-B-A sırasıyla 10'ar dakikalık deathmatch oynarım; her biri için öldürme, ölüm ve HS% değerlerini elle girerim, uygulama iki sens'i yan yana gösterir. Uygulama oyundan veri okumaz.
+
+## 15. Yapılacaklar listesi
+
+**Faz 0 — Keşif ve doğrulama**
+
+- [ ] Node, npm ve kurulu tarayıcıların (Chrome, Edge, Firefox) sürümlerini kontrol et.
+- [ ] Tek sayfalık bir tanılama prototipi yap: ham kilit isteği, olay sayacı, cetvel testi, kare hızı ölçümü, ekran kartı adı, "Raporu kopyala".
+- [ ] Ben prototipi kurulu tarayıcılarda çalıştırıp raporu sana yapıştıracağım. Yanıtlanacak sorular:
+  1. Ham girdi veriliyor mu?
+  2. Sayımlar ölçeklenmeden mi geliyor (cetvel testi)?
+  3. Alt hareketlerin toplamı ana olayla eşleşiyor mu?
+  4. Zaman damgası çözünürlüğü kaç ms?
+  5. Harici monitörde ölçülen yenileme hızı kaç?
+  6. Tarayıcı hangi ekran kartını kullanıyor?
+- [ ] `FAZ0_RAPOR.md` yaz: bulgular, önerilen tarayıcı, riskler. **Dur, onayımı bekle.**
+
+**Faz 1 — Çekirdek matematik**
+
+- [ ] Bölüm 6'daki formülleri saf fonksiyonlar olarak yaz.
+- [ ] Bölüm 6'daki doğrulama tablosunu birim testine çevir.
+- [ ] Girdi işleyicisini yaz ve doğrusallığını test et: tek olayda 900 sayım ile 300 olayda 3'er sayım aynı açıyı vermeli (1e-9 hassasiyetle).
+
+**Faz 2 — Sahne, girdi, kalibrasyon**
+
+- [ ] Three.js sahnesi, kamera, en boy modları, nişangâh.
+- [ ] Ham kilit, olay kaydedici, serbest bakış modu.
+- [ ] Kurulum ve kalibrasyon ekranları (Bölüm 9 ve 10).
+- [ ] `Baslat.bat`.
+- [ ] **Dur.** Kalibrasyonu ve CS2 ile 360° karşılaştırmasını ben yapacağım.
+
+**Faz 3 — Test görevleri**
+
+- [ ] Flick, takip ve dönüş görevleri (Bölüm 11).
+- [ ] Ham deneme kaydı, IndexedDB'ye yazma.
+- [ ] Tek sens ile "deneme bloğu" modu.
+
+**Faz 4 — Puanlama ve arama**
+
+- [ ] Puanlama fonksiyonları (Bölüm 12) ve sentetik veriyle birim testleri.
+- [ ] Oturum protokolü, kör test, molalar (Bölüm 13).
+- [ ] Eğri uydurma, bootstrap, karar kuralları.
+- [ ] Simülasyon testi. Gerçek en iyi sens'i bilinen sanal bir oyuncu modeli kur (ters U biçimli, gürültülü performans). Gürültüyü, tek oturumun önerisi yaklaşık ±%10–15 oynayacak düzeyde ayarla. Protokolü 200 kez koştur. Beklenenler:
+  - Oturum sayısı arttıkça hata daralır (3 oturumda tek oturuma göre en az %20 daha dar).
+  - Raporlanan %80 aralığı gerçek tepeyi vakaların %65–90'ında içerir.
+  - Tepesi olmayan (düz) oyuncuda vakaların en az %80'inde sonuç "değiştirme" olur.
+  - Tepe test aralığının dışındaysa uygulama "aralığı genişlet" der.
+- [ ] Testi geçirmek için gürültüyü azaltma ya da eşikleri gevşetme. Geçmiyorsa nedenini raporla.
+- [ ] **Dur.** İlk gerçek oturumu ben yapacağım.
+
+**Faz 5 — Sonuç ve geçmiş**
+
+- [ ] Sonuç ekranı, grafik, konsol komutu.
+- [ ] Geçmiş, oturum birleştirme, dışa ve içe aktarma.
+- [ ] CS2 doğrulama günlüğü.
+
+**Faz 6 — Son işler**
+
+- [ ] Türkçe `README.md`: kurulum, kalibrasyon adımları, bir oturum nasıl yapılır, sonuç nasıl okunur, sınırlamalar.
+- [ ] Tüm testler geçiyor, derleme hatasız.
+- [ ] İsteğe bağlı, ayrıca onay iste: dürbünlü (AWP) flick görevi ve `zoom_sensitivity_ratio` önerisi.
+
+## 16. Genel kabul ölçütleri
+
+- Ham girdi olmadan hiçbir test başlamıyor.
+- Kalibrasyonda ölçülen DPI beyan edilenin ±%7'si içinde; CS2 ile 360° mesafesi ±%3 içinde eşleşiyor.
+- Uygulama harici monitörün yenileme hızında çalışıyor; karelerin en az %98'i zamanında.
+- Aynı ham veriden puan her zaman aynı çıkıyor.
+- Uygulama kapatılıp açıldığında profil ve oturumlar duruyor.
+- Sonuç ekranı belirsizliği ve sınırlamaları açıkça gösteriyor.
+
+## 17. Kapsam dışı
+
+- CS2'den veri okuma: demo analizi, Game State Integration, bellek okuma, oyun üstü katman (overlay).
+- Sekme (recoil) deseni taklidi, hareket mekaniği, harita.
+- Çevrim içi özellikler, hesap, sıralama.
+- Masaüstü paketi (Electron vb.).
+- Başka oyunlar.
+
+## 18. Çalışma biçimi
+
+- Bu dosyanın bulunduğu klasörde çalış. Yerel git deposu kur, her fazı ayrı commit'le; uzak depoya gönderme.
+- Her faz sonunda `FAZn_RAPOR.md` yaz: ne yapıldı, ne test edildi, ne ölçülmedi, açık sorular. "Dur" yazan yerlerde onayımı bekle.
+- Bir kural ile ölçüm çelişirse kuralı sessizce değiştirme; ölçümü bana raporla.
+- Benimle Türkçe konuş.
+
+## 19. Kaynaklar
+
+- NVIDIA deneyi (Boudaoud, Spjut, Kim): https://arxiv.org/abs/2203.12050
+- CS2 mouse formülleri (Liquipedia): https://liquipedia.net/counterstrike/Mouse_Settings
+- CS2'de ham girdi: https://csdb.gg/does-cs2-have-raw-input/
+- Profesyonel ayar istatistikleri (12 Ekim 2026): https://turbosmurfs.gg/article/best-cs2-mouse-settings
+- FOV değerleri: https://mouse-sensitivity.com/forums/topic/4463-how-does-fov-work
+- Dürbün oranı 0.818933: https://www.mouse-sensitivity.com/forums/topic/24-counter-strike-2-prev-counter-strike-global-offensive/page/6/
+- `m_yaw` ve 4:3 esnetilmiş: https://totalcsgo.com/commands/myaw
+- Silah başına koşu hızları: https://profilerr.net/how-to-show-velocity-in-cs2/
+- `requestPointerLock` ve `unadjustedMovement` (MDN): https://developer.mozilla.org/en-US/docs/Web/API/Element/requestPointerLock
+- Chrome'da ham mouse girdisi: https://web.dev/articles/disable-mouse-acceleration
+- Firefox 152'de `unadjustedMovement`: https://bugzilla.mozilla.org/show_bug.cgi?id=2037802
+- Firefox `pointerrawupdate` hatası: https://bugzilla.mozilla.org/show_bug.cgi?id=2055058
+- Chrome'da olayların kareyle hizalanması: https://developer.chrome.com/blog/aligning-input-events
+- Tarayıcıda CS2 ile bire bir kalibrasyon örneği: https://github.com/esotericode/ArenaS/pull/3
+- Throughput hesabı (MacKenzie): https://www.yorku.ca/mack/hhci2018.html
+- PSA yöntemi: https://gamerhardware.org/find-perfect-mouse-sensitivity/
+- Workshop "Sensitivity Finder" haritası (protokol fikri, ±%10–15 notu): https://steamcommunity.com/sharedfiles/filedetails?id=3818299372
