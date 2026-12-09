@@ -232,7 +232,7 @@ export class SessionStep implements Step<SessionResult> {
       // The first blocks are played: the rest of the session is chosen from how they went.
       const scores = compositeScores(this.blocks.map((block) => liveScores(block.result)), 'move', SCORING.WEIGHTS);
       const { s0, target, hardware } = this.options;
-      this.planned.push(...planClosing(s0, target, this.planned, scores, hardware));
+      this.planned.push(...planClosing(s0, target, this.planned, scores, hardware, streamFor(this.options.seed, 'session-order-closing')));
     }
     this.restSince = this.lastFrameT;
   }

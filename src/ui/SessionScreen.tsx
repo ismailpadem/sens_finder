@@ -15,7 +15,7 @@ import { blockDiagnostics, type BlockDiagnostics } from '../scoring/diagnostics'
 import { blockRows, blocksOf, buildSessionReport, notesFor, sessionInputs, type BlockRow, type ProfileHardware } from '../session/analysis';
 import { SessionStep, type SessionBlock } from '../session/sessionStep';
 import { estimate, planningTarget, type Estimate, type Target } from '../search/estimate';
-import { sensLimits } from '../search/protocol';
+import { neighbours, sensLimits } from '../search/protocol';
 import { makeBlockRecord, type BlockRecord, type BlockStore } from '../storage/blocks';
 import { startingSensitivity, type Profile } from '../storage/profiles';
 import { makeSessionRecord, type SessionRecord, type SessionStore } from '../storage/sessions';
@@ -81,6 +81,29 @@ function targetText(target: Target | null): string {
     : `tepe yok; test edilen en düşük değere (${sensText(target.sens)}) doğru yükseliyor`;
 }
 
+/**
+ * One session whose interval of the peak reaches an end of the tested range: the peak may lie
+ * beyond that end (spec section 13). Says whether the next session's candidates pass that end;
+ * they are the neighbours of T, so they do not always.
+ */
+function edgeWarnings(result: Estimate, hardware: ProfileHardware): string[] {
+  const { peak, tested, target } = result;
+  if (result.sessions > 1 || !peak || !tested || !target) return [];
+  const limits = sensLimits(hardware);
+  const [down, up] = neighbours(result.current, target.sens, hardware);
+  const one = (high: boolean): string => {
+    const end = high ? tested[1] : tested[0];
+    const next = high ? Math.max(down, up) : Math.min(down, up);
+    const start = `Tepenin %${SEARCH.INTERVAL * 100} aralığı test edilen en ${high ? 'yüksek' : 'düşük'} değere (${sensText(end)}) dayanıyor: tepe bu ucun ötesinde olabilir`;
+    if (high ? end >= limits[1] * 0.995 : end <= limits[0] * 1.005) {
+      return `${start}. Bu uç adayların sınırında (${high ? SEARCH.CM_RANGE[0] : SEARCH.CM_RANGE[1]} cm/360); sonraki oturum o yöne genişleyemez.`;
+    }
+    if (high ? next > end * 1.001 : next < end / 1.001) return `${start}; sonraki oturum o yöne genişleyecek (sıradaki aday ${sensText(next)}).`;
+    return `${start}. Sonraki oturumun o yöndeki adayı (${sensText(next)}) bu ucu aşmıyor; aralık, tepe tahmini o yöne kaydıkça genişler.`;
+  };
+  return [...(peak.atLow ? [one(false)] : []), ...(peak.atHigh ? [one(true)] : [])];
+}
+
 export interface VerdictText {
   state: CheckState;
   headline: string;
@@ -108,7 +131,8 @@ export function verdictText(result: Estimate, hardware: ProfileHardware): Verdic
   } geçmenin tahmini puan kazancı ${signedPct(gain.value)} (%${SEARCH.INTERVAL * 100} aralık ${signedPct(gain.interval[0])} … ${signedPct(gain.interval[1])}).`;
   const peakLine = peak
     ? `Eğrinin tepesi ${sensText(peak.sens)} (${cm(peak.sens)}); %${SEARCH.INTERVAL * 100} aralık ${sensText(peak.interval[0])}–${sensText(peak.interval[1])} (±${pct(peak.halfWidth, 1)})${
-        peak.atLow || peak.atHigh ? '; aralık test edilen uca dayanıyor, tepe onun ötesinde olabilir' : ''
+        // With one session this is said in a warning of its own, together with what the next session does.
+        result.sessions > 1 && (peak.atLow || peak.atHigh) ? '; aralık test edilen uca dayanıyor, tepe onun ötesinde olabilir' : ''
       }.`
     : null;
   const confidenceLine = (): string | null => {
@@ -153,6 +177,7 @@ export function verdictText(result: Estimate, hardware: ProfileHardware): Verdic
   if (confidence) lines.push(confidence);
 
   if (result.sessions <= 1) warnings.push('Tek oturumun sonucu ±%10–15 oynayabilir. Karar vermeden önce farklı günlerde en az üç oturum yap.');
+  warnings.push(...edgeWarnings(result, hardware));
   const notes = notesFor(result, hardware);
   if (notes && result.verdict !== 'keep') {
     if (notes.mousepad) {

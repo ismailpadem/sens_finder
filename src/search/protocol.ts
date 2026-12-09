@@ -1,7 +1,7 @@
 /**
  * Which sensitivities a session tests (spec section 13). Six blocks: the current sensitivity
  * S0 first and last, two neighbours of the centre in random order, and two blocks that are
- * chosen once the first three have been played.
+ * chosen once the first three have been played, in random order as well.
  *
  * In the first session the centre is S0. Later it is T, the estimate from all sessions so far:
  * the peak of the curve, or the better end of the tested range when the curve has no peak there,
@@ -48,14 +48,24 @@ export function candidate(value: number, taken: readonly number[], limits: reado
 }
 
 /**
- * Blocks 1 to 3: S0, then the centre × SEARCH.STEP and ÷ SEARCH.STEP in random order.
+ * The two neighbours of the centre that a session opens with: the centre ÷ SEARCH.STEP and
+ * × SEARCH.STEP, in that order.
  * @param target T from the sessions so far; null in the first session
  */
-export function planOpening(s0: number, target: number | null, hardware: Hardware, rng: Rng): number[] {
+export function neighbours(s0: number, target: number | null, hardware: Hardware): [number, number] {
   const limits = sensLimits(hardware);
   const centre = target ?? s0;
   const up = candidate(centre * SEARCH.STEP, [s0], limits);
   const down = candidate(centre / SEARCH.STEP, [s0, up], limits);
+  return [down, up];
+}
+
+/**
+ * Blocks 1 to 3: S0, then the two neighbours of the centre in random order.
+ * @param target T from the sessions so far; null in the first session
+ */
+export function planOpening(s0: number, target: number | null, hardware: Hardware, rng: Rng): number[] {
+  const [down, up] = neighbours(s0, target, hardware);
   return [s0, ...rng.shuffle([up, down])];
 }
 
@@ -63,13 +73,21 @@ export function planOpening(s0: number, target: number | null, hardware: Hardwar
  * Blocks 4 to 6, chosen from how the first three went.
  *
  * First session: around the best of the three (the table of spec section 13).
- * Later sessions: T, then the geometric mean of T and whichever of its two neighbours scored better.
- * The last block is S0 again.
+ * Later sessions: T, and the geometric mean of T and whichever of its two neighbours scored better.
+ * Blocks 4 and 5 are played in random order; the last block is S0 again.
  *
  * @param opening the sensitivities of blocks 1 to 3, as planOpening gave them
  * @param scores  their composite scores; null for a block that could not be scored
+ * @param rng     decides which of the two new values is played first
  */
-export function planClosing(s0: number, target: number | null, opening: readonly number[], scores: ReadonlyArray<number | null>, hardware: Hardware): number[] {
+export function planClosing(
+  s0: number,
+  target: number | null,
+  opening: readonly number[],
+  scores: ReadonlyArray<number | null>,
+  hardware: Hardware,
+  rng: Rng,
+): number[] {
   const limits = sensLimits(hardware);
   const value = (i: number): number => scores[i] ?? Number.NEGATIVE_INFINITY;
   const taken = [...opening];
@@ -78,16 +96,19 @@ export function planClosing(s0: number, target: number | null, opening: readonly
     taken.push(made);
     return made;
   };
+  // The two values are made in a fixed order, so that the order of play does not change which
+  // of them gives way when they come too close to each other.
+  const closing = (first: number, second: number): number[] => {
+    const pair = [add(first), add(second)];
+    return [...rng.shuffle(pair), s0];
+  };
   if (target === null) {
     // Ties, and a session whose first blocks could not be scored, stay with S0.
     let best = 0;
     for (const i of [1, 2]) if (value(i) > value(best)) best = i;
-    if (best === 0) return [add(s0 * SEARCH.FINE_STEP), add(s0 / SEARCH.FINE_STEP), s0];
-    return opening[best]! > s0
-      ? [add(s0 * SEARCH.FAR_STEP), add(s0 * SEARCH.FINE_STEP), s0]
-      : [add(s0 / SEARCH.FAR_STEP), add(s0 / SEARCH.FINE_STEP), s0];
+    if (best === 0) return closing(s0 * SEARCH.FINE_STEP, s0 / SEARCH.FINE_STEP);
+    return opening[best]! > s0 ? closing(s0 * SEARCH.FAR_STEP, s0 * SEARCH.FINE_STEP) : closing(s0 / SEARCH.FAR_STEP, s0 / SEARCH.FINE_STEP);
   }
   const better = value(2) > value(1) ? opening[2]! : opening[1]!;
-  const fourth = add(target);
-  return [fourth, add(Math.sqrt(target * better)), s0];
+  return closing(target, Math.sqrt(target * better));
 }

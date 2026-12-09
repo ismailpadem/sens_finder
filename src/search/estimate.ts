@@ -358,10 +358,15 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
   const samplers = sessions.map((session) => session.blocks.map((block) => new BlockSampler(block.units)));
   const drawn = sessions.map((session) => session.blocks.map((): SubScores => ({ flick: null, flickTotal: null, tracking: null, turn: null })));
   const y = new Float64Array(design.used.length);
+  // Only the sessions of the fit are drawn again. A session that is left out (too few scored
+  // blocks) would use up random numbers and so move the interval of the others: the same
+  // fitted data must give the same interval.
+  const fitted = new Set(design.sessions);
   const peaks: number[] = [];
   const gains: number[] = [];
   for (let r = 0; r < repeats; r++) {
     const again = sessions.map((_, s) => {
+      if (!fitted.has(s)) return null;
       samplers[s]!.forEach((sampler, i) => sampler.sample(draw, drawn[s]![i]!));
       return compositeScores(drawn[s]!, 'move');
     });

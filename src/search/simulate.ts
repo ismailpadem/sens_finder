@@ -95,7 +95,7 @@ export function simulateSession(model: PlayerModel, s0: number, target: number |
   const opening = planOpening(s0, target, hardware, rng);
   const blocks = opening.map((sensitivity, order) => ({ order, sensitivity, units: simulateBlock(model, sensitivity, order, day, rng) }));
   const scores = compositeScores(blocks.map((block) => scoreUnits(block.units)));
-  const closing = planClosing(s0, target, opening, scores, hardware);
+  const closing = planClosing(s0, target, opening, scores, hardware, rng);
   closing.forEach((sensitivity, i) => {
     const order = opening.length + i;
     blocks.push({ order, sensitivity, units: simulateBlock(model, sensitivity, order, day, rng) });

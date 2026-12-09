@@ -388,6 +388,52 @@ const SIMULATION = `(() => {
 
 const sim = (call) => evaluate(`window.__sim.${call}`);
 
+/**
+ * The player for a whole session. It is started and then asked every two seconds how far it
+ * is, instead of being awaited in one call of twenty minutes: a player that is stuck ends this
+ * part of the run with what the stage showed, and the log says which block is being played.
+ *
+ * @param options the options of sim.play, as source text
+ */
+const playWatched = async (options, { totalMs = 40 * 60000, stallMs = 120000 } = {}) => {
+  await evaluate(`void (window.__play = { done: false, stats: null, error: null }, window.__sim.play(${options}).then(
+    (stats) => { window.__play.stats = stats; window.__play.done = true; },
+    (error) => { window.__play.error = String(error?.stack ?? error); window.__play.done = true; },
+  ))`);
+  const start = Date.now();
+  let seen = '';
+  let seenAt = start;
+  let named = '';
+  for (;;) {
+    await sleep(2000);
+    const state = await evaluate(`({
+      done: window.__play.done,
+      error: window.__play.error,
+      edge: document.querySelector('.stage-edge')?.textContent ?? '',
+      card: document.querySelector('.stage-card .stage-panel-title')?.textContent ?? '',
+      locked: document.pointerLockElement !== null,
+    })`);
+    if (state.done) {
+      if (state.error) throw new Error(`the player failed: ${state.error}`);
+      return evaluate('window.__play.stats');
+    }
+    const now = `${state.edge} | ${state.card}`;
+    if (now !== seen) {
+      seen = now;
+      seenAt = Date.now();
+    }
+    const block = /Blok \d+ \/ \d+/.exec(state.edge)?.[0] ?? '';
+    if (block !== '' && block !== named) {
+      named = block;
+      console.log(`     … ${block} (${Math.round((Date.now() - start) / 1000)} s)`);
+    }
+    if (Date.now() - seenAt > stallMs) {
+      throw new Error(`the player is stuck: nothing changed for ${stallMs / 1000} s at "${state.edge}" (card "${state.card}", locked ${state.locked})`);
+    }
+    if (Date.now() - start > totalMs) throw new Error(`the player did not finish within ${totalMs / 60000} min; it is at "${state.edge}"`);
+  }
+};
+
 /** Trusted click on the n-th enabled button with this exact text inside the card whose title starts with cardTitle. */
 const clickButton = async (text, cardTitle = null) => {
   const position = await evaluate(`(() => {
@@ -511,6 +557,7 @@ const sessionView = () =>
         status: el.dataset.sessionStatus,
         rows: [...el.querySelectorAll('[data-session-row]')].map((tr) => ({ order: Number(tr.dataset.sessionRow), sens: Number(tr.dataset.rowSens), text: tr.innerText.replace(/\\s+/g, ' ') })),
         text: el.innerText,
+        relativeRows: el.querySelectorAll('[data-relative-table] tbody tr').length,
       },
       verdict: answer?.dataset.estimateVerdict ?? null,
       headline: answer?.querySelector('[data-estimate-headline]')?.innerText ?? null,
@@ -894,7 +941,7 @@ try {
     await clickButton('Oturumu başlat');
     await waitRunning();
     await shot('session-first-card');
-    const sessionStats = await sim('play({ follow: true })');
+    const sessionStats = await playWatched('{ follow: true }');
     await waitIdle(8000);
     await sleep(2500);
     const blockCards = 'A. Isınma | B. Flick | C. Takip | C. Takip | C. Takip | D. Geniş dönüş';
@@ -958,8 +1005,9 @@ try {
     );
     check(
       'the session card shows the scores of every block and warns that one session can be off',
-      view.session !== null && view.session.text.includes('Oturum ortalamasına göre alt puanlar') && (await cardText('Sonuç')).includes(unscored === 0 ? 'Tek oturumun sonucu' : 'Tarayıcı testi'),
-      (view.session?.rows[0]?.text ?? '').slice(0, 160),
+      // The heading of the second table is drawn in capitals, so the table is looked for, not its heading.
+      view.session !== null && view.session.relativeRows === 6 && (await cardText('Sonuç')).includes(unscored === 0 ? 'Tek oturumun sonucu' : 'Tarayıcı testi'),
+      `${view.session?.relativeRows} rows relative to the session mean | ${(view.session?.rows[0]?.text ?? '').slice(0, 120)}`,
     );
     await shot('session-result');
 
@@ -1008,7 +1056,7 @@ try {
     // A second session, left in the flick task of its second block: what was played is kept.
     await clickButton('Oturumu başlat');
     await waitRunning();
-    const cutStats = await sim(`play({ follow: true, until: 'B · Flick · Blok 2 / 6 · 5' })`);
+    const cutStats = await playWatched(`{ follow: true, until: 'B · Flick · Blok 2 / 6 · 5' }`, { totalMs: 10 * 60000 });
     await evaluate('document.exitPointerLock()');
     await waitIdle(8000);
     await sleep(2500);

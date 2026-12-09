@@ -245,6 +245,23 @@ describe('bootstrap', () => {
     expect(Math.abs(c.peak!.interval[0] - a.peak!.interval[0])).toBeLessThan(0.05);
   });
 
+  it('is not moved by a session that does not enter the fit', () => {
+    // A second session that was left after two blocks: too few for the curve.
+    const full = noisySession(1);
+    const stub: SessionInput = { ...noisySession(2), id: 'stub', blocks: noisySession(2).blocks.slice(0, 2) };
+    const alone = estimate([full]);
+    const after = estimate([full, stub]);
+    expect(after.sessions).toBe(1);
+    expect(after.points).toHaveLength(8);
+    expect(alone.gain!.interval[0]).toBeLessThan(alone.gain!.interval[1]);
+    expect(after.gain).toEqual(alone.gain);
+    expect(after.peak).toEqual(alone.peak);
+    // Wherever it stands among the sessions.
+    const before = estimate([stub, full]);
+    expect(before.gain).toEqual(alone.gain);
+    expect(before.peak).toEqual(alone.peak);
+  });
+
   it('says keep when the interval of the gain includes zero, however large the gain looks', () => {
     // A player without any peak: whatever the curve shows is scatter.
     let kept = 0;

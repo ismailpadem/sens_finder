@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { blockDiagnostics, type BlockDiagnostics } from '../scoring/diagnostics';
 import { blockRows, sessionInputs } from '../session/analysis';
 import { playStoredSession, TEST_HARDWARE, type StoredSession } from '../session/testSession';
-import { estimate, type Estimate, type SessionInput } from '../search/estimate';
+import { estimate, type Estimate, type PeakEstimate, type SessionInput } from '../search/estimate';
 import { exactSession, exactUnits, firstSession, performanceAt } from '../search/testData';
 import { EstimateCard, relativeRows, SessionResult, verdictText } from './SessionScreen';
 
@@ -111,6 +111,53 @@ describe('the answer in words', () => {
     expect(high).not.toContain('Tek oturumun sonucu');
     const sameDay = all(estimate(three.map((session) => ({ ...session, day: '2026-12-10' })), FAST));
     expect(sameDay).toContain('Güven: Orta (3 oturum, 1 farklı gün, aralık ±%0.0).');
+  });
+
+  it('warns after one session when the interval of the peak reaches an end of the tested range', () => {
+    // S0 = 1 at 800 DPI: tested 0.741–1.82; the candidates may go from 0.52 to 3.464.
+    const at = (peak: number): Estimate => estimate([exactSession('a', '2026-12-10', 1, WIDE, { peak, c: -1 })], FAST);
+    const reaching = (result: Estimate, peak: Partial<PeakEstimate>, more: Partial<Estimate> = {}): Estimate => ({ ...result, ...more, peak: { ...result.peak!, ...peak } });
+    const inside = at(1.5);
+    expect(inside.peak!.atHigh).toBe(false);
+    expect(all(inside)).not.toContain('dayanıyor');
+
+    // T = 1.5: the next session opens with 1.5 × 1.35 = 2.025, beyond 1.82.
+    const high = verdictText(reaching(inside, { interval: [1.3, 1.82], atHigh: true }), HARDWARE);
+    expect(high.warnings[0]).toContain('Tek oturumun sonucu');
+    expect(high.warnings[1]).toBe(
+      'Tepenin %80 aralığı test edilen en yüksek değere (1.82) dayanıyor: tepe bu ucun ötesinde olabilir; sonraki oturum o yöne genişleyecek (sıradaki aday 2.025).',
+    );
+    // Said once: the line of the peak leaves it to the warning.
+    expect(high.lines.join('\n')).not.toContain('dayanıyor');
+
+    // T = 1.2: its upper neighbour is 1.62, which stays inside what was tested.
+    const short = verdictText(reaching(at(1.2), { interval: [1, 1.82], atHigh: true }), HARDWARE);
+    expect(short.warnings[1]).toBe(
+      'Tepenin %80 aralığı test edilen en yüksek değere (1.82) dayanıyor: tepe bu ucun ötesinde olabilir. Sonraki oturumun o yöndeki adayı (1.62) bu ucu aşmıyor; aralık, tepe tahmini o yöne kaydıkça genişler.',
+    );
+
+    // The lower end, and both ends at once: T = 0.9 has the neighbours 0.667 and 1.215.
+    const both = verdictText(reaching(at(0.9), { interval: [0.741, 1.82], atLow: true, atHigh: true }), HARDWARE);
+    expect(both.warnings[1]).toBe(
+      'Tepenin %80 aralığı test edilen en düşük değere (0.741) dayanıyor: tepe bu ucun ötesinde olabilir; sonraki oturum o yöne genişleyecek (sıradaki aday 0.667).',
+    );
+    expect(both.warnings[2]).toContain('en yüksek değere (1.82) dayanıyor');
+    expect(both.warnings[2]).toContain('adayı (1.215) bu ucu aşmıyor');
+
+    // With more sessions the line of the peak says it, and there is no warning of its own.
+    const later = verdictText(reaching(inside, { interval: [1.3, 1.82], atHigh: true }, { sessions: 3, days: 3 }), HARDWARE);
+    expect(later.lines.join('\n')).toContain('; aralık test edilen uca dayanıyor, tepe onun ötesinde olabilir.');
+    expect(later.warnings.join('\n')).not.toContain('Tepenin %80 aralığı');
+  });
+
+  it('says so when that end is the limit of the candidates', () => {
+    // 0.45 at 1600 DPI: the lowest value of the session is held at 100 cm/360 (0.26).
+    const hardware = { dpi: 1600, mYaw: 0.022, mousepadWidthCm: 45 };
+    const result = estimate([exactSession('a', '2026-12-10', 0.45, [0.45, 0.608, 0.333, 0.26, 0.388, 0.45], { peak: 0.3, c: -1 })], FAST);
+    const text = verdictText({ ...result, peak: { ...result.peak!, interval: [0.26, 0.34], atLow: true } }, hardware);
+    expect(text.warnings[1]).toBe(
+      'Tepenin %80 aralığı test edilen en düşük değere (0.26) dayanıyor: tepe bu ucun ötesinde olabilir. Bu uç adayların sınırında (100 cm/360); sonraki oturum o yöne genişleyemez.',
+    );
   });
 
   it('warns when the total time or the trials with an uncertain launch tell another story', () => {

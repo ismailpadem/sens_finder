@@ -1,25 +1,59 @@
 # Faz 4 Raporu — Puanlama, oturum protokolü, tahmin
 
-Tarih: 9 Aralık 2026.
+Tarih: 9 Aralık 2026. Aynı gün, kararlarından ve uçtan uca testten sonra güncellendi.
 
 ## Sonuç
 
 Puanlama, eşit zorlukta bloklar, altı blokluk kör oturum, eğri uydurma, bootstrap, karar kuralları ve bunları gösteren **Oturum** ekranı yazıldı. Senin üç değişikliğin (A: dönüş süresi hedefin belirmesinden; B: bacak 0.6–1.6 s ve kararlı izleme hatası; C: alt puanların ayrı gösterimi) kodda ve prompt'ta.
 
-- Birim testleri: 40 dosya, 467 test, hepsi geçti (Faz 3 kapanışında 26 dosya, 318 testti). Tip denetimi ve derleme hatasız; derlenmiş sürümde dış adres yok.
-- **Uçtan uca test koşturulmadı.** Süreç listesinde `cs2.exe` vardı (yalnızca listeye baktım). Betiğe oturum akışı için 18 kontrol ekledim; Faz 3 kapanışından kalan 13 kontrolle birlikte 31 kontrol hiç çalışmadı. Betiğin yeni kısmı yalnızca sözdizimi denetiminden geçti.
-- **Oturumu gerçek mouse ile kimse oynamadı.** Oturum adımı yalnızca birim testlerindeki yapay oyuncuyla çalıştı; tarayıcıda hiç açılmadı.
-- Simülasyon: dört beklentiden üçü açık farkla tutuyor. Dördüncüsü (düz oyuncuda "değiştirme" en az %80) **sınırda**: 200 koşuda 1, 2 ve 3 oturum sonunda %81.5, %79.5 ve %80.5. Gürültüyü ya da eşikleri değiştirmedim; ayrıntı ve neden aşağıda.
+- **Uçtan uca test geçti: 105 kontrolün 105'i.** Başsız Chrome'da yapay bir oyuncu altı blokluk oturumu baştan sona oynadı. Başlatma, kör test, molalar, blokların kaydı, sonuç kartı, rapor, dışa aktarma, yarıda bırakma, yeniden yükleme ve profil silme denetlendi. Ayrıntı bir sonraki bölümde.
+- Birim testleri: 40 dosya, 473 test. 471'i geçti, 1'i yalnızca `npm run simulate` ile çalışır, **1'i kırmızı**: düz oyuncu ölçütünün 3 oturum noktası (159/200; eşik 160). Tip denetimi ve derleme hatasız; derlenmiş sürümde dış adres yok.
+- **Oturumu gerçek mouse ile kimse oynamadı.** Tarayıcıdaki oturumu yapay oyuncu oynadı: fare kilidi taklit, hareketler betikten. Gerçek kilit, gerçek el ve 20 dakikalık süre ilk kez senin oturumunda görülecek.
+- Simülasyon: dört beklentiden üçü tutuyor. Dördüncüsü (düz oyuncuda "değiştirme" en az %80) 200 koşuda %81.5 / %80.0 / %79.5; 1000 koşuda %85.5 / %82.9 / %80.2. Gürültüye, eşiklere ve tohumlara dokunmadım; ayrıntı ve neden Simülasyon bölümünde.
 
-Faz 4'ün sonunda "Dur" var: ilk gerçek oturumu sen yapacaksın. "Benim seçtiklerim" bölümündeki maddelere de kararını bekliyorum. Prompt'a yalnızca A, B ve C'yi işledim; bir satırı da kodla çelişmesin diye "onayım bekleniyor" notuyla değiştirdim (madde 31).
+Faz 4'ün sonunda "Dur" var: ilk gerçek oturumu sen yapacaksın.
+
+## 9 Aralık: kararlarından sonra
+
+**Kararların.** "Benim seçtiklerim"deki 33 maddeden 9 dışındakiler olduğu gibi kaldı, 9 değişti; açık sorulara verdiğin yanıtlar raporun sonunda. Bağımsız yeniden hesabın (flick 5.98 / 3.92 ve 6.74 / 4.39 bit/s, kararlı izleme 1.51° ve 1.49°, dönüş 1.47 ve 1.58 s) benim sayılarımla aynı; bu sayılar birim testlerinde sabit.
+
+**Ne değişti.**
+
+1. **Madde 9.** 4. ve 5. blok da rastgele sırada oynanıyor (`planClosing`). İki aday tablodaki sırayla üretilip sonra karıştırılıyor; %3 kuralında hangisinin kayacağı sıraya bağlı değil. Sıra oturumun tohumundan gelir.
+2. **Uç uyarısı (3. soru).** Tek oturumda tepenin %80 aralığı test aralığının ucuna dayanıyorsa sonuç kartında ayrı bir uyarı çıkıyor. Bir ayrım yaptım; aşağıda.
+3. **Prompt.** 33 madde Bölüm 11, 12, 13 ve 15'e işlendi; Bölüm 11'deki "onayım bekleniyor" notu kalktı. İlk gerçek oturumlardan sonra yapılacaklar (blok saçılması, ek koşulun simülasyonu, kazancın iyimserliği, ölçütün 1000 koşuda üç noktada aranması, ağırlıklar, ısınma) Faz 4 listesine, ağırlık ayarı ekranı Faz 5 listesine yazıldı.
+4. **Bootstrap, eğriye girmeyen oturumu çekmiyor.** Uçtan uca testin ekran görüntüsünde gördüm: yarıda bırakılan ikinci oturum eğriye girmediği hâlde ilk oturumun kazanç aralığı +%24.6…+%60.6'dan +%25.5…+%62.3'e kaymıştı. Bootstrap o oturumun bloklarını da yeniden çekip rastgele sayı harcıyordu. Artık yalnızca eğriye giren oturumlar çekiliyor; "aynı veri aynı aralığı verir" (madde 26) yarım bir oturum eklenince de tutuyor. Birim testi var; simülasyon sayıları değişmedi. Üçüncü koşunun ekran görüntülerinde aralık yarım oturumdan önce de sonra da aynı (+%22.8…+%59.9).
+5. **Uçtan uca test betiği.** Oturumu oynayan yapay oyuncu artık iki saniyede bir yoklanıyor: takılırsa 2 dakika sonra sahnede ne yazdığını söyleyip o bölümü bitirir, koşu asılı kalmaz.
+
+**Uçtan uca test** (`node scripts/smoke.mjs`; `cs2.exe` listede yoktu, gerçek fare kilidi seçeneği kullanılmadı).
+
+| Koşu | Sonuç |
+|---|---|
+| 1 | 104 / 105. Kalan kontrol betiğin hatasıydı: ikinci tablonun başlığı ekranda büyük harfle çizildiği için betiğin aradığı yazı sayfa metninde yoktu. Tablo yerinde ve doluydu. Kontrol artık tablonun satırlarını sayıyor |
+| 2 | 105 / 105 |
+| 3 (4. maddedeki düzeltmeden sonra, son derleme) | 105 / 105 |
+
+Oturum bölümünün denetledikleri (18 kontrol): S0 alanı profildeki sens ile dolu; altı blok aralarında mola kartıyla oynanıyor; plan S0 ile başlayıp S0 ile bitiyor, 2. ve 3. blok ×1.35 ve ÷1.35, S0 dışında hiçbir değer iki kez yok; sahnede yalnızca "Blok k / 6" yazıyor, hiçbir yazıda sens, çarpan ya da cm/360 geçmiyor (112 901 karenin hiçbirinde ortada yazı yok); altı blok kendi mouse olaylarıyla oturuma bağlı saklanıyor, zaman damgası denetimi yalnızca ilkinde; sonuç kartı ve dört alt puan satırı hesaplanıyor; rapor ve dışa aktarma dosyası altı bloğu taşıyor; blok numarası o bloğun kartını açıyor; ikinci bloğunda bırakılan oturumun biten bloğu ve yarım bloğu saklanıyor, yarım blok "puanlanmadı" yazıyor; sonraki oturum ilk oturumun tahmini çevresinde planlanıyor; sayfa yenilenince oturumlar duruyor; normal açılan sayfada test oturumları görünmüyor ve sonuca girmiyor; profil silinince oturumları ve blokları siliniyor.
+
+Bu testin söylemedikleri:
+
+- Yapay oyuncu kare başına sabit sayım gönderir; sens arttıkça hızlanır. Sonucu ("aralığı yukarı genişlet", 15 cm/360 sınırında) yalnızca hesabın uçtan uca çalıştığını gösterir.
+- Oturumu yaklaşık 8.5 dakikada bitirdi (blok başına yaklaşık 85 saniye, molaları bir saniyede geçti). Senin oturumunun süresi hakkında bir şey söylemez.
+- Hiçbir blok geç kare işareti almadı; bu başsız tarayıcının ölçümüdür, senin ekranının değil.
+
+**Onayını bekleyen dört şey.**
+
+1. **Uç uyarısındaki ayrım.** İstediğin cümle "tepe bu ucun ötesinde olabilir; sonraki oturum o yöne genişleyecek" idi. İkinci yarısı her zaman doğru değil: sonraki oturumun adayları T × 1.35 ve T ÷ 1.35'tir. İlk oturum ×1.82'ye kadar gittiyse ve T örneğin S0 × 1.2 ise üst aday S0 × 1.62'de kalır, yani test edilmiş ucu aşmaz. Uyarı bu yüzden üç biçimde çıkıyor: aday ucu aşıyorsa senin cümlen ve sıradaki aday ("…sonraki oturum o yöne genişleyecek (sıradaki aday 2.025)"); aşmıyorsa "Sonraki oturumun o yöndeki adayı (1.62) bu ucu aşmıyor; aralık, tepe tahmini o yöne kaydıkça genişler"; uç 15 ya da 100 cm/360 sınırındaysa "sonraki oturum o yöne genişleyemez". Bunun yerine protokolü değiştirip böyle bir durumda sonraki oturumu o uca doğru zorlamak da mümkün; onu sormadan yapmadım. Prompt'ta bu ayrım "onayım bekleniyor" notuyla duruyor.
+2. **Kırmızı test.** Düz oyuncu ölçütü 3 oturum noktasında bir koşu eksik. Eşiği gevşetmedim, tohumu değiştirmedim. Ölçüt gerçekte %80'in tam üstünde durduğu için bu test rastlantıyla geçip kalıyor; 1. sorudaki düzeltmeye kadar kırmızı bırakmayı öneririm. `npm test` o zamana kadar bir hata ile biter.
+3. **Prompt Bölüm 13'te bir parantez.** "T, en iyi puanı alan kenar değerdir" cümlesine "(uydurulan eğriye göre)" ekledim: kod, ham puanı en yüksek olan bloğu değil, eğrinin daha yüksek olduğu ucu alıyor.
+4. **Yukarıdaki 4. değişiklik** (bootstrap yalnızca eğriye giren oturumları çeker). Madde 26'nın gereği saydım; prompt'a bir cümleyle yazdım.
 
 ## Durakta senin yapacakların
 
-1. CS2'yi kapattığında haber ver; uçtan uca testi o zaman koştururum (yaklaşık 20 dakika sürer, altı bloğu gerçek zamanda oynar).
-2. Uygulamanın açık bir sekmesi varsa kapat ya da yenile. Veritabanı sürümü 2'den 3'e çıkıyor; eski sürümü gösteren sekme açık kalırsa yeni sayfa "başka bir sekmede açık" yazıp bekler. Profilin, kalibrasyonun ve eski blokların yerinde duruyor. Yeni derleme hazır.
-3. Üstteki **Oturum** sekmesine geç. "Şu an kullandığın sens (S0)" alanında profildeki sens yazar (0.45).
-4. **Oturumu başlat**'a bas. Altı blok arka arkaya oynanır; aralarında 25 saniyelik mola kartı çıkar. Mola tıklayınca biter; süre dolunca sıradaki bloğun ısınma kartı açılır ve tıklamanı bekler, yani istediğin kadar dinlenebilirsin. Ekranda yalnızca "Blok 3 / 6" yazar.
-5. Bitince sonuç kartlarının altındaki **Oturum raporunu kopyala**'ya bas ve JSON'u bana yapıştır. **Oturumu dosyaya aktar** ile inen dosyayı proje klasöründe `faz4/` altına koy.
+1. Uygulamanın açık bir sekmesi varsa kapat ya da yenile. Veritabanı sürümü 2'den 3'e çıkıyor; eski sürümü gösteren sekme açık kalırsa yeni sayfa "başka bir sekmede açık" yazıp bekler. Profilin, kalibrasyonun ve eski blokların yerinde duruyor. Yeni derleme hazır; uygulamayı her zamanki gibi `Baslat.bat` ile aç.
+2. Üstteki **Oturum** sekmesine geç. "Şu an kullandığın sens (S0)" alanında profildeki sens yazar (0.45).
+3. **Oturumu başlat**'a bas. Altı blok arka arkaya oynanır; aralarında 25 saniyelik mola kartı çıkar. Mola tıklayınca biter; süre dolunca sıradaki bloğun ısınma kartı açılır ve tıklamanı bekler, yani istediğin kadar dinlenebilirsin. Ekranda yalnızca "Blok 3 / 6" yazar.
+4. Bitince sonuç kartlarının altındaki **Oturum raporunu kopyala**'ya bas ve JSON'u bana yapıştır. **Oturumu dosyaya aktar** ile inen dosyayı proje klasöründe `faz4/` altına koy.
 
 Bakıp söylemeni istediklerim:
 
@@ -66,7 +100,7 @@ Bakıp söylemeni istediklerim:
 
 **Oturum** (`src/session/sessionStep.ts`). Altı blok tek adımda, tam ekrandan çıkmadan oynanır. Sahne yalnızca blok numarasını söyler. 4–6. bloklar ilk üç blok puanlanınca seçilir. Her blok kendi mouse olaylarını tutar ve biter bitmez kaydedilir. Zaman damgası denetimi yalnızca ilk bloğun ısınmasında yapılır; geçmezse oturum orada biter. Esc ile bırakılan oturumun biten blokları ve yarım bloğu saklanır; yarım blok puanlanmaz.
 
-**Adaylar** (`src/search/protocol.ts`). Bölüm 13'teki iki tablo. Senin profilinde ilk oturum: 0.45, sonra 0.608 ve 0.333 (rastgele sırada), sonra ilk üçün en iyisine göre iki blok, sonra yine 0.45.
+**Adaylar** (`src/search/protocol.ts`). Bölüm 13'teki iki tablo. Senin profilinde ilk oturum: 0.45, sonra 0.608 ve 0.333 (rastgele sırada), sonra ilk üçün en iyisine göre iki blok (onlar da rastgele sırada), sonra yine 0.45.
 
 **Tahmin** (`src/search/fit.ts`, `estimate.ts`).
 
@@ -75,7 +109,7 @@ Bakıp söylemeni istediklerim:
 - T: tepe test aralığının içindeyse tepe; değilse eğrinin daha yüksek olduğu uç.
 - Sonuç dört türden biri: "Mevcut sens'in en iyi aralıkta, değiştirmene gerek yok", "Önerilen sens: …", "Aralığı yukarı/aşağı doğru genişletmek gerekiyor", ya da veri yetmiyorsa "Henüz sonuç yok".
 - Ek okumalar: toplam süreyle (hedef → atış) uydurma, "noisy" denemeler çıkarılınca uydurma, her alt puan tek başına. Tepeler %10'dan fazla ayrışırsa uyarı çıkar.
-- Güven etiketi, en iyi aralık, mousepad kuralı, 20–80 cm/360 notu ve tek oturum uyarısı Bölüm 13 ve 14'teki gibi.
+- Güven etiketi, en iyi aralık, mousepad kuralı, 20–80 cm/360 notu ve tek oturum uyarısı Bölüm 13 ve 14'teki gibi. Tek oturumda aralık uca dayanırsa ayrı uyarı çıkar.
 
 **Depolama.** Yeni `sessions` deposu (veritabanı sürüm 3). Oturum kaydı planı ve blok kimliklerini tutar; puan ve tahmin saklanmaz, her seferinde bloklardan hesaplanır. Blok biçimi 3: `kind: 'session'`, `sessionId`, `sessionOrder`. Profil silinince oturumları da silinir; onay kutusu bunu söyler. "Oturumu dosyaya aktar" altı bloğu bütün mouse olaylarıyla tek JSON dosyasına yazar.
 
@@ -85,13 +119,15 @@ Faz 5'e kalanlar: puan–sens grafiği, 400/800/1600 DPI karşılıkları, konso
 
 ## Ne test edildi
 
-Birim testleri (40 dosya, 467 test; yalnızca `npm run simulate` ile çalışan bir test daha var):
+Uçtan uca test: yukarıdaki bölümde.
+
+Birim testleri (40 dosya, 473 test; biri yalnızca `npm run simulate` ile çalışır, biri kırmızı):
 
 - Puanlama: elle hesaplanmış throughput örnekleri, RMS'in sürekli aşmayı da hataya katması, sınırlar, puan dışı kalan denemeler, bileşiğin oturum ortalamasına oranı, iki gerçek blok.
 - Tanılayıcılar: tek hamle, aşıp geri dönme, kısa kalıp tamamlama, titreme.
 - Eğri: bilinen eğrilerin geri bulunması, oturum eğiliminin ayrılması, farklı günlerin farklı düzeyleri, yetersiz veri.
 - Tahmin: dört karar, kenar durumları, güven etiketi, bootstrap'in puanlama fonksiyonlarıyla aynı sonucu vermesi, ek okumalar.
-- Protokol: iki tablo, %3 ve %10 kuralı, 15–100 cm/360 sınırı.
+- Protokol: iki tablo, 2–3. ve 4–5. blokların rastgele sırası, %3 ve %10 kuralı, 15–100 cm/360 sınırı.
 - Oturum adımı: altı blok, kör test (sahnedeki hiçbir yazıda sens ya da çarpan yok), eşit zorluk, mola, yarıda bırakma, zaman damgası denetimi.
 - Depolama, dışa aktarma ve geri okuma, rapor, ekran kartlarının metinleri.
 
@@ -103,55 +139,60 @@ Test koşucusu hakkında bir not: `vitest` bu oturumda birkaç kez, hiçbir test
 
 **Sanal oyuncu.** Denemeleri iki gerçek bloğundaki gibi saçılır: flick süresi `184 + 84 × log2(uzaklık/çap + 1)` ms ve log-normal saçılma 0.25; tepki 240 ± 30 ms; atış hatası çapın −0.05 ± 0.27'si; kararlı izleme hatası bacak başına 1.5°, saçılma 0.45; dönüş 1.25 / 1.55 / 1.85 s, saçılma 0.15. Performansın sens'e bağlılığı benim koyduğum şey: `ln(performans) = −0.45 × ln(sens / optimum)²`; optimumdan %35 uzakta %4, %82 uzakta %15 kayıp. Oturum düzeyi (gün formu) ±%5, oturum içi eğilim blok başına ±%1, **bloğun tümünü oynatan saçılma ±%3**. Bu son sayı ölçülmedi, varsayımdır.
 
-Bu ayarla tek oturumun cevabı ±%13.3 oynuyor (istenen: ±%10–15).
+Aşağıdaki sayılar 4. ve 5. blok karıştırıldıktan sonraki koşudan (madde 9). Karıştırma, her bloğa düşen rastgele sayıları değiştirdiği için bütün sayılar biraz oynadı; öncekiler parantez içinde.
+
+Bu ayarla tek oturumun cevabı ±%13.4 oynuyor (istenen: ±%10–15; önce ±%13.3).
 
 | Beklenti | Sonuç (200 koşu, tohum 1000–1199) | |
 |---|---|---|
-| 3 oturum, tek oturumdan en az %20 dar | Cevabın saçılması ±%13.3 → ±%9.4 → ±%8.3 (%37 dar). Bildirilen aralığın medyan yarı genişliği ±%14.6 → ±%10.3 → ±%9.5 (%35 dar) | Tutuyor |
-| %80 aralığı gerçek tepeyi %65–90 içerir | 134/192 = %69.8, 142/194 = %73.2, 146/197 = %74.1 | Tutuyor |
-| Düz oyuncuda en az %80 "değiştirme" | 163/200 = %81.5, 159/200 = %79.5, 161/200 = %80.5 | **Sınırda** |
-| Tepe aralık dışındaysa "genişlet" | İlk oturumda optimum S0 × 3: 188/200 "yukarı genişlet", 12 "öneri"; S0 ÷ 3: 190/200 "aşağı genişlet", 10 "öneri". Hiçbir koşuda ters yön ya da "değiştirme" yok | Tutuyor |
+| 3 oturum, tek oturumdan en az %20 dar | Cevabın saçılması ±%13.4 → ±%10.6 → ±%7.9 (%41 dar). Bildirilen aralığın medyan yarı genişliği ±%14.1 → ±%10.4 → ±%8.9 (%37 dar) | Tutuyor |
+| %80 aralığı gerçek tepeyi %65–90 içerir | 137/189 = %72.5, 136/191 = %71.2, 150/199 = %75.4 | Tutuyor |
+| Düz oyuncuda en az %80 "değiştirme" | 163/200 = %81.5, 160/200 = %80.0, 159/200 = %79.5 (önce %81.5 / %79.5 / %80.5) | **3 oturum noktası tutmuyor: bir koşu eksik. Test kırmızı.** |
+| Tepe aralık dışındaysa "genişlet" | İlk oturumda optimum S0 × 3: 195/200 "yukarı genişlet", 5 "öneri"; S0 ÷ 3: 192/200 "aşağı genişlet", 8 "öneri". Hiçbir koşuda ters yön ya da "değiştirme" yok | Tutuyor |
 
 Paydalar 200'den küçükse kalan koşularda tepe bulunmamıştır (uç durum).
 
 Bu tabloya iki not:
 
-- İlk satırdaki senaryoda gerçek kazanç her koşuda %3'ün altında (en çok %2.8), yani doğru cevap hep "değiştirme". 200 koşunun 179–182'sinde öyle çıkıyor; 18–21'inde uygulama yine de bir sens öneriyor.
-- Son satırdaki oyuncunun optimumu (S0 × 3 = 13.9 cm/360, S0 ÷ 3 = 125 cm/360) adayların 15–100 cm/360 sınırının da ötesinde; uygulama oraya hiç varamaz. Üç oturum sonunda ×3'te 134 "genişlet" ve 66 "öneri", ÷3'te 184 "genişlet" ve 16 "öneri" çıkıyor. Bu öneriler doğru yönde ama aralıkları gerçek tepeyi içermiyor (0/66, 0/16).
+- İlk satırdaki senaryoda gerçek kazanç her koşuda %3'ün altında (en çok %2.8), yani doğru cevap hep "değiştirme". 200 koşunun 175–177'sinde öyle çıkıyor; 22–23'ünde uygulama yine de bir sens öneriyor (tek oturumda ayrıca 3 "genişlet").
+- Son satırdaki oyuncunun optimumu (S0 × 3 = 13.9 cm/360, S0 ÷ 3 = 125 cm/360) adayların 15–100 cm/360 sınırının da ötesinde; uygulama oraya hiç varamaz. Üç oturum sonunda ×3'te 142 "genişlet" ve 58 "öneri", ÷3'te 175 "genişlet" ve 25 "öneri" çıkıyor. Bu öneriler doğru yönde ama aralıkları gerçek tepeyi içermiyor (0/58, 0/25).
 
-**Düz oyuncu ölçütü neden sınırda.**
+**Düz oyuncu ölçütü: test şu an kırmızı.**
 
-- Test, 1 ve 3 oturum noktalarını ölçüt alıyor ve ikisi de geçiyor. **2 oturum noktası bu tohumlarla %79.5, ölçütün altında**; testte ölçüt değil. Bunu gizlemek istemem.
-- 1000 koşuda (beş tohum kümesi): %84.8 / %82.5 / %80.2. Küme küme 3 oturum sonucu %76–83.5 arasında; yani 200 koşuluk tek bir küme ölçütün iki yanına da düşebilir.
+- Test 1 ve 3 oturum noktalarını ölçüt alıyor. Karıştırmadan önce ikisi de geçiyordu (163 ve 161 koşu; eşik 160). Karıştırmadan sonra 3 oturum noktası 159/200: bir koşu eksik. 2 oturum noktası tam eşikte (160).
+- Bu, karıştırmanın oranı düşürdüğünü göstermiyor. 1000 koşuda (beş tohum kümesi) oran önce %84.8 / %82.5 / %80.2 idi, şimdi %85.5 / %82.9 / %80.2: 3 oturum noktası aynı. Küme küme 3 oturum sonucu %76–83.5 arasında; 200 koşuluk tek bir küme ölçütün iki yanına da düşebiliyor ve bu küme bu kez altına düştü.
+- Gerçek oran 3 oturumda %80 dolayında, yani ölçütün tam üstünde: testin geçmesi de kalması da rastlantı. Ölçüt rahat tutmuyor.
 - Oturum arttıkça oran düşüyor. Neden: bootstrap yalnızca denemelerin blok içindeki saçılmasını görür; bloğun tümünü oynatan saçılmayı (tutuş, dikkat) göremez. Oturum sayısı arttıkça deneme saçılması küçülür, görülmeyen kısım kalır ve aralık olması gerekenden dar çıkar; düz oyuncuda rastlantısal bir eğim "güvenilir kazanç" gibi görünür.
-- Blok saçılmasını sıfır alınca oran %90 / %86.7 / %85 (600 koşu). Yani sonuç, ölçmediğim %3 varsayımına duyarlı.
-- Ne yapmadım: gürültüyü azaltmadım, %3 kazanç eşiğine ve %80 aralığa dokunmadım, blok saçılmasını ölçütü rahat geçecek bir değere çekmedim.
+- Blok saçılmasını sıfır alınca oran %89.8 / %88.0 / %87.8 (600 koşu). Yani sonuç, ölçmediğim %3 varsayımına duyarlı. 1. açık sorudaki düzeltme (aralığı artıklara göre genişletmek) tam bu açığı kapatmaya yönelik.
+- Ne yapmadım: gürültüyü azaltmadım, %3 kazanç eşiğine, %80 aralığa ve testteki %80 ölçütüne dokunmadım, tohumları değiştirmedim. Testi kırmızı bıraktım.
 
 Bilgi için ek senaryolar (ölçüt değil):
 
 | Senaryo | Sonuç |
 |---|---|
-| Optimum S0 × 2.2 (ilk oturumun ucunun hemen dışı) | 1 oturum: 148 "yukarı genişlet", 51 "öneri", 1 "değiştirme". 3 oturum: 181 "öneri", 19 "genişlet"; kapsama 154/181 = %85; saçılma ±%11.4 |
-| Optimum S0 ÷ 2.2 | 1 oturum: 141 "aşağı genişlet", 59 "öneri". 3 oturum: 129 "öneri", 71 "genişlet"; kapsama 103/129 = %80; saçılma ±%10.3 |
-| Optimum S0 × 1.6 | 1 oturum: 100 "öneri", 60 "yukarı genişlet", 40 "değiştirme"; kapsama 79/133 = **%59**. 3 oturum: 193 "öneri", kapsama %78 |
-| Optimum S0 ÷ 1.6 | Kapsama %67 → %65 → %70; 3 oturumda 193 "öneri" |
-| Eğrilik 0.30 (daha yayvan) | Saçılma ±%17.6 → ±%11.0; kapsama %67–72 |
-| Eğrilik 0.70 (daha dik) | Saçılma ±%8.8 → ±%4.9; kapsama %70–78 |
-| Blok saçılması 0 | Saçılma ±%11.0 → ±%6.9; kapsama %82 / %78 / %77 |
+| Optimum S0 × 2.2 (ilk oturumun ucunun hemen dışı) | 1 oturum: 147 "yukarı genişlet", 52 "öneri", 1 "değiştirme". 3 oturum: 178 "öneri", 22 "genişlet"; kapsama 157/178 = %88; saçılma ±%11.1 |
+| Optimum S0 ÷ 2.2 | 1 oturum: 144 "aşağı genişlet", 56 "öneri". 3 oturum: 143 "öneri", 57 "genişlet"; kapsama 112/143 = %78; saçılma ±%10.7 |
+| Optimum S0 × 1.6 | 1 oturum: 105 "öneri", 58 "yukarı genişlet", 37 "değiştirme"; kapsama 87/137 = **%63.5**. 3 oturum: 194 "öneri", 6 "genişlet"; kapsama 162/194 = %83.5 |
+| Optimum S0 ÷ 1.6 | 1 oturum: 112 "öneri", 61 "aşağı genişlet", 27 "değiştirme"; kapsama %65.9 → %74.6 → %74.1. 3 oturum: 193 "öneri" |
+| Eğrilik 0.30 (daha yayvan) | Saçılma ±%17.9 → ±%12.5; kapsama %68.5–70.6 |
+| Eğrilik 0.70 (daha dik) | Saçılma ±%8.7 → ±%5.0; kapsama %72.7–74.5 |
+| Blok saçılması 0 | Saçılma ±%11.0 → ±%7.1; kapsama %78.5 / %78.5 / %78.0 |
 
-Optimum S0'dan %60 uzaktayken tek oturumun aralığı gerçek tepeyi yalnızca %59 içeriyor: tepe ilk oturumun test aralığının ucuna yakın düşüyor ve aralık, ölçütteki %65'in altında kalıyor. Ölçütü ana senaryoda (optimum S0'ın ±%25 çevresinde) aradım; bu seçim de benim (madde 33).
+Optimum S0'dan %60 uzaktayken tek oturumun aralığı gerçek tepeyi %63.5–65.9 içeriyor: tepe ilk oturumun test aralığının ucuna yakın düşüyor ve ×1.6'da aralık, ölçütteki %65'in altında kalıyor. Aynı senaryoda tek oturum 200 koşunun 27–37'sinde gerçek bir farkı "değiştirme" diye geçiriyor; üç oturumda bu 0–1'e iniyor. Ölçütü ana senaryoda (optimum S0'ın ±%25 çevresinde) aradım (madde 33).
 
 ## Ne ölçülmedi, ne yapılmadı
 
 - Gerçek bir oturum: süre, yorgunluk, sens değişimine alışma, kör testin elde nasıl durduğu.
-- Uçtan uca test (31 kontrol), dolayısıyla oturum ekranının tarayıcıdaki davranışı: başlatma, kayıt, yeniden yükleme, dışa aktarma.
+- Oturumun gerçek fare kilidiyle ve gerçek mouse ile tarayıcıdaki davranışı. Uçtan uca test kilidi taklit eder; gerçek kilit Faz 3'teki deneme bloklarında aynı yoldan çalıştı, oturumda henüz denenmedi.
 - Blok düzeyindeki saçılma ve performans eğrisinin gerçek eğriliği. İkisi de simülasyonda varsayım.
 - Ağırlıkların ayarlardan değiştirilmesi (Bölüm 12 "Ayarlardan değiştirilebilir" diyor). Fonksiyonlar ağırlığı parametre olarak alıyor, ekranı yok. Ağırlıklar zaten ilk oturumdan sonra gözden geçirileceği için beklettim; karar senin.
 - İki gerçek blok eski bacak süresiyle oynandı; 0.6–1.6 s ile kararlı sürenin payı gerçek veride henüz görülmedi.
 
 ## Benim seçtiklerim ve okumalarım
 
-Prompt'un söylemediği ya da iki türlü okunabilen yerler. Numarayla "olsun" ya da "değişsin" demen yeter. En çok sonuç değiştirenler: 1, 9, 19, 31.
+Prompt'un söylemediği ya da iki türlü okunabilen yerler.
+
+**Kararın (9 Aralık 2026):** 9 dışında hepsi olsun; 9 değişsin. Hepsi `SENS_BULUCU_PROMPT.md`'ye işlendi (Bölüm 11, 12, 13 ve 15). Aşağıdaki liste artık kayıt içindir.
 
 Puanlama
 
@@ -166,7 +207,7 @@ Puanlama
 
 Protokol
 
-9. 2. ve 3. blok rastgele sırada; **4. ve 5. blok tablodaki sırayla** (karıştırılmıyor). Bölüm 13 "sırası belli olmayan bloklar rastgele sıralanır" diyor; tablo 4 ve 5'i adlandırdığı için sıralarını belli saydım.
+9. **Değişti.** 2. ve 3. blok rastgele sırada; 4. ve 5. blok da artık rastgele sırada. (Önce tablodaki sırayla oynanıyordu.) İki aday yine tablodaki sırayla üretilir, sonra karıştırılır; böylece %3 kuralında hangi adayın kayacağı oynama sırasına bağlı kalmaz.
 10. Adaylar üç ondalığa yuvarlanır. %3 kuralında aday, çakıştığı değerden uzağa %10 kayar; sınır engelliyorsa öbür yöne.
 11. İlk üç bloktan biri puanlanamazsa ya da eşitlik olursa "en iyi" S0 sayılır.
 12. Sonraki oturumlarda T, S0'a %3'ten yakınsa 4. blok %10 kaydırılır (yoksa S0 üç kez oynanırdı).
@@ -194,18 +235,18 @@ Depolama ve ekran
 28. Oturum blokları "Deneme bloğu" listesinde gösterilmez. Test kipinde (`?test-hooks`) kaydedilen oturumlar normal sayfada görünmez ve tahmine girmez.
 29. Oturum ekranı Faz 5'in sonuç ekranı değildir: grafik, DPI karşılıkları ve konsol komutu yok.
 30. Oturum raporu deneme satırlarını taşımaz (blok başına bir satır); ham veri dışa aktarma dosyasındadır.
-31. **Takipte ±40° sınırı.** Eskiden sınıra yaklaşan bacak kısalır ve yavaşlardı. Eşit zorluk için bacakların (hız, süre) değişmemesi gerekiyor; şimdi bacak sırası, hedef ±40° içinde kalana kadar yeniden karıştırılıyor (en çok 400 deneme; hiçbiri tutmazsa en az taşan sıra). Prompt Bölüm 11'deki satırı buna göre, "onayım bekleniyor" notuyla değiştirdim.
+31. **Takipte ±40° sınırı.** Eskiden sınıra yaklaşan bacak kısalır ve yavaşlardı. Eşit zorluk için bacakların (hız, süre) değişmemesi gerekiyor; şimdi bacak sırası, hedef ±40° içinde kalana kadar yeniden karıştırılıyor (en çok 400 deneme; hiçbiri tutmazsa en az taşan sıra). Onayladın; prompt'taki "onayım bekleniyor" notu kalktı.
 
 Simülasyon
 
 32. Sanal oyuncunun sayıları yukarıda. Eğrilik 0.45 ve blok saçılması %3 benim seçimim. Oyuncu 1.25 sens, 800 DPI (41.6 cm/360).
 33. "Tepesi yakın" senaryosunda optimum her koşuda S0'ın ±%25 (ln) çevresinden çekilir. Daralma ve kapsama bu senaryoda, "genişlet" ×3 ve ÷3'te ölçülür.
 
-## Açık sorular
+## Açık sorular ve kararların
 
-1. **Blok düzeyindeki saçılma.** İlk gerçek oturumlardan ölçebilirim: S0'ın iki bloğu ve eğrinin artıkları. Artıklar bootstrap'in öngördüğünden büyük çıkarsa aralığı artıklardan genişletmeyi öneririm; bu, düz oyuncu ölçütünü de rahatlatır. Şimdilik yapmadım: ölçmeden eklenen bir düzeltme, eşik gevşetmekten farksız olurdu.
-2. **Düz oyuncu ölçütü.** 2 oturum noktasında %79.5. Böyle kalsın mı, yoksa ölçütü üç noktada da arayıp testi kırmızı mı bırakayım?
-3. **Tek oturumda kapsama.** Optimum S0'dan %60 uzaktaysa %59–67. "Tek oturum ±%10–15 oynayabilir" uyarısı bunu karşılıyor mu, yoksa tek oturumda aralık uca dayandığında ayrıca mı uyarayım?
-4. **Ağırlıklar (C).** İlk oturumun raporunda her alt puanın tepesi ayrı duracak; ona bakıp karar vereceğiz.
-5. **Isınma.** 10 deneme sens değişimine alışmaya yetiyor mu? İlk oturumda flick'in ilk ve son üçte birini karşılaştırıp söyleyeceğim.
-6. Ağırlık ayarı ekranı şimdi mi, Faz 5'te mi?
+1. **Blok düzeyindeki saçılma.** Karar: ilk gerçek oturumlardan ölçülecek (S0'ın iki bloğu ve eğrinin artıkları). Artıklar bootstrap'in öngördüğünden büyükse aralık artıklara göre genişletilecek. Aynı çalışmada şu ek koşul simülasyonda denenecek: S0, tepe konumunun %80 aralığının içindeyse sonuç "değiştirme" olsun. İki seçenek için düz oyuncu oranı ve gerçek farkı yakalama oranı (optimum × 1.6 ve ÷ 1.6) yan yana raporlanacak; kararı sen vereceksin. Kazancın, T aynı veriden seçildiği için iyimser çıkıp çıkmadığına da bakılacak. **Yapılmadı; gerçek oturum bekliyor.** Karşılaştırmanın bugünkü tabanı yukarıdaki tabloda: tek oturumda ×1.6'da 37, ÷1.6'da 27 koşu "değiştirme" diyor.
+2. **Düz oyuncu ölçütü.** Karar: şimdilik böyle kalsın; 1. sorudaki düzeltmeden sonra 1000 koşuda ve üç noktada da aranacak. **Yeni durum:** 4. ve 5. bloğun karıştırılmasından sonra 3 oturum noktası 159/200 ve test kırmızı (Simülasyon bölümü). Eşiğe dokunmadım.
+3. **Tek oturumda aralık uca dayanırsa.** Karar: ayrıca uyar. Yapıldı; bir ayrımla, aşağıda "Onayını bekleyen" başlığında.
+4. **Ağırlıklar (C).** İlk oturumun raporundan sonra.
+5. **Isınma.** İlk oturumun raporundan sonra: flick'in ilk ve son üçte birini karşılaştıracağım.
+6. **Ağırlık ayarı ekranı.** Karar: Faz 5'te. Prompt'un Faz 5 listesine eklendi.

@@ -3,6 +3,7 @@ import type { HudModel } from '../calibration/steps';
 import { SEARCH, TASKS } from '../config';
 import { compositeScores } from '../scoring/scores';
 import { planClosing } from '../search/protocol';
+import { Rng, streamFor } from '../tasks/rng';
 import { play, Sim, type PlayerOptions } from '../tasks/testSim';
 import type { BlockResult, TrackKnot } from '../tasks/types';
 import { liveScores, SessionStep, type SessionBlock, type SessionOptions, type SessionResult } from './sessionStep';
@@ -89,7 +90,22 @@ describe('a first session', () => {
     const { result } = session();
     const scores = compositeScores(result.blocks.slice(0, 3).map((block) => liveScores(block.result)));
     expect(scores.every((score) => score !== null)).toBe(true);
-    expect(result.planned.slice(3)).toEqual(planClosing(S0, null, result.planned.slice(0, 3), scores, HARDWARE));
+    // The same two values, whichever of them was played first.
+    const expected = planClosing(S0, null, result.planned.slice(0, 3), scores, HARDWARE, new Rng(1));
+    expect(result.planned.slice(3, 5).sort()).toEqual(expected.slice(0, 2).sort());
+    expect(result.planned[5]).toBe(S0);
+  });
+
+  it('plays blocks 4 and 5 in an order that the seed decides', () => {
+    const scores = [1.05, 1, 0.95];
+    const first = new Set<number>();
+    for (let seed = 0; seed < 40; seed++) {
+      const step = new SessionStep({ seed, s0: S0, target: null, hardware: HARDWARE, resolution: 'event' });
+      const opening = step.plan;
+      const closing = planClosing(S0, null, opening, scores, HARDWARE, streamFor(seed, 'session-order-closing'));
+      first.add(closing[0]!);
+    }
+    expect(first.size).toBe(2);
   });
 
   it('checks the timestamps during the warm-up of the first block only', () => {
@@ -266,8 +282,11 @@ describe('a later session', () => {
     expect(result.target).toBe(1.6);
     expect(result.planned[0]).toBe(S0);
     expect(result.planned.slice(1, 3).sort()).toEqual([1.185, 2.16]);
-    expect(result.planned[3]).toBe(1.6);
-    expect([Math.sqrt(1.6 * 2.16), Math.sqrt(1.6 * 1.185)].map((v) => Math.round(v * 1000) / 1000)).toContain(result.planned[4]);
+    // T and the middle, in either order.
+    const closing = result.planned.slice(3, 5);
+    expect(closing).toContain(1.6);
+    const middle = closing.find((v) => v !== 1.6);
+    expect([Math.sqrt(1.6 * 2.16), Math.sqrt(1.6 * 1.185)].map((v) => Math.round(v * 1000) / 1000)).toContain(middle);
     expect(result.planned[5]).toBe(S0);
     expect(sim.core.aim.yawDeg).toBeDefined();
   });
