@@ -12,6 +12,108 @@ Tarih: 10 Aralık 2026.
 
 Faz 6 bu yüzden iki kararına bağlı olarak açık: kırmızı test ve AWP görevi. (Kararların geldi; Faz 6 kapandı. Aşağıda, "Kararlardan sonra".)
 
+## Tek blok satırı ve tohum payı (10 Aralık 2026, ikinci oturumun kararlarından sonra)
+
+### Sonuç
+
+- **Tek blok satırında eğilim terimleri artık sabit.** Bir blok çıkarılan her uydurmada her oturum, tam uydurmadaki eğilim terimlerini (doğrusal ya da eğri) koruyor. Eğilim kuralı yalnızca bu tasarım kurulamıyorsa yeniden uygulanıyor; satır o zaman kaç uydurmada olduğunu söylüyor. Tepeyi kaydıran bloğun adı yazılmıyor.
+- **İki oturum:** tepe 0.318–0.372'den **0.345–0.372**'ye daraldı. Kazanç yine +%1.5 … +%5.8. En çok etkileyen blok yine ilk oturumun 0.608 bloğu (o çıkınca tepe 0.35, kazanç +%5.8). Denetimle aynı. 13 uydurmanın hiçbirinde kural yeniden uygulanmadı.
+- **İlk oturum tek başına** şunu yazıyor: "Tek blok çıkarılınca (her blok sırayla çıkarılıp eğri yeniden uydurulur, oturumların eğilim terimleri tam uydurmadaki gibi kalır; 6 kez): tepe ya da en iyi uç 0.26–0.409 (tepe bulunan uydurma: 4 / 6), kazanç +%0.5 … +%5.7. En çok etkileyen blok: oturum 1, blok 3 (sens 0.608); o çıkınca tepe 0.345, kazanç +%5.7."
+  - Sayılar öncekiyle aynı; yalnızca parantezdeki açıklama uzadı.
+  - Nedeni: ilk oturumun S0'ında iki blok var, yani eğilimi zaten doğrusal. Hiçbir çıkarma kuralın kararını değiştirmiyordu.
+- **Eğilim kaldı** (+%1.8 ± %1). Kodda değişiklik yok; karar prompt'a işlendi.
+- **Tohum payı:** işaretlediğim farkları kendi kodumla da tohum tohum ölçtüm (aşağıda, 2). Flick, takip ve dönüş denetimle örtüşüyor. Bileşiğin alt ucunda 0.06 puanlık küçük bir fark kalıyor. 10 000 tekrar kuralı prompt'a işlendi; uygulamadaki tekrar sayısı değişmedi.
+- Üçüncü oturumun planı ve protokol değişmedi (T 0.357). Tek blok satırı planlamaya girmez.
+
+### 1. Blok blok, iki oturum
+
+`secondSession.test.ts` dökümü. Her satırda gösterilenler:
+
+- **Terimler sabit:** uygulamanın şimdiki yöntemi.
+- **Kural yeniden:** 10 Aralık'taki ilk yazımın yöntemi. Kuralın her iki oturuma verdiği eğilim, oturum 1 / oturum 2 sırasıyla yazılı.
+
+Tam uydurmada iki oturumun eğilimi de eğri. Kazanç cevapta +%2.2.
+
+| Çıkan blok | Terimler sabit: T, kazanç | Kural yeniden: T, kazanç (eğilim) |
+|---|---|---|
+| Oturum 1, blok 1 (S0, 0.45) | 0.357, +%2.3 | 0.349, +%2.0 (doğrusal / eğri) |
+| Oturum 1, blok 2 (0.333) | 0.353, +%3.0 | aynı |
+| Oturum 1, blok 3 (0.608) | 0.350, **+%5.8** | aynı |
+| Oturum 1, blok 4 (0.388) | 0.346, +%1.9 | aynı |
+| Oturum 1, blok 5 (0.26) | 0.352, +%2.4 | aynı |
+| Oturum 1, blok 6 (S0, 0.45) | 0.359, +%2.1 | 0.367, +%1.6 (doğrusal / eğri) |
+| Oturum 2, blok 1 (S0, 0.45) | **0.345**, +%2.4 | **0.318**, +%2.4 (doğrusal / doğrusal) |
+| Oturum 2, blok 2 (0.263) | 0.364, +%2.0 | aynı |
+| Oturum 2, blok 3 (0.48) | **0.372**, **+%1.5** | aynı |
+| Oturum 2, blok 4 (S0, 0.45) | 0.353, +%2.4 | 0.348, +%1.9 (doğrusal / doğrusal) |
+| Oturum 2, blok 5 (0.355) | 0.356, +%2.0 | aynı |
+| Oturum 2, blok 6 (0.306) | 0.355, +%2.3 | aynı |
+| Oturum 2, blok 7 (S0, 0.45) | 0.361, +%2.0 | 0.345, +%2.0 (doğrusal / doğrusal) |
+
+- Değişen beş blok, S0 blokları. S0'da olmayan sekiz blok iki yolda aynı.
+- Oturum 1'in bir S0 bloğu çıkınca o oturumda S0 bloğu bir taneye iniyordu. Kural da oturumu doğrusal okuyordu.
+- Oturum 2'nin bir S0 bloğu çıkınca S0'ında üç bloğu olan oturum kalmıyordu. Kural iki oturumu da doğrusal okuyordu.
+- Terimler sabitken S0 bloklarının T'si 0.345–0.361 arasında kalıyor. Aralığın alt ucu yine oturum 2'nin ilk bloğu, ama 0.318 değil 0.345. Üst ucu, önceki gibi, 0.48 bloğu (0.372).
+
+Oturum 2 tek başına: tepe 0.346–0.369, kazanç +%3.8 … +%12.5 (7 uydurma, hepsinde tepe).
+
+### 2. Tohum payı, benim kodumla
+
+Senin 12 tohumluk ölçümün dönüş düzeltmesinden önceki çekilişleydi. Aynı çekilişle benim kodum:
+
+- 12 tohum (7000–7011) ve 100 tohum (9000–9099), her biri 1000 tekrar;
+- 5 tohum (9000–9004), her biri 10 000 tekrar.
+
+Değerler kazancın %80 aralığının uçları, puan olarak: ortalama ± tohumdan tohuma sapma [en küçük, en büyük].
+
+| | Denetim, 12 tohum | Benim, 12 tohum | Benim, 100 tohum | Benim, 10 000 tekrar |
+|---|---|---|---|---|
+| Bileşik, alt uç | +0.22 ± 0.07 [+0.03, +0.30] | +0.14 ± 0.07 [−0.02, +0.28] | +0.16 ± 0.08 [−0.07, +0.32] | +0.15 ± 0.02 |
+| Bileşik, üst uç | +4.16 ± 0.11 | +4.15 ± 0.08 | +4.15 ± 0.08 | +4.16 ± 0.01 |
+| Flick, alt uç | +0.03 ± 0.14 | +0.07 ± 0.16 | | |
+| Flick, üst uç | +7.64 ± 0.23 | +7.68 ± 0.16 | | |
+| Takip, alt uç | −0.99 ± 0.17 | −0.97 ± 0.13 | | |
+| Takip, üst uç | +6.64 ± 0.23 | +6.64 ± 0.13 | | |
+| Dönüş, alt uç | −8.7 ± 0.8 | −8.5 ± 0.8 | −8.7 ± 0.7 | −8.8 ± 0.2 |
+| Dönüş, üst uç | +25.3 ± 0.6 | +25.9 ± 0.6 | +25.5 ± 0.7 | +25.7 ± 0.2 |
+
+- **Flick, takip, dönüş:** iki kod tohum payı içinde aynı. Raporladığım tek değerler (tohum 20261209: flick −0.2 … +7.4, takip −1.2 … +6.6, dönüş −9.6 … +23.8) bu dağılımın içinde. Dönüşün üst ucu kuyrukta: kendi ortalamamın 2.4 sapma altında.
+- **Bileşiğin alt ucu:** benim kodum 100 tohumda +0.16'ya, 10 000 tekrarda +0.15'e oturuyor. Denetimin 12 tohumluk ortalaması +0.22, standart hatası yaklaşık 0.02.
+  - Fark 0.06 puan, aşağı yukarı 2.7 standart hata. 12 tohumun şansı da olabilir, iki kod arasında küçük bir ayrıntı da.
+  - 10 000 tekrar kuralının ±0.2 puanlık bandının çok altında; başka fark aramadım.
+- **Şimdiki çekilişle** (dönüş açıyla): bileşiğin alt ucu 100 tohumda +0.22 ± 0.08 [+0.02, +0.38], 10 000 tekrarla +0.20 ± 0.03. Uygulamanın gösterdiği +0.09 (tohum 20261209) bu dağılımın 1.6 sapma altında.
+- 10 000 tekrarda tohumdan tohuma sapma bileşiğin alt ucunda ±0.02–0.03 puan. Kural bu payla "sıfırın üstünde mi" sorusunu tohumdan bağımsız kılıyor.
+
+### Ne test edildi
+
+- `estimate`:
+  - Bir blok çıkarılan her uydurma, elle kurulan tasarımla aynı (`designOf`, tam uydurmadaki eğri eğilimle): T ve kazanç 1e-9'a kadar. En çok etkileyen blok da aynı.
+  - Orta S0 bloğu çıkınca kural oturumu doğrusal okur ve başka bir tepe bulur. Sabit terimli uydurma bunu yapmıyor.
+  - Kuralın yeniden uygulandığı yol: S0'ında üç blok olan beş blokluk oturum, beş parametre. Bir blok çıkınca dört blok kalıyor ve tasarım kurulamıyor. Beş uydurmanın beşinde kural yeniden uygulanıyor ve her biri kuralın verdiğiyle aynı.
+- `format`: kuralın yeniden uygulandığını söyleyen ek.
+- `secondSession`: yeni sabitler (tepe 0.3446–0.3723; kural yeniden uygulanmadı) ve iki yöntemle blok blok döküm.
+- `realSession` (ilk oturum): kural hiçbir uydurmada yeniden uygulanmıyor.
+- `ResultScreen`: ilk oturumun yeni satırı.
+- Toplam: 52 dosya, 619 test; 607'si geçti, 12'si yalnızca çalışma kiplerinde koşar. Bekçi yeşil, tip denetimi hatasız.
+- Ölçütü yeniden koşmadım: tek blok satırı karara girmiyor (`verdict` onu okumuyor). Sanal oyuncu da değişmedi.
+- Uçtan uca test 131 / 131. Önce `cs2.exe` süreç listesinde yoktu. Derleme ayrı bir klasöreydi (`dist/`'e ve 4173'e dokunmadan); dış adres taraması temiz. Önizleme 4174'te, başsız Chrome'da benzetilmiş fare kilidiyle koştu.
+  - Tek blok kontrolü yeni metni okuyor.
+  - Benzetilmiş oturumda satır "en iyi uç 1.485–1.732, kazanç +%25.8 … +%41.2" (önce +%24.8 … +%40.4). Bu oturum yedi bloklu, S0'ında üç blok var. S0 blokları çıkınca eğilimi artık eğri kalıyor.
+
+### Prompt'taki değişiklikler
+
+- Başa güncelleme notu.
+- Bölüm 14, tek blok maddesi:
+  - eğilim terimleri sabit;
+  - kural yalnızca tasarım kurulamıyorsa yeniden uygulanır ve satır bunu söyler;
+  - gerekçe;
+  - tepeyi kaydıran blok yazılmaz;
+  - örnek 0.345–0.372.
+- Bölüm 15, Faz 4, sanal oyuncu maddesi: eğilim kararı ve gerekçesi.
+- Bölüm 15, Faz 6:
+  - tek blok maddesine karar ve yeni sayılar;
+  - yeni madde: bootstrap'in tohum payı ve üçüncü oturumdan sonraki 10 000 tekrar kuralı.
+
 ## İkinci oturumdan sonra (10 Aralık 2026)
 
 ### Sonuç
@@ -57,7 +159,7 @@ Oturum 2: süre 18.09 dakika, 7 blok geçerli. Blok blok flick (hareket / toplam
 Farklar:
 
 - **Kazancın alt ucu**, iki oturumda: benimki +%0.04, denetimin beş tohumu +%0.11 … +%0.23. Kararı değiştirmiyor: iki yolda da aralık sıfırın üstünde ve sonuç, kazanç %3'ün altında olduğu için "değiştirme". Alt uç sıfıra çok yakın, bu yüzden çekilişin küçük ayrıntılarına duyarlı. Dönüş düzeltmesinden sonra benimki +%0.09.
-- **Alt puan aralıkları**: flick'in üst ucu (+%7.4'e karşı +%8.0) ve takibin alt ucu (−%1.2'ye karşı −%0.2) Monte Carlo payından büyük ayrılıyor. 1000 tekrarda %90 noktasının payı aşağı yukarı ±0.2 puan. Nedenini denetimin kodunu görmeden ayıramıyorum. Benim yolum: alt puanın eğrisi kendi tasarımıyla ve kendi λ'sıyla, bileşikle aynı çekilişlerden.
+- **Alt puan aralıkları**: flick'in üst ucu (+%7.4'e karşı +%8.0) ve takibin alt ucu (−%1.2'ye karşı −%0.2) Monte Carlo payından büyük ayrılıyor. 1000 tekrarda %90 noktasının payı aşağı yukarı ±0.2 puan. Nedenini denetimin kodunu görmeden ayıramıyorum. Benim yolum: alt puanın eğrisi kendi tasarımıyla ve kendi λ'sıyla, bileşikle aynı çekilişlerden. (Sonra: fark tohumdan. Denetimin verdiği +%8.0 tek bir tohumdandı, −%0.2 … +%6.3 λ'sızdı; yukarıda, "Tek blok satırı ve tohum payı", 2.)
 - **Üçüncü basamaklar**: ilk yarının eğilimi (+%5.3 / +%5.2), toplam süreyle tepe (0.356 / 0.357) ve 0.48 bloğunun artığı (−%6.4 / −%6.6). Artığı ben eğilim ve düzey çıkarılmış nokta ile eğrinin oranından hesaplıyorum (`adjusted / fitted − 1`). Denetim log farkından hesapladıysa −%6.6 olur: ln(0.936) = −0.066.
 
 Bileşik bootstrap saçılması için düzeltmeni aldım. Kendi ölçümüm aynı tanımla (blokların ln(bileşik) varyansının ortalamasının kökü), dönüş düzeltmesinden önce: ilk oturum %4.5, ikinci %4.9, ikisi birlikte %4.7. Seninkiler %4.4 / %4.9 / %4.7. "Sanal oyuncu gerçek oturumdan gürültülü" sözü bu raporun "Kararlardan sonra" bölümünde (5. madde) benden de çıkmıştı. Aynı tanımla %4.9'a karşı %4.4–4.9 olduğu için orada da fazlaydı.
@@ -229,7 +331,7 @@ Kuruluşta bir seçim yaptım: "en çok etkileyen" kazancı en çok değiştiren
 - Öbür uç 0.372, 0.48 bloğu çıkınca.
 - Kazancı en çok değiştiren, satırdaki 0.608 bloğu (+%5.8). Ondan sonra 0.333 bloğu (+%3.0) geliyor; öbür on bir blokta kazanç +%1.5 … +%2.4.
 
-Tepeyi kaydıranı satıra koymadım, satır uzamasın diye. İstersen eklerim.
+Tepeyi kaydıranı satıra koymadım, satır uzamasın diye. İstersen eklerim. (Karar: yazılmıyor. Onun yerine bir blok çıkarılan uydurmalarda eğilim terimleri sabit tutuluyor; iki oturumda tepe 0.345–0.372. Yukarıda, "Tek blok satırı ve tohum payı".)
 
 ### Ne test edildi
 
