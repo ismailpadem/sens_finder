@@ -463,9 +463,9 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 
 **Faz 6 — Son işler**
 
-- [ ] Türkçe `README.md`: kurulum, kalibrasyon adımları, bir oturum nasıl yapılır, sonuç nasıl okunur, sınırlamalar.
-- [ ] Tüm testler geçiyor, derleme hatasız.
-- [ ] İsteğe bağlı, ayrıca onay iste: dürbünlü (AWP) flick görevi ve `zoom_sensitivity_ratio` önerisi.
+- [ ] Türkçe `README.md`: kurulum, kalibrasyon adımları, bir oturum nasıl yapılır, sonuç nasıl okunur, sınırlamalar. (10 Aralık 2026: yazıldı.)
+- [ ] Tüm testler geçiyor, derleme hatasız. (10 Aralık 2026: derleme hatasız, uçtan uca test 129 / 129. Birim testlerinde düz oyuncu ölçütü kırmızı; kararım bekleniyor, `FAZ6_RAPOR.md`.)
+- [ ] İsteğe bağlı, ayrıca onay iste: dürbünlü (AWP) flick görevi ve `zoom_sensitivity_ratio` önerisi. (10 Aralık 2026: yapılmadı; onayım soruldu.)
 
 ## 16. Genel kabul ölçütleri
 

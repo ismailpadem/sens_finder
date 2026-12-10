@@ -1,0 +1,130 @@
+# CS2 Sens Bulucu
+
+CS2 için mouse hassasiyetini (sens) ölçerek arayan, bilgisayarında yerel çalışan bir nişan testi. Mouse hareketini CS2 ile aynı formülle dönüşe çevirir (`sayım × sensitivity × m_yaw`), seni farklı sens değerlerinde kör olarak test eder ve hangi aralıkta daha iyi nişan aldığını belirsizliğiyle birlikte söyler. "Mevcut sens'in iyi, değiştirme" de geçerli bir sonuçtur.
+
+Uygulama CS2'ye dokunmaz: oyunun sürecine, belleğine, dosyalarına ya da Steam klasörüne erişmez. Sens'i oyuna sen yazarsın. İnternete bağlanmaz; hesap, sunucu, telemetri yoktur.
+
+Yapım talimatının tamamı `SENS_BULUCU_PROMPT.md` dosyasındadır; her fazın ölçümleri ve açık soruları `FAZ0_RAPOR.md` … `FAZ5_RAPOR.md` dosyalarındadır.
+
+## Kurulum
+
+Gerekenler: Windows, Google Chrome ve Node.js (LTS sürümü).
+
+1. Bu klasörde bir kez `npm install` çalıştır. İnternet yalnızca bu adımda gerekir.
+2. `Baslat.bat` dosyasına çift tıkla. Gerekirse uygulamayı derler, yalnızca bu bilgisayardan erişilen bir adreste (`http://127.0.0.1:4173/`) sunar ve Chrome'da açar.
+3. Kapatmak için açılan siyah pencereyi kapat.
+
+Bilmen gerekenler:
+
+- **Yalnızca Chrome.** Firefox ham girdi veriyor ama zaman damgaları 15–16 ms adımlı; ölçüme uygun değil. Chrome bulunamazsa `Baslat.bat` başka tarayıcı açmaz, hata verir.
+- **CS2 kapalıyken kullan.**
+- **Veriler tarayıcıda durur** (IndexedDB, bu adrese bağlı). Chrome'un site verilerini silersen profillerin ve oturumların da silinir. Yedek için Geçmiş ekranındaki "Tüm oturumları dosyaya aktar" düğmesini kullan; dosya indirilenler klasörüne iner, hiçbir yere gönderilmez.
+- Adres sabittir. Başka bir porttan açılan sayfa boş görünür, çünkü tarayıcı veriyi adrese göre saklar.
+
+## Kullanım sırası
+
+Üstteki sekmeler soldan sağa kullanım sırasıdır: **Kurulum → Kalibrasyon → (Serbest bakış, Deneme bloğu) → Oturum → Sonuç → Geçmiş → CS2 doğrulama**.
+
+### 1. Kurulum
+
+Bir profil; bir mouse, bir mousepad, bir DPI ve bir görüntü modu demektir. Bunlardan biri değişirse yeni profil aç: sonuçlar yalnızca ölçüldükleri donanım için geçerlidir. Eski profil ve oturumları silinmez.
+
+Sorulanlar: mouse ve mousepad adı, mouse DPI, CS2'deki mevcut sens, `m_yaw` (varsayılan 0.022; oyunda değiştirdiysen kendi değerin), `zoom_sensitivity_ratio`, görüntü modu (16:9, 16:10, 4:3 siyah bantlı, 4:3 esnetilmiş), mousepad'in kullanılabilir genişliği ve nişangâh ayarları. Ekran, girdiğin değerlerin cm/360 ve eDPI karşılığını gösterir.
+
+cm/360 her yerde **beyan ettiğin** DPI ile hesaplanır. CS2 ile eşleşme DPI'a bağlı değildir; "sayım → derece" üzerinden kurulur.
+
+### 2. Kalibrasyon
+
+Bir kez yapılır, sonuç profile kaydedilir. Zorunlu denetimler geçmeden puanlı test başlamaz. Hepsi serbest hareketle yapılır; dayama ya da cetvel istemez.
+
+1. **Ham girdi ve zaman damgası kontrolü.** 8 saniye boyunca mouse'u serbestçe hareket ettir. Uygulama ham girdi alıp almadığına, olay zaman damgalarının ayrık ve güncel olup olmadığına, sayımların tam sayı gelip gelmediğine bakar; polling rate'i ve ekranın yenileme hızını da buradan ölçer.
+2. **Olay sırası testi.** Mouse'u durdurmadan daire çizerken yaklaşık 30 kez tıkla. Tıklamanın, kendisinden önceki hareketlerden sonra teslim edilip edilmediğine bakılır. Geçmezse engel değildir: atışlar zaman damgasına göre sonuçlandırılır.
+3. **Bilgi paneli.** Polling rate, yenileme hızı, zaman damgası çözünürlüğü, izolasyon durumu ve tarayıcının kullandığı ekran kartı. Yenileme hızı 120 Hz'in altındaysa ya da ekran kartı Intel UHD görünüyorsa uyarır.
+
+İsteğe bağlı üç ölçüm daha vardır (gerçek DPI, 360° karşılaştırması, ivme kontrolü). İki sabit dayama ve cetvel isterler, hiçbir testi engellemezler ve hiçbir hesaba girmezler. Tekrarlar tutarlı değilse sonuç "belirsiz" yazılır.
+
+"Raporu kopyala" bütün tanılama sonuçlarını panoya kopyalar.
+
+### 3. Deneme bloğu (isteğe bağlı)
+
+Tek bir sens ile bir blok oynatır. Görevleri tanımak içindir; hiçbir tahmine girmez.
+
+### 4. Oturum
+
+Bir oturum 7 bloktur ve yaklaşık 18 dakika sürer. "Şu an kullandığın sens (S0)" alanına oyunda kullandığın değeri yaz ve "Oturumu başlat"a bas.
+
+- **Bloklar.** İlk, ortadaki ve son blok S0 ile oynanır; aradaki dört blok başka sens değerleriyle. İlk oturumda bunlar S0'ın 1.35 kat yukarısı ve aşağısı ile ilk üç bloğun sonucuna göre seçilen iki değerdir. Sonraki oturumlarda adaylar, o güne kadarki tahminin çevresinden seçilir. Adaylar 15–100 cm/360 dışına çıkmaz.
+- **Kör test.** Hangi bloğun hangi sens ile oynandığı oturum sırasında gösterilmez; ekranda yalnızca "Blok 3 / 7" yazar. Değerler oturum bitince açıklanır.
+- **Bir blok** yaklaşık 2.5 dakikadır: 10 hedeflik puansız ısınma, 36 flick denemesi, 3 tur takip (her biri 12 saniye) ve 6 geniş dönüş. Her görevden önce yönerge kartı çıkar; tıklayınca başlar.
+- **Molalar.** Bloklar arasında 25 saniyelik mola vardır; tıklayarak atlayabilir ya da sıradaki bloğun kartında istediğin kadar bekleyebilirsin.
+- **Esc** oturumu bırakır. Biten bloklar saklanır, yarım kalan blok puanlanmaz.
+
+Nasıl oynamalı:
+
+- Kendi tutuşunla, serbest elle. Olabildiğince hızlı ol ama ıskalama; her blokta aynı şekilde oyna.
+- Geniş dönüşlerde her denemeden önce mouse'u mousepad'in ortasına al.
+- Oturum sırasında arka planda ağır bir iş çalışmasın. Karelerin %2'sinden fazlası gecikirse blok puanlanmaz.
+- Oturumları farklı günlerde oyna. Tek oturumun sonucu ±%10–15 oynayabilir; karar vermeden önce en az üç oturum yap.
+
+Bir blok "şüpheli" işaretlenirse nedeni yazılır. Zaman damgası denetimi geçmeyen, yarıda kalan, geç karesi çok olan ve denemeleri eksik kalan blok puanlanmaz. İsabeti %60'ın altında ya da atılan denemesi çok olan blok işaretlenir ama puanlanır: kötü bir sens'te bunlar bulgunun kendisidir.
+
+### 5. Sonuç
+
+Sonuç her açılışta, profilin hesaptaki bütün oturumlarından yeniden hesaplanır. Dört olası cevap vardır:
+
+| Cevap | Anlamı |
+|---|---|
+| Henüz sonuç yok | Eğri için yeterli puanlı blok yok. |
+| Mevcut sens'in en iyi aralıkta, değiştirmene gerek yok | Tahmini kazanç %3'ün altında ya da kazancın %80 aralığı sıfırı içeriyor. |
+| Önerilen sens: X | Eğrinin test edilen aralıkta bir tepesi var ve oraya geçmek ölçülebilir bir kazanç vaat ediyor. Konsol komutu (`sensitivity X`) yalnızca bu cevapta çıkar. |
+| Aralığı yukarı (ya da aşağı) genişletmek gerekiyor | Eğri test edilen uçta hâlâ yükseliyor. Öneri verilmez; sonraki oturumun adayları o yöne kayar. |
+
+Ekrandaki öbür bilgiler:
+
+- **Kazanç ve aralığı.** "Mevcut sens yerine oraya geçmenin tahmini puan kazancı +%4.1 (%80 aralık +%0.8 … +%7.6)" gibi. Aralık sıfırı içeriyorsa fark güvenilir değildir.
+- **Tepe ve aralığı.** Eğrinin en yüksek olduğu sens ve %80 aralığı. Aralık test edilen uca dayanıyorsa tepe onun ötesinde olabilir; ekran bunu söyler.
+- **Güven etiketi.** Düşük: tek oturum ya da aralık ±%15'ten geniş. Yüksek: farklı günlerde en az üç oturum ve aralık ±%8'den dar. Arası Orta.
+- **Puan–sens grafiği.** Noktalar bloklardır (oturumunun düzeyi ve oturum içi eğilimi çıkarılmış), çizgi uydurulan eğridir. Dikey eksen mevcut sens'e göredir: 1.05, mevcut sens'ten %5 fazlası demektir. Bant, eğrinin %80 belirsizliğidir ve mevcut sens'te sıfıra daralır; bant en iyi noktada 1.00'i içeriyorsa kazanç güvenilir değildir. Dipteki çubuk tepenin %80 aralığıdır. Arka plandaki şerit profesyonellerin orta bandıdır (704–960 eDPI); karşılaştırma içindir, hedef değildir.
+- **Alt puanlar.** Flick, takip ve dönüş için ayrı eğriler, ortak dikey ölçekte. Alt puanlar farklı yönlere çekebilir; her birinin kazancı kendi aralığıyla yazılır.
+- **Sens karşılıkları.** Mevcut, önerilen ve tepe değerleri için eDPI, cm/360 ve aynı el hızının 400, 800, 1600 DPI'daki sens'i.
+- **Ağırlıklar.** Bileşik puan varsayılan olarak flick 0.7, takip 0.2, dönüş 0.1 ağırlığıyla hesaplanır. Sonuç ekranındaki karttan değiştirilebilir; sonuç bütün oturumlar için yeni ağırlıklarla yeniden hesaplanır.
+
+### 6. Geçmiş
+
+Bütün oturumlar ve birleşik tahminin oturumdan oturuma değişimi.
+
+- **Hesaptan çıkar:** oturum saklanır ama tahmine ve sonraki oturumun adaylarına girmez. Geri alınır.
+- **Sil:** oturumu bloklarıyla ve mouse olaylarıyla birlikte siler; geri alınamaz. Önce "Dosyaya aktar" ile yedek alabilirsin.
+- **Dosyaya aktar / Dosyadan içe aktar:** oturumlar ham verileriyle tek bir JSON dosyasına yazılır ve aynı donanımın profiline geri alınabilir. DPI'ı, `m_yaw`'ı ya da görüntü modu farklı olan oturum içe alınmaz.
+
+### 7. CS2 doğrulama
+
+Öneriyi oyunda denemek için bir plan ve kayıt formu. Mevcut (A) ve denenecek (B) sens ile A-B-B-A sırasıyla 10'ar dakikalık deathmatch oynarsın; öldürme, ölüm ve HS% değerlerini elle girersin, uygulama iki sens'i yan yana gösterir. Uygulama oyundan hiçbir şey okumaz. Dört maçta aralık geniştir: bu form bir sens'i kanıtlamaz, kötü bir sürprizi yakalar.
+
+## Sınırlamalar
+
+- **Tarayıcı testi oyun değildir.** Sekmeyi (recoil), hareket ederken nişan almayı ve oyunun kendi gecikmesini ölçmez. Hedef boyutları ve uzaklıkları CS2'ye benzer seçildi; kafa ölçüsü yaklaşık bir kabuldür.
+- **Tek oturum bir ön tahmindir** (±%10–15). Aralıklar oturum sayısıyla daralır.
+- **Yanlış alarm olur.** Simülasyonda, hiçbir sens'i ötekinden iyi olmayan sanal bir oyuncuya yaklaşık beş koşudan birinde "değiştir" ya da "genişlet" deniyor (ölçüt en az %80 "değiştirme"; ölçülen %80–83). Yanlış alarmlar çoğunlukla test edilen aralığın uçlarını gösterir. Bu yüzden bir öneriyi oyunda A-B-B-A ile sınamadan kalıcı yapma.
+- **Aralıklar eksik olabilir.** Belirsizlik, denemelerin blok içindeki dağılımından hesaplanır; bir bloğun tamamını etkileyen değişimleri (tutuş, dikkat, yorgunluk) görmez. Oturum içi alışma ya da yorulma modelde ayrı bir terimdir ve S0'ın üç bloğundan ölçülür.
+- **Ağırlıklar varsayımdır.** Flick, takip ve dönüşün oyundaki gerçek payını kimse ölçmedi; alt puanlar farklı yönlere çekiyorsa cevap ağırlıklara duyarlıdır.
+- **Sonuç profile bağlıdır:** aynı mouse, mousepad, DPI ve görüntü modu. cm/360 beyan edilen DPI'a göredir; mouse'un gerçek DPI'ı %7'ye kadar sapabilir.
+- **Sanal oyuncunun bazı sayıları varsayımdır** (performansın sens'e ne kadar bağlı olduğu, bloktan bloğa saçılma); simülasyon ölçütleri bu varsayımlarla geçerlidir.
+- Dürbünlü (AWP) nişan test edilmez.
+
+## Geliştirme
+
+```
+npm run dev              geliştirme sunucusu
+npm run build            tip denetimi, derleme, dist içinde dış adres taraması
+npm test                 birim testleri ve simülasyon ölçütleri
+npm run simulate         rapor için ek simülasyon senaryoları (dakikalar sürer)
+npm run simulate:trend   oturum içi eğilimin biçimi üzerine çalışma
+npm run smoke            derlenmiş sürümde uçtan uca test (başsız Chrome)
+```
+
+- Bütün sabitler `src/config.ts` dosyasındadır.
+- Testler `scripts/run-vitest.mjs` üzerinden başlar: çalışma klasörü küçük harfli sürücü adıyla (`c:\…`) yazıldığında Vitest test dosyalarını bulamıyor; betik klasörün gerçek yazımını kullanır.
+- Uçtan uca test için önce `Baslat.bat --no-open` ile sunucuyu başlat, sonra `node scripts/smoke.mjs http://127.0.0.1:4173/ <ekran-görüntüsü-klasörü>` çalıştır. Yaklaşık 15 dakika sürer (bloklar gerçek zamanda oynanır), gerçek fare kilidi kullanmaz ve `cs2.exe` süreç listesindeyken başlamaz (yalnızca süreç adlarına bakar). Sayfa `?test-hooks` ile açılır; o sayfada kaydedilen her şey test verisi olarak işaretlenir ve normal sayfada görünmez.
+- Bilinen kırmızı test: `npm test` içindeki "düz oyuncu" ölçütü 200 koşuda %79.0 / %75.5 veriyor (eşik %80). Eşik bilerek gevşetilmedi; ayrıntısı `FAZ5_RAPOR.md` dosyasında.
+- İlk gerçek oturumun ham verisi `faz4/` klasöründedir ve sonucu `src/session/realSession.test.ts` içinde sabittir: puanlama, eğri ya da bootstrap değişirse test söyler.
