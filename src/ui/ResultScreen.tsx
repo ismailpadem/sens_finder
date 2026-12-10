@@ -14,7 +14,7 @@ import type { BlockStore } from '../storage/blocks';
 import type { Profile } from '../storage/profiles';
 import type { SessionRecord, SessionStore } from '../storage/sessions';
 import { CurveChart, CurveLegend, sharedDomain, type ChartMarker, type ChartPoint, type ChartSpan } from './Chart';
-import { localDate, ms, pct, sensText, signedPct, trendText } from './format';
+import { inflationValue, localDate, ms, pct, sensText, signedPct, trendText } from './format';
 import { Card, Command, CopyButton, Field, num, parseNumber } from './parts';
 import { REASON_SHORT, SUB_LABEL, targetText, verdictText } from './SessionScreen';
 import { useDiagnostics, useSessionData } from './useSessionData';
@@ -242,8 +242,12 @@ export function GraphCard({ result, sessions, hardware }: { result: Estimate; se
       <CurveLegend interval={model.interval !== null} span={spanShown ? 'profesyonellerin orta bandı' : null} />
       <p className="note">
         Dikey eksen, bileşik puanın mevcut sens’teki ({sensText(result.current)}) eğri değerine oranıdır: 1.05, mevcut sens’ten %5 fazlası demektir. Her nokta bir bloktur;
-        oturumunun düzeyi ve blok sırasına bağlı eğilimi çıkarılmıştır. Bant, bootstrap’teki eğrilerin her sens’teki %{SEARCH.INTERVAL * 100} aralığıdır; her eğri mevcut sens’te
-        1.00 sayıldığı için orada daralır. Bant en iyi noktada 1.00’i içeriyorsa kazanç güvenilir değildir.
+        oturumunun düzeyi ve blok sırasına bağlı eğilimi çıkarılmıştır. Bant, bootstrap’teki eğrilerin
+        {result.bootstrap?.inflation !== undefined
+          ? ` (eğrinin artıklarına göre ${result.bootstrap.inflation > 1 ? 'genişletilmiş' : 'denetlenmiş, genişletme gerekmemiş'}, λ = ${inflationValue(result.bootstrap.inflation)})`
+          : ''}{' '}
+        her sens’teki %
+        {SEARCH.INTERVAL * 100} aralığıdır; her eğri mevcut sens’te 1.00 sayıldığı için orada daralır. Bant en iyi noktada 1.00’i içeriyorsa kazanç güvenilir değildir.
         {spanShown
           ? ` Profesyonellerin orta bandı ${RESULT.PRO_EDPI_BAND[0]}–${RESULT.PRO_EDPI_BAND[1]} eDPI, bu DPI’da ${sensText(span.from)}–${sensText(span.to)} sens eder.`
           : ` Profesyonellerin orta bandı (${RESULT.PRO_EDPI_BAND[0]}–${RESULT.PRO_EDPI_BAND[1]} eDPI; bu DPI’da ${sensText(span.from)}–${sensText(span.to)} sens) test edilen aralığın dışında kalıyor.`}{' '}
@@ -294,6 +298,7 @@ export function SubScoreCard({ result, sessions, weights }: { result: Estimate; 
               <th>Ağırlık</th>
               <th style={{ textAlign: 'left' }}>Tek başına uydurulunca</th>
               <th>Mevcut sens’e göre kazanç (%{SEARCH.INTERVAL * 100} aralık)</th>
+              <th>λ</th>
             </tr>
           </thead>
           <tbody>
@@ -303,6 +308,7 @@ export function SubScoreCard({ result, sessions, weights }: { result: Estimate; 
                 <td>{name === 'flickTotal' ? '—' : weights[name].toFixed(2)}</td>
                 <td style={{ textAlign: 'left' }}>{targetText(checks.subScores[name])}</td>
                 <td>{gainText(checks.subScores[name]?.gain ?? null)}</td>
+                <td data-subscore-inflation>{inflationValue(checks.subScores[name]?.inflation)}</td>
               </tr>
             ))}
             <tr>
@@ -312,13 +318,15 @@ export function SubScoreCard({ result, sessions, weights }: { result: Estimate; 
               <td>{(weights.flick + weights.tracking + weights.turn).toFixed(2)}</td>
               <td style={{ textAlign: 'left' }}>{targetText(result.target)}</td>
               <td>{gainText(result.gain)}</td>
+              <td data-subscore-inflation>{inflationValue(result.bootstrap?.inflation)}</td>
             </tr>
           </tbody>
         </table>
       </div>
       <p className="note">
         Her alt puan bileşikle aynı modelle tek başına uyduruldu. Kazanç, o alt puanın kendi en iyi noktasındaki eğri değerinin mevcut sens’tekine oranıdır; aralığı sıfırı
-        içeriyorsa o alt puanın çektiği yön bu veriyle güvenilir değildir. Toplam süreyle (hedef → atış) bileşik: {targetText(checks.totalTime)}. Kalkışı belirsiz denemeler (
+        içeriyorsa o alt puanın çektiği yön bu veriyle güvenilir değildir. Her aralık, o alt puanın kendi eğrisinin artıklarına göre genişletildi: λ, bootstrap’teki
+        eğrilerin uydurulan eğriden kaç kat uzaklaştırıldığıdır (1.00: genişletme gerekmedi). Toplam süreyle (hedef → atış) bileşik: {targetText(checks.totalTime)}. Kalkışı belirsiz denemeler (
         {pct(checks.noisyShare)}) çıkarılınca: {targetText(checks.withoutNoisy)}.
         {trend.length > 0 ? ` Oturum içi eğilim (blok başına): ${trend.map(trendText).join(', ')}.` : ''}
       </p>

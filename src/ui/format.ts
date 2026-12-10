@@ -27,6 +27,16 @@ export function trendText(own: { d: number; q?: number; centre: number }): strin
   return `${mean} (ilk yarıda ${signedPct(Math.exp(first) - 1)}, ikinci yarıda ${signedPct(Math.exp(second) - 1)})`;
 }
 
+/** λ, by which the bootstrap curves were moved apart (spec section 13), with two decimals: 1.075 → "1.08". */
+export const inflationValue = (factor: number | null | undefined): string => (missing(factor) ? '—' : factor.toFixed(2));
+
+/** What λ says about the intervals, in one sentence. */
+export function inflationText(factor: number): string {
+  return factor > 1
+    ? `Aralıklar eğrinin artıklarına göre genişletildi (λ = ${inflationValue(factor)}): bloklar eğrinin çevresinde, denemelerin blok içindeki dağılımının öngördüğünden fazla saçılıyor; bootstrap’teki her eğri uydurulan eğriden ${inflationValue(factor)} kat uzaklaştırıldı.`
+    : `Aralıklar eğrinin artıklarına göre denetlendi (λ = ${inflationValue(factor)}): bloklar eğrinin çevresinde, denemelerin blok içindeki dağılımının öngördüğünden fazla saçılmıyor; genişletme gerekmedi.`;
+}
+
 export const localTime = (iso: string): string => new Date(iso).toLocaleString('tr-TR');
 
 export const localDate = (iso: string): string => new Date(iso).toLocaleDateString('tr-TR');

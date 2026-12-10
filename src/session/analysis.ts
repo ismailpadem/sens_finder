@@ -194,6 +194,7 @@ export function buildSessionReport(
       unscoredReasons: SCORING.UNSCORED_REASONS,
       steps: [SEARCH.STEP, SEARCH.FINE_STEP, SEARCH.FAR_STEP],
       bootstrapRepeats: SEARCH.BOOTSTRAP_REPEATS,
+      inflationPrior: SEARCH.INFLATION_PRIOR,
       interval: SEARCH.INTERVAL,
       minGain: SEARCH.MIN_GAIN,
     },

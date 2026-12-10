@@ -366,6 +366,12 @@ export const SEARCH = {
   BOOTSTRAP_REPEATS: 1000,
   /** Fixed, so that the same raw data always gives the same interval. */
   BOOTSTRAP_SEED: 20261209,
+  /**
+   * K of λ² = max(1, (RSS / σ² + K) / (df + K)), by which the bootstrap curves are moved apart when
+   * the blocks scatter about the curve more than the draws predict (spec section 13). Chosen
+   * before any result was seen (10 December 2026); not to be tuned to make a test pass.
+   */
+  INFLATION_PRIOR: 4,
   /** The reported interval of the peak and of the gain. */
   INTERVAL: 0.8,
   /** The best range: where the fitted curve stays above this share of its peak. */

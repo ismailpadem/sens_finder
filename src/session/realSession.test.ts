@@ -147,7 +147,7 @@ describe('the first real session', () => {
     expect(last.scores.turn! / first.scores.turn!).toBeCloseTo(1.0841, 3);
   });
 
-  it('keeps the answer of 9 December: a peak at 0.355 that is not worth the change', () => {
+  it('keeps the answer of 9 December: a peak at 0.355 that is not worth the change; its intervals widened since 10 December', () => {
     expect(result.verdict).toBe('keep');
     expect(result.target!.kind).toBe('peak');
     expect(result.target!.sens).toBeCloseTo(0.3554, 4);
@@ -156,11 +156,20 @@ describe('the first real session', () => {
     expect(result.fit!.c).toBeCloseTo(-0.225, 4);
     expect(result.fit!.residualSd!).toBeCloseTo(0.054, 4);
     expect(result.gain!.value).toBeCloseTo(0.0126, 4);
-    expect(result.gain!.interval[0]).toBeCloseTo(-0.0085, 4);
-    expect(result.gain!.interval[1]).toBeCloseTo(0.0359, 4);
+    // The residuals (5.4% over 2 degrees of freedom) against what the draws see of a block (4.4%):
+    // λ² = (RSS / σ² + 4) / (2 + 4), λ = 1.075. Until 10 December the bootstrap was not widened:
+    // gain −0.85% … +3.59%, peak 0.26–0.4903.
+    expect(result.bootstrap!.inflation!).toBeCloseTo(1.0751, 4);
+    expect(result.gain!.interval[0]).toBeCloseTo(-0.01, 4);
+    expect(result.gain!.interval[1]).toBeCloseTo(0.0376, 4);
     // The interval of the peak reaches the lowest value tested, which is the limit of the candidates (100 cm/360).
     expect(result.peak!.interval[0]).toBeCloseTo(0.26, 9);
-    expect(result.peak!.interval[1]).toBeCloseTo(0.4903, 4);
+    expect(result.peak!.interval[1]).toBeCloseTo(0.5619, 4);
+    const bare = estimate(inputs, { inflate: false });
+    expect(bare.gain!.interval[0]).toBeCloseTo(-0.0085, 4);
+    expect(bare.gain!.interval[1]).toBeCloseTo(0.0359, 4);
+    expect(bare.peak!.interval[1]).toBeCloseTo(0.4903, 4);
+    expect(bare.verdict).toBe('keep');
     expect(result.peak!.atLow).toBe(true);
     expect(result.confidence).toBe('low');
   });
@@ -172,6 +181,13 @@ describe('the first real session', () => {
     expect(checks.subScores.turn).toMatchObject({ kind: 'edge-high', sens: 0.608 });
     expect(checks.subScores.tracking!.kind).toBe('peak');
     expect(checks.subScores.tracking!.sens).toBeCloseTo(0.3939, 4);
+    // Each sub-score widened by its own residuals: only tracking scatters about its curve more than its draws predict.
+    expect(checks.subScores.flick!.inflation).toBe(1);
+    expect(checks.subScores.flickTotal!.inflation).toBe(1);
+    expect(checks.subScores.turn!.inflation).toBe(1);
+    expect(checks.subScores.tracking!.inflation!).toBeCloseTo(1.2108, 4);
+    expect(checks.subScores.tracking!.gain!.interval[0]).toBeCloseTo(-0.0083, 4);
+    expect(checks.subScores.tracking!.gain!.interval[1]).toBeCloseTo(0.0349, 4);
     expect(checks.totalTime!.sens).toBeCloseTo(0.3651, 4);
     expect(checks.totalTimeAgrees).toBe(true);
     expect(checks.withoutNoisy!.sens).toBeCloseTo(0.348, 4);

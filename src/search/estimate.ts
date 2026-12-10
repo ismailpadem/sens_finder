@@ -6,7 +6,9 @@
  * replacement, the blocks scored again and the curve fitted again, SEARCH.BOOTSTRAP_REPEATS
  * times. What the bootstrap sees is the scatter of the trials within a block. What it cannot
  * see is anything that moves a whole block (a bad minute, a changed grip) beyond the trend of
- * the session; the interval is too narrow by that much.
+ * the session. The residuals of the fit do see it: when the blocks scatter about the curve more
+ * than the draws predict, every bootstrap curve is moved away from the fitted one by λ (spec
+ * section 13, since 10 December 2026), for the composite and for each sub-score with its own.
  */
 import { SCORING, SEARCH } from '../config';
 import { cmPer360 } from '../core/math';
@@ -103,6 +105,8 @@ export interface SubScoreReading extends Target {
   c: number;
   /** Predicted score of this sub-score at its own best point against the current sensitivity; null without a bootstrap. */
   gain: { value: number; interval: [number, number] } | null;
+  /** λ of this sub-score's own fit; null without a bootstrap or with `inflate: false`. */
+  inflation: number | null;
   /** For the graphs; null unless the estimate was asked for curves. */
   curve: CurveBand | null;
   points: CurvePoint[];
@@ -140,7 +144,7 @@ export interface Estimate {
   /** Predicted score at the target against the current sensitivity: 0.04 is 4% more. */
   gain: { value: number; interval: [number, number] } | null;
   confidence: Confidence | null;
-  /** `inflation` is the factor of EstimateOptions.inflate; present only when that was asked for. */
+  /** `inflation` is λ, by which the bootstrap curves were moved apart; absent when `inflate: false` was asked for. */
   bootstrap: { repeats: number; used: number; inflation?: number } | null;
   /** The composite's curve with its band, for the graph; null when it was not asked for. */
   curve: CurveBand | null;
@@ -177,9 +181,9 @@ export interface EstimateOptions {
   /** Which sessions are fitted with a curved trend; SEARCH.TREND_RULE when left out. The other rules are for the simulation. */
   trend?: TrendRule;
   /**
-   * Simulation only: every bootstrap curve is moved away from the fitted one by a factor that
-   * the residuals of the fit give, so that scatter of whole blocks, which the bootstrap cannot
-   * see, widens the intervals. The app does not use it.
+   * Every bootstrap curve is moved away from the fitted one by λ, which the residuals of the fit
+   * give, so that scatter of whole blocks, which the bootstrap cannot see, widens the intervals
+   * (true when left out). `false` is for the simulation: the bootstrap as it was until 10 December 2026.
    */
   inflate?: boolean;
 }
@@ -422,14 +426,66 @@ class BandCollector {
   }
 }
 
+/**
+ * λ of spec section 13: sqrt(max(1, (RSS / σ² + K) / (df + K))), K = SEARCH.INFLATION_PRIOR.
+ * 1 when the draws show no scatter (σ² = 0).
+ */
+export function inflationOf(residualSquares: number, freedom: number, variance: number): number {
+  if (!(variance > 0)) return 1;
+  const k = SEARCH.INFLATION_PRIOR;
+  return Math.sqrt(Math.max(1, (residualSquares / variance + k) / (freedom + k)));
+}
+
+/**
+ * The bootstrap curves of one fit, kept until the scatter of the draws is known. λ² is
+ * max(1, (RSS / σ² + K) / (df + K)): RSS / df is what the curve leaves over, σ² the mean over the
+ * fitted blocks of what the draws see of a block's scatter, and K (SEARCH.INFLATION_PRIOR) holds
+ * λ near 1 while there are few degrees of freedom. Each curve is then moved away from the fitted
+ * one by λ; the model is linear in y, so this is the same as moving every drawn ln(score) away
+ * from the observed one by λ.
+ */
+class Draws {
+  readonly shapes: Array<{ b: number; c: number }> = [];
+  private readonly sums: Float64Array;
+  private readonly squares: Float64Array;
+
+  constructor(rows: number) {
+    this.sums = new Float64Array(rows);
+    this.squares = new Float64Array(rows);
+  }
+
+  add(shape: { b: number; c: number }, y: Float64Array): void {
+    this.shapes.push(shape);
+    for (let row = 0; row < y.length; row++) {
+      this.sums[row]! += y[row]!;
+      this.squares[row]! += y[row]! * y[row]!;
+    }
+  }
+
+  /** λ for this fit; 1 when the draws show no scatter. */
+  inflation(fit: CurveFit): number {
+    const draws = this.shapes.length;
+    if (draws < 2 || this.sums.length === 0) return 1;
+    let variance = 0;
+    for (let row = 0; row < this.sums.length; row++) variance += (this.squares[row]! - (this.sums[row]! * this.sums[row]!) / draws) / (draws - 1);
+    variance /= this.sums.length;
+    return inflationOf(fit.residualSquares, fit.points - fit.parameters, variance);
+  }
+
+  /** The curves moved apart by `factor`; the very curves of the draws when it is 1. */
+  widened(fit: { b: number; c: number }, factor: number): Array<{ b: number; c: number }> {
+    if (factor === 1) return this.shapes;
+    return this.shapes.map((shape) => ({ b: fit.b + factor * (shape.b - fit.b), c: fit.c + factor * (shape.c - fit.c) }));
+  }
+}
+
 /** A sub-score read on its own, and what its bootstrap collects. */
 interface SubRead {
   key: SubScoreKey;
   reading: Reading;
   value: (scores: SubScores) => number | null;
   y: Float64Array;
-  gains: number[];
-  band: BandCollector | null;
+  draws: Draws;
 }
 
 export function estimate(sessions: readonly SessionInput[], options: EstimateOptions = {}): Estimate {
@@ -502,13 +558,9 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
   // blocks) would use up random numbers and so move the interval of the others: the same
   // fitted data must give the same interval.
   const fitted = new Set(design.sessions);
-  const peaks: number[] = [];
-  const gains: number[] = [];
-  // With `inflate` the curves of the draws are kept, and widened once the scatter of the draws is known.
-  const kept: Array<{ b: number; c: number }> | null = options.inflate ? [] : null;
-  const sums = new Float64Array(design.used.length);
-  const squares = new Float64Array(design.used.length);
-  const band = options.curves ? new BandCollector(gridOf(xMin, xMax), fit.x0, xCurrent, repeats) : null;
+  const inflate = options.inflate ?? true;
+  // The curves of the draws are kept, and widened once the scatter of the draws is known.
+  const draws = new Draws(design.used.length);
   // The sub-scores are read from the same draws, so asking for them moves nothing in the answer.
   // One whose own fit holds a session that the composite's fit leaves out is not drawn again.
   const subs: SubRead[] = (others?.subs ?? [])
@@ -518,8 +570,7 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
       reading,
       value,
       y: new Float64Array(reading.design!.used.length),
-      gains: [],
-      band: options.curves ? new BandCollector(gridOf(reading.xMin, reading.xMax), reading.fit!.x0, xCurrent, repeats) : null,
+      draws: new Draws(reading.design!.used.length),
     }));
   for (let r = 0; r < repeats; r++) {
     const again = sessions.map((_, s) => {
@@ -537,10 +588,7 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
         else sub.y[row] = Math.log(value);
       });
       if (!whole) continue;
-      const shape = shapeOf(own.design!, sub.y);
-      const x0 = own.fit!.x0;
-      sub.gains.push(Math.exp(shapeAt(shape, x0, own.target!.x) - shapeAt(shape, x0, xCurrent)) - 1);
-      sub.band?.add(shape);
+      sub.draws.add(shapeOf(own.design!, sub.y), sub.y);
     }
     let complete = true;
     design.used.forEach((index, row) => {
@@ -550,34 +598,16 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
       else y[row] = Math.log(value);
     });
     if (!complete) continue;
-    const shape = shapeOf(design, y);
-    if (kept) {
-      kept.push(shape);
-      for (let row = 0; row < y.length; row++) {
-        sums[row]! += y[row]!;
-        squares[row]! += y[row]! * y[row]!;
-      }
-      continue;
-    }
+    draws.add(shapeOf(design, y), y);
+  }
+  const inflation = inflate ? draws.inflation(fit) : undefined;
+  const peaks: number[] = [];
+  const gains: number[] = [];
+  const band = options.curves ? new BandCollector(gridOf(xMin, xMax), fit.x0, xCurrent, repeats) : null;
+  for (const shape of draws.widened(fit, inflation ?? 1)) {
     peaks.push(locate(shape, fit.x0, xMin, xMax).x);
     gains.push(gainOf(shape));
     band?.add(shape);
-  }
-  let inflation: number | undefined;
-  if (kept) {
-    // λ² = max(1, (RSS / σ² + 4) / (df + 4)): σ² is what the bootstrap sees of a block's scatter, RSS / df what the curve leaves over.
-    const draws = kept.length;
-    let variance = 0;
-    for (let row = 0; row < sums.length; row++) variance += draws > 1 ? (squares[row]! - (sums[row]! * sums[row]!) / draws) / (draws - 1) : 0;
-    variance /= sums.length;
-    const freedom = fit.points - fit.parameters;
-    inflation = variance > 0 ? Math.sqrt(Math.max(1, (fit.residualSquares / variance + 4) / (freedom + 4))) : 1;
-    for (const shape of kept) {
-      const wide = { b: fit.b + inflation * (shape.b - fit.b), c: fit.c + inflation * (shape.c - fit.c) };
-      peaks.push(locate(wide, fit.x0, xMin, xMax).x);
-      gains.push(gainOf(wide));
-      band?.add(wide);
-    }
   }
   peaks.sort((a, b) => a - b);
   gains.sort((a, b) => a - b);
@@ -589,14 +619,22 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
     const own = sub.reading;
     if (!entry || !own.fit || !own.target) continue;
     const x0 = own.fit.x0;
-    sub.gains.sort((a, b) => a - b);
-    if (sub.gains.length >= MIN_BOOTSTRAP) {
+    const factor = inflate ? sub.draws.inflation(own.fit) : 1;
+    const subGains: number[] = [];
+    const subBand = options.curves ? new BandCollector(gridOf(own.xMin, own.xMax), x0, xCurrent, repeats) : null;
+    for (const shape of sub.draws.widened(own.fit, factor)) {
+      subGains.push(Math.exp(shapeAt(shape, x0, own.target.x) - shapeAt(shape, x0, xCurrent)) - 1);
+      subBand?.add(shape);
+    }
+    subGains.sort((a, b) => a - b);
+    if (subGains.length >= MIN_BOOTSTRAP) {
       entry.gain = {
         value: Math.exp(shapeAt(own.fit, x0, own.target.x) - shapeAt(own.fit, x0, xCurrent)) - 1,
-        interval: [quantile(sub.gains, tail), quantile(sub.gains, 1 - tail)],
+        interval: [quantile(subGains, tail), quantile(subGains, 1 - tail)],
       };
+      entry.inflation = inflate ? factor : null;
     }
-    entry.curve = sub.band?.band(own.fit) ?? null;
+    entry.curve = subBand?.band(own.fit) ?? null;
   }
 
   const target: Target = { kind: main.target.kind, sens: Math.exp(main.target.x) };
@@ -677,7 +715,7 @@ function checksOf(
         relative: Math.exp(point.y - own.a - trendAt(own, point.order) - atCurrent),
       };
     });
-    return { ...target, c: fit.c, gain: null, curve: null, points };
+    return { ...target, c: fit.c, gain: null, inflation: null, curve: null, points };
   };
   return {
     checks: {

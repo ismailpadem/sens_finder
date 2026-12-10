@@ -6,6 +6,13 @@
  * The expectations are the spec's. Neither the scatter of the player nor a threshold may be
  * changed to make one of them pass; a failure is to be reported.
  *
+ * The flat player's expectation (at least 80% "keep") is checked over 1000 runs, seeds 1000–1999,
+ * after one, two and three sessions (decision of 10 December 2026):
+ *   npm run simulate:criterion
+ * The 200 runs of npm test only guard it: the 82.6% measured after three sessions falls below 80%
+ * in 200 runs about one time in seven by chance, so the guard asks for 149 of 200, two standard
+ * errors below 80% (below 149 by chance: 0.15%).
+ *
  * The scenarios of the second part take minutes and only inform the report. They run with
  *   npx vitest run --mode simulation src/search/simulation.test.ts --silent=false
  * and those of the third part (how the trend within a session is shaped, and a third block at
@@ -182,14 +189,26 @@ describe('simulation: a player with a peak near the current sensitivity', () => 
   });
 });
 
+/** At least 80% "keep" over 200 runs, less two standard errors (√(0.8 × 0.2 / 200) = 2.8%): 149 runs. */
+const FLAT_GUARD = Math.ceil(SIMULATION.RUNS * (0.8 - 2 * Math.sqrt((0.8 * 0.2) / SIMULATION.RUNS)));
+
 describe('simulation: a player without a peak', () => {
   const outcomes = simulate(fixed(SIMULATION.S0, { curvature: 0 }));
   print('flat player', outcomes);
 
-  it('is told to keep the current sensitivity in at least 80% of the runs, after one session and after three', () => {
-    expect(share(outcomes[0]!, 'keep')).toBeGreaterThanOrEqual(0.8);
-    expect(share(outcomes[2]!, 'keep')).toBeGreaterThanOrEqual(0.8);
+  it(`guard, not the criterion: is told to keep the current sensitivity in at least ${FLAT_GUARD} of ${SIMULATION.RUNS} runs after one, two and three sessions (the criterion, 80% of 1000 runs, is npm run simulate:criterion)`, () => {
+    expect(FLAT_GUARD).toBe(149);
+    for (const outcome of outcomes) expect(outcome.verdicts.keep ?? 0).toBeGreaterThanOrEqual(FLAT_GUARD);
   });
+});
+
+// The runs are made inside the test: the body of a describe is run even when the describe is skipped.
+describe.runIf(import.meta.env.MODE === 'criterion')('simulation: the criterion of the flat player', () => {
+  it('is told to keep the current sensitivity in at least 80% of 1000 runs (seeds 1000–1999), after one, two and three sessions', () => {
+    const outcomes = simulate(fixed(SIMULATION.S0, { curvature: 0 }), 1000, FIRST_SEED);
+    print('flat player, the criterion: 1000 runs, seeds 1000–1999', outcomes);
+    for (const outcome of outcomes) expect(share(outcome, 'keep')).toBeGreaterThanOrEqual(0.8);
+  }, 3600000);
 });
 
 describe('simulation: a player whose peak lies far outside the tested range', () => {
@@ -317,11 +336,11 @@ describe.runIf(mixedShape !== null)('simulation: a first session of six blocks f
   }, 14400000);
 });
 
-/** `--mode widen-off`, `widen-on`: the same scenarios without and with EstimateOptions.inflate. */
+/** `--mode widen-off`, `widen-on`: the same scenarios without and with EstimateOptions.inflate (on in the app since 10 December 2026). */
 const widen = MODE === 'widen-on' ? true : MODE === 'widen-off' ? false : null;
 
 describe.runIf(widen !== null)('simulation: the bootstrap moved apart by the scatter of the blocks around the curve', () => {
-  const options: RunOptions = widen ? { estimate: { inflate: true } } : {};
+  const options: RunOptions = { estimate: { inflate: widen === true } };
   const label = widen ? 'widened' : 'not widened';
   const run = (name: string, model: (pick: Rng) => PlayerModel): void => {
     const outcomes = simulate(model, STUDY_RUNS, FIRST_SEED, options);

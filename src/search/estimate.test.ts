@@ -3,7 +3,7 @@ import { SEARCH } from '../config';
 import { scoreUnits } from '../scoring/scores';
 import type { BlockUnits } from '../scoring/units';
 import { Rng } from '../tasks/rng';
-import { BlockSampler, confidenceOf, estimate, locate, planningTarget, quantile, relativeScoreAt, sensNotes, SUB_SCORE_KEYS, trendsOf, type SessionInput } from './estimate';
+import { BlockSampler, confidenceOf, estimate, inflationOf, locate, planningTarget, quantile, relativeScoreAt, sensNotes, SUB_SCORE_KEYS, trendsOf, type SessionInput } from './estimate';
 import { DEFAULT_PLAYER, simulateBlock } from './simulate';
 import { exactBlock, exactSession, exactUnits, firstSession, performanceAt } from './testData';
 
@@ -27,7 +27,8 @@ describe('the answer from exact blocks', () => {
     expect(result.gain!.interval[0]).toBeCloseTo(result.gain!.value, 9);
     expect(result.peak!.interval[0]).toBeCloseTo(1.3, 9);
     expect(result.peak!.interval[1]).toBeCloseTo(1.3, 9);
-    expect(result.bootstrap).toEqual({ repeats: 200, used: 200 });
+    // Nothing to widen either: the draws show no scatter.
+    expect(result.bootstrap).toEqual({ repeats: 200, used: 200, inflation: 1 });
   });
 
   it('gives the best range: where the curve stays above 97% of its peak, within what was tested', () => {
@@ -230,7 +231,9 @@ describe('bootstrap', () => {
     const sessions = [noisySession(1), noisySession(2), noisySession(3)];
     const a = estimate(sessions);
     const b = estimate(sessions);
-    expect(a.bootstrap).toEqual({ repeats: SEARCH.BOOTSTRAP_REPEATS, used: SEARCH.BOOTSTRAP_REPEATS });
+    expect(a.bootstrap).toMatchObject({ repeats: SEARCH.BOOTSTRAP_REPEATS, used: SEARCH.BOOTSTRAP_REPEATS });
+    expect(a.bootstrap!.inflation).toBeGreaterThanOrEqual(1);
+    expect(a.bootstrap).toEqual(b.bootstrap);
     expect(a.peak).toEqual(b.peak);
     expect(a.gain).toEqual(b.gain);
     expect(a.target!.kind).toBe('peak');
@@ -594,49 +597,91 @@ describe('the trend of a session: straight or curved', () => {
   });
 });
 
-describe('the widening tried in the simulation', () => {
+describe('the bootstrap widened by the residuals of the fit (λ)', () => {
   const hardware = { ...DEFAULT_PLAYER, optimum: 1.1 };
   const noisy = (seed: number): SessionInput => {
     const rng = new Rng(seed);
     const sens = [1, 1.35, 1 / 1.35, 1, 1.16, 1 / 1.16, 1];
     return { id: `n${seed}`, day: `n${seed}`, s0: 1, blocks: sens.map((value, order) => ({ order, sensitivity: value, units: simulateBlock(hardware, value, order, { level: 0, trend: 0.018 }, rng) })) };
   };
+  const bare = { ...FAST, inflate: false };
 
-  it('is off unless asked for, and then says by how much the bootstrap curves were moved apart', () => {
+  it('follows λ² = max(1, (RSS / σ² + 4) / (df + 4))', () => {
+    expect(SEARCH.INFLATION_PRIOR).toBe(4);
+    // The blocks scatter about the curve as the draws predict: RSS = df × σ², nothing to widen.
+    expect(inflationOf(2 * 0.001, 2, 0.001)).toBe(1);
+    // Six times what one block's scatter would leave over two degrees of freedom: (6 + 4) / (2 + 4).
+    expect(inflationOf(0.006, 2, 0.001)).toBeCloseTo(Math.sqrt(10 / 6), 12);
+    // Less than predicted never narrows.
+    expect(inflationOf(0.0001, 2, 0.001)).toBe(1);
+    // No degrees of freedom: the residuals are zero and say nothing.
+    expect(inflationOf(0, 0, 0.001)).toBe(1);
+    // Draws without scatter.
+    expect(inflationOf(0.01, 3, 0)).toBe(1);
+    // With many degrees of freedom λ² comes close to RSS / (df × σ²).
+    expect(inflationOf(1000 * 4 * 0.001, 1000, 0.001)).toBeCloseTo(Math.sqrt(4004 / 1004), 12);
+  });
+
+  it('is on unless switched off, and says by how much the bootstrap curves were moved apart', () => {
     const session = noisy(5);
-    const plain = estimate([session], FAST);
+    const plain = estimate([session], bare);
     expect(plain.bootstrap).toEqual({ repeats: 200, used: 200 });
-    const wide = estimate([session], { ...FAST, inflate: true });
+    const wide = estimate([session], FAST);
     expect(wide.bootstrap!.inflation).toBeGreaterThanOrEqual(1);
+    expect(estimate([session], { ...FAST, inflate: true })).toEqual(wide);
     // The curve itself is the same; only what the bootstrap says about it changes.
     expect(wide.fit).toEqual(plain.fit);
     expect(wide.target).toEqual(plain.target);
     expect(wide.gain!.value).toBe(plain.gain!.value);
   });
 
-  it('never narrows an interval, and widens it by the factor when the factor is above one', () => {
+  it('never narrows an interval, and widens it when λ is above one', () => {
     let widened = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const session = noisy(seed);
-      const plain = estimate([session], FAST);
-      const wide = estimate([session], { ...FAST, inflate: true });
+      const plain = estimate([session], bare);
+      const wide = estimate([session], FAST);
       const factor = wide.bootstrap!.inflation!;
       const width = (result: typeof plain): number => result.gain!.interval[1] - result.gain!.interval[0];
       if (factor === 1) {
         expect(wide.gain!.interval).toEqual(plain.gain!.interval);
+        expect(wide.peak).toEqual(plain.peak);
       } else {
         widened++;
         expect(width(wide)).toBeGreaterThan(width(plain));
       }
     }
-    // λ² = max(1, (RSS / σ² + 4) / (df + 4)) with two degrees of freedom: above one in a good part of the sessions.
     expect(widened).toBeGreaterThan(0);
   });
 
   it('leaves blocks without any scatter alone', () => {
     const exact = exactSession('a', 'd1', 1, [1, 1.35, 1 / 1.35, 1.82, 1.16, 1], { peak: 1.3, c: -1 });
-    const wide = estimate([exact], { ...FAST, inflate: true });
+    const wide = estimate([exact], FAST);
     expect(wide.bootstrap).toEqual({ repeats: 200, used: 200, inflation: 1 });
     expect(wide.peak!.interval[0]).toBeCloseTo(1.3, 9);
+  });
+
+  it('widens each sub-score by its own residuals, and the band of every graph with it', () => {
+    let differ = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const session = noisy(seed);
+      const plain = estimate([session], { ...bare, checks: true, curves: true });
+      const wide = estimate([session], { ...FAST, checks: true, curves: true });
+      for (const key of SUB_SCORE_KEYS) {
+        const own = wide.checks!.subScores[key]!;
+        const before = plain.checks!.subScores[key]!;
+        expect(before.inflation).toBeNull();
+        expect(own.inflation!).toBeGreaterThanOrEqual(1);
+        expect(own.gain!.value).toBe(before.gain!.value);
+        expect(own.gain!.interval[1] - own.gain!.interval[0]).toBeGreaterThanOrEqual(before.gain!.interval[1] - before.gain!.interval[0] - 1e-12);
+        if (Math.abs(own.inflation! - wide.bootstrap!.inflation!) > 1e-9) differ++;
+      }
+      // The composite's band grows with its λ.
+      const spread = (result: typeof plain): number => result.curve!.high!.reduce((sum, high, g) => sum + high - result.curve!.low![g]!, 0);
+      if (wide.bootstrap!.inflation! > 1) expect(spread(wide)).toBeGreaterThan(spread(plain));
+      else expect(wide.curve).toEqual(plain.curve);
+    }
+    // Each sub-score has residuals of its own: its λ is not the composite's.
+    expect(differ).toBeGreaterThan(0);
   });
 });

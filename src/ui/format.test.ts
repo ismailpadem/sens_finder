@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { trendText } from './format';
+import { inflationText, inflationValue, trendText } from './format';
+
+describe('λ as text', () => {
+  it('says whether the intervals were widened, with two decimals', () => {
+    expect(inflationValue(1.075144)).toBe('1.08');
+    expect(inflationValue(null)).toBe('—');
+    expect(inflationText(1.075144)).toContain('Aralıklar eğrinin artıklarına göre genişletildi (λ = 1.08)');
+    expect(inflationText(1.075144)).toContain('1.08 kat uzaklaştırıldı');
+    expect(inflationText(1)).toContain('Aralıklar eğrinin artıklarına göre denetlendi (λ = 1.00)');
+    expect(inflationText(1)).toContain('genişletme gerekmedi');
+  });
+});
 
 describe('the trend of a session as text', () => {
   it('is one number per block for a straight trend', () => {

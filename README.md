@@ -84,8 +84,9 @@ Ekrandaki öbür bilgiler:
 - **Kazanç ve aralığı.** "Mevcut sens yerine oraya geçmenin tahmini puan kazancı +%4.1 (%80 aralık +%0.8 … +%7.6)" gibi. Aralık sıfırı içeriyorsa fark güvenilir değildir.
 - **Tepe ve aralığı.** Eğrinin en yüksek olduğu sens ve %80 aralığı. Aralık test edilen uca dayanıyorsa tepe onun ötesinde olabilir; ekran bunu söyler.
 - **Güven etiketi.** Düşük: tek oturum ya da aralık ±%15'ten geniş. Yüksek: farklı günlerde en az üç oturum ve aralık ±%8'den dar. Arası Orta.
+- **λ (genişletme).** Aralıklar önce denemelerin blok içindeki dağılımından hesaplanır, sonra eğrinin artıklarına göre denetlenir: bloklar eğrinin çevresinde bu dağılımın öngördüğünden fazla saçılıyorsa aralıklar yaklaşık λ katı genişletilir. Ekran "Aralıklar eğrinin artıklarına göre genişletildi (λ = 1.08)" gibi yazar; λ = 1.00, genişletme gerekmedi demektir.
 - **Puan–sens grafiği.** Noktalar bloklardır (oturumunun düzeyi ve oturum içi eğilimi çıkarılmış), çizgi uydurulan eğridir. Dikey eksen mevcut sens'e göredir: 1.05, mevcut sens'ten %5 fazlası demektir. Bant, eğrinin %80 belirsizliğidir ve mevcut sens'te sıfıra daralır; bant en iyi noktada 1.00'i içeriyorsa kazanç güvenilir değildir. Dipteki çubuk tepenin %80 aralığıdır. Arka plandaki şerit profesyonellerin orta bandıdır (704–960 eDPI); karşılaştırma içindir, hedef değildir.
-- **Alt puanlar.** Flick, takip ve dönüş için ayrı eğriler, ortak dikey ölçekte. Alt puanlar farklı yönlere çekebilir; her birinin kazancı kendi aralığıyla yazılır.
+- **Alt puanlar.** Flick, takip ve dönüş için ayrı eğriler, ortak dikey ölçekte. Alt puanlar farklı yönlere çekebilir; her birinin kazancı kendi aralığıyla ve kendi λ'sıyla yazılır (her alt puanın aralığı kendi eğrisinin artıklarına göre genişletilir).
 - **Sens karşılıkları.** Mevcut, önerilen ve tepe değerleri için eDPI, cm/360 ve aynı el hızının 400, 800, 1600 DPI'daki sens'i.
 - **Ağırlıklar.** Bileşik puan varsayılan olarak flick 0.7, takip 0.2, dönüş 0.1 ağırlığıyla hesaplanır. Sonuç ekranındaki karttan değiştirilebilir; sonuç bütün oturumlar için yeni ağırlıklarla yeniden hesaplanır.
 
@@ -105,8 +106,10 @@ Bütün oturumlar ve birleşik tahminin oturumdan oturuma değişimi.
 
 - **Tarayıcı testi oyun değildir.** Sekmeyi (recoil), hareket ederken nişan almayı ve oyunun kendi gecikmesini ölçmez. Hedef boyutları ve uzaklıkları CS2'ye benzer seçildi; kafa ölçüsü yaklaşık bir kabuldür.
 - **Tek oturum bir ön tahmindir** (±%10–15). Aralıklar oturum sayısıyla daralır.
-- **Yanlış alarm olur.** Simülasyonda, hiçbir sens'i ötekinden iyi olmayan sanal bir oyuncuya yaklaşık beş koşudan birinde "değiştir" ya da "genişlet" deniyor (ölçüt en az %80 "değiştirme"; ölçülen %80–83). Yanlış alarmlar çoğunlukla test edilen aralığın uçlarını gösterir. Bu yüzden bir öneriyi oyunda A-B-B-A ile sınamadan kalıcı yapma.
-- **Aralıklar eksik olabilir.** Belirsizlik, denemelerin blok içindeki dağılımından hesaplanır; bir bloğun tamamını etkileyen değişimleri (tutuş, dikkat, yorgunluk) görmez. Oturum içi alışma ya da yorulma modelde ayrı bir terimdir ve S0'ın üç bloğundan ölçülür.
+- **Yanlış alarm olur.** Simülasyonda, hiçbir sens'i ötekinden iyi olmayan sanal bir oyuncuya yaklaşık altı-yedi koşudan birinde "değiştir" ya da "genişlet" deniyor (ölçüt en az %80 "değiştirme"; 1000 koşuda ölçülen %82.6–85.7). Yanlış alarmlar çoğunlukla test edilen aralığın uçlarını gösterir. Bu yüzden bir öneriyi oyunda A-B-B-A ile sınamadan kalıcı yapma.
+- **Yanlış alarm oturum sayısıyla biraz artıyor.** Simülasyonda (λ ile, 2000 koşu) düz oyuncuya "değiştirme" denme oranı bir oturumdan sonra %85.8, sonra %84.9 / %83.7 / %82.7 / %83.3 (beş oturuma kadar). Düşüşün bir kısmı şans. Kalanı, sonraki oturumların o ana kadarki tahminin (T) çevresinde planlanmasından geliyor: düz bir oyuncuda T şansla S0'dan uzağa kayınca sonraki oturum orayı test eder, eğri o yöne uzar ve uçtaki bir değer şansla iyi çıkabilir. Her oturum ilki gibi S0 çevresinde planlansaydı oran düşmüyordu (λ'sız ölçümde üç oturuma kadar %83). Bir önlem alınmadı; ölçüm olarak duruyor.
+- **Aralıklar eksik olabilir.** Belirsizlik, denemelerin blok içindeki dağılımından hesaplanır. Bir bloğun tamamını etkileyen değişimler (tutuş, dikkat) aralıklara yalnızca λ yoluyla, eğrinin artıklarından girer; oturum az iken artıkların söylediği de azdır. λ'nın formülündeki sabit (4) birkaç noktalık artığın aralığı tek başına büyütmesini önler; λ hiçbir zaman 1'in altına inmez, yani aralığı daraltmaz. Oturum içi alışma ya da yorulma modelde ayrı bir terimdir ve S0'ın üç bloğundan ölçülür.
+- **Dönüş alt puanının aralığı gereğinden geniş.** Bootstrap bir bloğun altı dönüşünü açılarına bakmadan yeniden çeker; 180° dönüş 90°'den uzun sürdüğü için çekilişlerdeki açı karışımı değişir ve saçılma büyük çıkar. İlk gerçek oturumda blok başına dönüş saçılması bu yüzden %14.4 görünüyor, açının etkisi çıkarılınca %7–8. Bileşik puana etkisi küçüktür (saçılmayı yaklaşık %2–3 büyütür). Düzeltme kararı üç oturumdan sonra, ağırlıklarla birlikte verilecek.
 - **Ağırlıklar varsayımdır.** Flick, takip ve dönüşün oyundaki gerçek payını kimse ölçmedi; alt puanlar farklı yönlere çekiyorsa cevap ağırlıklara duyarlıdır.
 - **Sonuç profile bağlıdır:** aynı mouse, mousepad, DPI ve görüntü modu. cm/360 beyan edilen DPI'a göredir; mouse'un gerçek DPI'ı %7'ye kadar sapabilir.
 - **Sanal oyuncunun bazı sayıları varsayımdır** (performansın sens'e ne kadar bağlı olduğu, bloktan bloğa saçılma); simülasyon ölçütleri bu varsayımlarla geçerlidir.
@@ -117,7 +120,8 @@ Bütün oturumlar ve birleşik tahminin oturumdan oturuma değişimi.
 ```
 npm run dev              geliştirme sunucusu
 npm run build            tip denetimi, derleme, dist içinde dış adres taraması
-npm test                 birim testleri ve simülasyon ölçütleri
+npm test                 birim testleri ve simülasyon bekçileri
+npm run simulate:criterion   düz oyuncu ölçütü: 1000 koşu (birkaç dakika sürer)
 npm run simulate         rapor için ek simülasyon senaryoları (dakikalar sürer)
 npm run simulate:trend   oturum içi eğilimin biçimi üzerine çalışma
 npm run smoke            derlenmiş sürümde uçtan uca test (başsız Chrome)
@@ -126,5 +130,5 @@ npm run smoke            derlenmiş sürümde uçtan uca test (başsız Chrome)
 - Bütün sabitler `src/config.ts` dosyasındadır.
 - Testler `scripts/run-vitest.mjs` üzerinden başlar: çalışma klasörü küçük harfli sürücü adıyla (`c:\…`) yazıldığında Vitest test dosyalarını bulamıyor; betik klasörün gerçek yazımını kullanır.
 - Uçtan uca test için önce `Baslat.bat --no-open` ile sunucuyu başlat, sonra `node scripts/smoke.mjs http://127.0.0.1:4173/ <ekran-görüntüsü-klasörü>` çalıştır. Yaklaşık 15 dakika sürer (bloklar gerçek zamanda oynanır), gerçek fare kilidi kullanmaz ve `cs2.exe` süreç listesindeyken başlamaz (yalnızca süreç adlarına bakar). Sayfa `?test-hooks` ile açılır; o sayfada kaydedilen her şey test verisi olarak işaretlenir ve normal sayfada görünmez.
-- Bilinen kırmızı test: `npm test` içindeki "düz oyuncu" ölçütü 200 koşuda %79.0 / %75.5 veriyor (eşik %80). Eşik bilerek gevşetilmedi; ayrıntısı `FAZ5_RAPOR.md` dosyasında.
+- `npm test` içindeki düz oyuncu testi **ölçüt değil, bekçidir**: 200 koşuda bir, iki ve üç oturumdan sonra en az 149 kez "değiştirme" ister. 149, %80'in iki standart hata altıdır: üç oturumdan sonra ölçülen %82.6'lık oran, 200 koşuda yedi denemeden birinde şansla %80'in altına düşer; 149'un altına düşmesi binde 1.5'tir. **Ölçüt**, 1000 koşuda (tohum 1000–1999) bir, iki ve üç oturumdan sonra en az %80 "değiştirme"dir ve `npm run simulate:criterion` ile koşar. 10 Aralık 2026'daki ölçüm: %85.7 / %85.2 / %82.6. Bekçi 200 koşuda: %81.0 / %83.0 / %79.0.
 - İlk gerçek oturumun ham verisi `faz4/` klasöründedir ve sonucu `src/session/realSession.test.ts` içinde sabittir: puanlama, eğri ya da bootstrap değişirse test söyler.

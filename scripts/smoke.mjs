@@ -668,6 +668,8 @@ const resultView = () =>
         lines: el.querySelectorAll('[data-chart-line]').length,
       })),
       subRows: screen.querySelectorAll('[data-subscore-table] tbody tr').length,
+      answerText: answer?.innerText.replace(/\s+/g, ' ') ?? '',
+      inflation: [...screen.querySelectorAll('[data-subscore-inflation]')].map((td) => td.textContent),
       blockRows: screen.querySelectorAll('[data-block-table] tbody tr').length,
       excluded: screen.querySelector('[data-result-excluded]') !== null,
       empty: screen.querySelector('[data-result-empty]')?.innerText ?? null,
@@ -1247,6 +1249,20 @@ try {
         ? result.subCharts.map((c) => c.name).join() === 'flick,tracking,turn' && result.subCharts.every((c) => c.points === 7 && c.lines === 1 && c.title.includes('ağırlık')) && result.subRows === 5
         : result.subCharts.length === 0,
       JSON.stringify(result.subCharts),
+    );
+    // λ (spec section 13 and 14): the answer says the intervals were checked against the residuals of the curve, and the table gives each λ.
+    const lambda = /Aralıklar eğrinin artıklarına göre (genişletildi|denetlendi) \(λ = (\d\.\d\d)\)/.exec(result.answerText);
+    check(
+      'the result says the intervals were widened by the residuals of the curve, with λ, and the sub-score table gives every λ',
+      curved
+        ? lambda !== null &&
+            Number(lambda[2]) >= 1 &&
+            (lambda[1] === 'genişletildi' || lambda[2] === '1.00') &&
+            result.inflation.length === 5 &&
+            result.inflation.every((value) => value === '—' || (/^\d\.\d\d$/.test(value) && Number(value) >= 1)) &&
+            result.inflation[4] === lambda[2]
+        : result.inflation.length === 0,
+      `${lambda?.[0] ?? 'no λ sentence'} | ${result.inflation.join(' ')}`,
     );
     check(
       'the console command is offered only with a recommendation',

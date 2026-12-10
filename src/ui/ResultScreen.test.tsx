@@ -314,6 +314,7 @@ describe('the first real session on the result screen', () => {
     expect(text).toContain('En iyi aralığın alt ucu 0.26 416 99.9 1.04 0.52 0.26');
     expect(text).toContain('En iyi aralığın üst ucu 0.513 821 50.6 2.054 1.027 0.513');
     expect(text).toContain('Hesaba giren oturum: 1; puanlı blok: 6; test edilen aralık 0.26–0.608; bootstrap 1000 / 1000 tekrar.');
+    expect(text).toContain('Aralıklar eğrinin artıklarına göre genişletildi (λ = 1.08)');
   });
 
   it('draws its six blocks, the curve with its band, the interval of the peak and the band of the professionals', () => {
@@ -324,6 +325,10 @@ describe('the first real session on the result screen', () => {
     expect(count(html, 'data-chart-band')).toBe(1);
     expect(count(html, 'data-chart-interval')).toBe(1);
     expect(count(html, 'data-chart-span')).toBe(1);
+    expect(plain(html)).toContain('Bant, bootstrap’teki eğrilerin (eğrinin artıklarına göre genişletilmiş, λ = 1.08) her sens’teki %80 aralığıdır');
+    // With λ = 1 nothing was widened, and the caption says so.
+    const unwidened = renderToStaticMarkup(<GraphCard result={{ ...r, bootstrap: { ...r.bootstrap!, inflation: 1 } }} sessions={sessions} hardware={HARDWARE} />);
+    expect(plain(unwidened)).toContain('Bant, bootstrap’teki eğrilerin (eğrinin artıklarına göre denetlenmiş, genişletme gerekmemiş, λ = 1.00) her sens’teki %80 aralığıdır');
     expect(html).toContain('>mevcut 0.45<');
     expect(html).toContain('>tepe 0.355<');
     // The curve is 1 at the current sensitivity, and the gain is what it reaches at its peak.
@@ -354,7 +359,11 @@ describe('the first real session on the result screen', () => {
     expect(text).toMatch(/Flick \(kalkış → atış\) 0\.70 tepe yok; test edilen en düşük değere \(0\.26\) doğru yükseliyor [+−]%\d+\.\d \([+−]%\d+\.\d … [+−]%\d+\.\d\)/);
     expect(text).toMatch(/Takip 0\.20 tepe 0\.39\d? [+−]%\d+\.\d /);
     expect(text).toMatch(/Geniş dönüş 0\.10 tepe yok; test edilen en yüksek değere \(0\.608\) doğru yükseliyor /);
-    expect(text).toMatch(/Bileşik 1\.00 tepe 0\.355 \+%1\.3 \(−%0\.\d … \+%3\.\d\)/);
+    // The intervals are widened by the residuals: the composite's by λ = 1.08, tracking's by its own 1.21; flick and turn need none.
+    expect(text).toMatch(/Bileşik 1\.00 tepe 0\.355 \+%1\.3 \(−%1\.0 … \+%3\.8\) 1\.08/);
+    expect(text).toMatch(/Takip 0\.20 tepe 0\.39\d? \+%1\.1 \(−%0\.8 … \+%3\.5\) 1\.21/);
+    expect(text).toMatch(/Geniş dönüş 0\.10 tepe yok; test edilen en yüksek değere \(0\.608\) doğru yükseliyor \+%6\.7 \(−%7\.0 … \+%25\.8\) 1\.00/);
+    expect(text).toContain('Her aralık, o alt puanın kendi eğrisinin artıklarına göre genişletildi');
     console.log(
       'sub-score gains',
       JSON.stringify(Object.fromEntries(Object.entries(subs).map(([name, reading]) => [name, reading ? { kind: reading.kind, sens: reading.sens, gain: reading.gain } : null]))),
