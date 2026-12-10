@@ -33,7 +33,8 @@ export const inflationValue = (factor: number | null | undefined): string => (mi
 
 /**
  * How much the answer rests on a single block (spec section 14): every block taken out in turn
- * and the curve fitted again. null with fewer than two refits or none that found a curve.
+ * and the curve fitted again, each session with the trend terms of the full fit. null with fewer
+ * than two refits or none that found a curve.
  */
 export function influenceText(influence: Influence): string | null {
   if (influence.refits < 2 || !influence.target || !influence.gain) return null;
@@ -45,7 +46,8 @@ export function influenceText(influence: Influence): string | null {
         strongest.target && strongest.gain !== null ? `${strongest.target.kind === 'peak' ? 'tepe' : 'en iyi uç'} ${sensText(strongest.target.sens)}, kazanç ${signedPct(strongest.gain)}` : 'eğri kurulamıyor'
       }.`
     : '';
-  return `Tek blok çıkarılınca (her blok sırayla çıkarılıp eğri yeniden uydurulur, ${influence.refits} kez): ${where} ${sensText(influence.target[0])}–${sensText(influence.target[1])}${peaks}, kazanç ${signedPct(
+  const ruled = influence.ruled > 0 ? `; ${influence.ruled} uydurmada bu tasarım kurulamadığı için eğilim kuralı yeniden uygulandı` : '';
+  return `Tek blok çıkarılınca (her blok sırayla çıkarılıp eğri yeniden uydurulur, oturumların eğilim terimleri tam uydurmadaki gibi kalır; ${influence.refits} kez${ruled}): ${where} ${sensText(influence.target[0])}–${sensText(influence.target[1])}${peaks}, kazanç ${signedPct(
     influence.gain[0],
   )} … ${signedPct(influence.gain[1])}.${tail}`;
 }

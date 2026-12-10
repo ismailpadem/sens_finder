@@ -4,6 +4,7 @@ import { scoreUnits } from '../scoring/scores';
 import type { BlockUnits } from '../scoring/units';
 import { Rng } from '../tasks/rng';
 import { angleFactors, BlockSampler, confidenceOf, estimate, inflationOf, locate, planningTarget, quantile, relativeScoreAt, sensNotes, SUB_SCORE_KEYS, trendsOf, type SessionInput } from './estimate';
+import { designOf, fitDesign, shapeAt } from './fit';
 import { DEFAULT_PLAYER, simulateBlock } from './simulate';
 import { exactBlock, exactSession, exactUnits, firstSession, performanceAt } from './testData';
 
@@ -762,29 +763,73 @@ describe('one block taken out at a time', () => {
     expect(influence.strongest).not.toBeNull();
   });
 
-  it('names the block the answer rests on most: the one whose removal moves the gain furthest', () => {
-    // A noisy session: one block is far off the curve.
+  it('keeps the trend terms of the full fit, and names the block the answer rests on most: the one whose removal moves the gain furthest', () => {
+    // A noisy session: one block is far off the curve. Three blocks at S0: a curved trend.
     const rng = new Rng(9);
     const player = { ...DEFAULT_PLAYER, optimum: 1.2 };
     const blocks = [1, 1.35, 1 / 1.35, 1, 1.82, 1.16, 1].map((sensitivity, order) => ({ order, sensitivity, units: simulateBlock(player, sensitivity, order, { level: 0, trend: 0 }, rng) }));
     const session: SessionInput = { id: 'n', day: 'd', s0: 1, blocks };
     const result = estimate([session], FAST);
+    const curved = result.fit!.sessions[0]!;
+    expect(curved.q).toBeDefined();
     const influence = result.influence!;
     expect(influence.refits).toBe(7);
-    // By hand: every block out in turn, the strongest is the one with the largest change of the gain.
+    expect(influence.ruled).toBe(0);
+    // By hand: every block out in turn, the composites of the blocks left, the curved trend of the full fit; the
+    // strongest is the one with the largest change of the gain.
     let furthest = -1;
     let order = -1;
     for (let i = 0; i < 7; i++) {
-      const without = estimate([{ ...session, blocks: blocks.filter((_, j) => j !== i) }], { repeats: 0 });
-      const at = without.target ? (without.target.kind === 'peak' ? Math.round(without.target.sens * 100) / 100 : without.target.sens) : null;
-      const gain = at === null ? null : relativeScoreAt(without, at)! / relativeScoreAt(without, 1)! - 1;
-      const distance = gain === null ? Number.POSITIVE_INFINITY : Math.abs(gain - result.gain!.value);
+      const left = blocks.filter((_, j) => j !== i);
+      const composites = estimate([{ ...session, blocks: left }], { repeats: 0 }).points.map((point) => point.composite!);
+      const points = left.map((block) => ({ session: 0, order: block.order, x: Math.log(block.sensitivity) }));
+      const design = designOf(points, () => ({ terms: 2, centre: curved.centre }))!;
+      const fit = fitDesign(
+        design,
+        design.used.map((j) => Math.log(composites[j]!)),
+      )!;
+      const xs = points.map((point) => point.x);
+      const found = locate(fit, fit.x0, Math.min(...xs), Math.max(...xs));
+      const xT = found.kind === 'peak' ? Math.log(Math.round(Math.exp(found.x) * 100) / 100) : found.x;
+      const gain = Math.exp(shapeAt(fit, fit.x0, xT) - shapeAt(fit, fit.x0, 0)) - 1;
+      const refit = influence.blocks[i]!;
+      expect(refit).toMatchObject({ session: 0, order: i, sensitivity: blocks[i]!.sensitivity, ruled: false });
+      expect(refit.target!.kind).toBe(found.kind);
+      expect(refit.target!.sens).toBeCloseTo(Math.exp(found.x), 9);
+      expect(refit.gain!).toBeCloseTo(gain, 9);
+      const distance = Math.abs(gain - result.gain!.value);
       if (distance > furthest) {
         furthest = distance;
         order = i;
       }
     }
     expect(influence.strongest!.order).toBe(order);
+    // Without the middle block at S0 the rule alone reads the session with a straight trend, and finds another peak.
+    const again = estimate([{ ...session, blocks: blocks.filter((block) => block.order !== 3) }], { repeats: 0 });
+    expect(again.fit!.sessions[0]!.q).toBeUndefined();
+    expect(Math.abs(Math.log(again.target!.sens / influence.blocks[3]!.target!.sens))).toBeGreaterThan(0.001);
+  });
+
+  it('applies the trend rule again only when the design of the full fit cannot be built', () => {
+    // Five blocks, three of them at S0: a curved trend, as many parameters as blocks. Without a block four are left
+    // for five parameters: the rule reads the session with a straight trend then.
+    const session = exactSession('a', 'd1', 1, [1, 1.3, 1, 0.8, 1], { peak: 1.1, c: -1 });
+    const result = estimate([session], FAST);
+    expect(result.fit!.parameters).toBe(5);
+    expect(result.fit!.points).toBe(5);
+    const influence = result.influence!;
+    expect(influence.refits).toBe(5);
+    expect(influence.ruled).toBe(5);
+    influence.blocks.forEach((refit, i) => {
+      expect(refit.ruled).toBe(true);
+      const again = estimate([{ ...session, blocks: session.blocks.filter((_, j) => j !== i) }], { repeats: 0 });
+      if (again.target === null) expect(refit.target).toBeNull();
+      else expect(refit.target!.sens).toBeCloseTo(again.target.sens, 9);
+    });
+    // The exact blocks put every refit that finds a curve on the true peak.
+    expect(influence.peaks).toBeGreaterThan(0);
+    expect(influence.target![0]).toBeCloseTo(1.1, 9);
+    expect(influence.target![1]).toBeCloseTo(1.1, 9);
   });
 
   it('is absent without an answer', () => {

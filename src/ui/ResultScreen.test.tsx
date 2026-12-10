@@ -315,9 +315,10 @@ describe('the first real session on the result screen', () => {
     expect(text).toContain('En iyi aralığın üst ucu 0.513 821 50.6 2.054 1.027 0.513');
     expect(text).toContain('Hesaba giren oturum: 1; puanlı blok: 6; test edilen aralık 0.26–0.608; bootstrap 1000 / 1000 tekrar.');
     expect(text).toContain('Aralıklar eğrinin artıklarına göre genişletildi (λ = 1.09)');
-    // How much the answer rests on a single block: each one taken out in turn, the curve fitted again.
+    // How much the answer rests on a single block: each one taken out in turn, the curve fitted again with the trend
+    // terms of the full fit. The trend of one session alone with two blocks at S0 is straight: the same as with the rule.
     expect(text).toContain(
-      'Tek blok çıkarılınca (her blok sırayla çıkarılıp eğri yeniden uydurulur, 6 kez): tepe ya da en iyi uç 0.26–0.409 (tepe bulunan uydurma: 4 / 6), kazanç +%0.5 … +%5.7. ' +
+      'Tek blok çıkarılınca (her blok sırayla çıkarılıp eğri yeniden uydurulur, oturumların eğilim terimleri tam uydurmadaki gibi kalır; 6 kez): tepe ya da en iyi uç 0.26–0.409 (tepe bulunan uydurma: 4 / 6), kazanç +%0.5 … +%5.7. ' +
         'En çok etkileyen blok: oturum 1, blok 3 (sens 0.608); o çıkınca tepe 0.345, kazanç +%5.7.',
     );
   });

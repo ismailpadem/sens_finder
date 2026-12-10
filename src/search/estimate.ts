@@ -174,20 +174,37 @@ export interface EstimateChecks {
   subScores: Record<SubScoreKey, SubScoreReading | null>;
 }
 
+/** The fit without one block. */
+export interface InfluenceRefit {
+  session: number;
+  order: number;
+  sensitivity: number;
+  /** T of the refit and its gain against the current sensitivity; null when it found no curve. */
+  target: Target | null;
+  gain: number | null;
+  /** The design with the trend terms of the full fit could not be built, so the trend rule decided again. */
+  ruled: boolean;
+}
+
 /**
  * Every block of the fit taken out in turn, the composite of its session computed again from the
- * blocks left and the curve fitted again (spec section 14). No bootstrap.
+ * blocks left and the curve fitted again, each session with the trend terms of the full fit
+ * (spec section 14). No bootstrap.
  */
 export interface Influence {
   /** One refit per block of the fit. */
   refits: number;
+  /** Refits in which the design with the trend terms of the full fit could not be built. */
+  ruled: number;
   /** Lowest and highest T over the refits that found one, and how many of them found a peak within their tested range. */
   target: [number, number] | null;
   peaks: number;
   /** Lowest and highest gain, each refit at its own T against the current sensitivity, from its fitted curve. */
   gain: [number, number] | null;
   /** The block whose removal moves the gain furthest from the answer's; its refit's T and gain, null when the refit found none. */
-  strongest: { session: number; order: number; sensitivity: number; target: Target | null; gain: number | null } | null;
+  strongest: InfluenceRefit | null;
+  /** Every refit, in the order of the blocks of the fit. */
+  blocks: InfluenceRefit[];
 }
 
 export type SubScoreKey = 'flick' | 'flickTotal' | 'tracking' | 'turn';
@@ -411,8 +428,16 @@ export function trendsOf(sessions: readonly SessionInput[], values: ReadonlyArra
   });
 }
 
-/** Fits the curve to one value per block: `values[s][i]` for block i of session s, null when the block has none. */
-function read(sessions: readonly SessionInput[], values: ReadonlyArray<ReadonlyArray<number | null>>, rule: TrendRule = SEARCH.TREND_RULE): Reading {
+/**
+ * Fits the curve to one value per block: `values[s][i]` for block i of session s, null when the block has none.
+ * @param held the trend of each session, kept as it was in another fit; the rule decides only when that design cannot be built
+ */
+function read(
+  sessions: readonly SessionInput[],
+  values: ReadonlyArray<ReadonlyArray<number | null>>,
+  rule: TrendRule = SEARCH.TREND_RULE,
+  held?: ReadonlyMap<number, SessionTrend>,
+): Reading & { ruled: boolean } {
   const fitPoints: FitPoint[] = [];
   const origin: Array<[number, number]> = [];
   sessions.forEach((session, s) => {
@@ -424,7 +449,9 @@ function read(sessions: readonly SessionInput[], values: ReadonlyArray<ReadonlyA
     });
   });
   const trends = trendsOf(sessions, values, rule);
-  let design = designOf(fitPoints, (s) => trends[s]!);
+  let design = held ? designOf(fitPoints, (s) => held.get(s) ?? trends[s]!) : null;
+  const ruled = held !== undefined && !design;
+  if (!design) design = designOf(fitPoints, (s) => trends[s]!);
   // A session that lost blocks may not be able to carry the curvature of its trend: then every trend is straight.
   if (!design && trends.some((trend) => trend.terms === 2)) design = designOf(fitPoints, (s) => ({ ...trends[s]!, terms: 1 }));
   const fit = design
@@ -433,14 +460,14 @@ function read(sessions: readonly SessionInput[], values: ReadonlyArray<ReadonlyA
         design.used.map((i) => fitPoints[i]!.y),
       )
     : null;
-  if (!design || !fit) return { fitPoints, origin, design: null, fit: null, xMin: Number.NaN, xMax: Number.NaN, target: null };
+  if (!design || !fit) return { fitPoints, origin, design: null, fit: null, xMin: Number.NaN, xMax: Number.NaN, target: null, ruled };
   let xMin = Number.POSITIVE_INFINITY;
   let xMax = Number.NEGATIVE_INFINITY;
   for (const i of design.used) {
     xMin = Math.min(xMin, fitPoints[i]!.x);
     xMax = Math.max(xMax, fitPoints[i]!.x);
   }
-  return { fitPoints, origin, design, fit, xMin, xMax, target: locate(fit, fit.x0, xMin, xMax) };
+  return { fitPoints, origin, design, fit, xMin, xMax, target: locate(fit, fit.x0, xMin, xMax), ruled };
 }
 
 const asTarget = (reading: Reading): Target | null => (reading.target ? { kind: reading.target.kind, sens: Math.exp(reading.target.x) } : null);
@@ -769,14 +796,19 @@ function influenceOf(
 ): Influence {
   const targets: number[] = [];
   const gains: number[] = [];
+  const blocks: InfluenceRefit[] = [];
   let peaks = 0;
-  let strongest: Influence['strongest'] = null;
+  let strongest: InfluenceRefit | null = null;
   let furthest = -1;
-  for (const index of main.design?.used ?? []) {
+  // Every session keeps the trend terms of the full fit. Taking out a block at S0 must not turn a
+  // curved trend straight by the rule: that would move the peak for a reason that is not the block's.
+  const design = main.design;
+  const held = new Map<number, SessionTrend>(design ? design.sessions.map((s, k) => [s, design.trends[k]!]) : []);
+  for (const index of design?.used ?? []) {
     const [s, i] = main.origin[index]!;
     const without = sessions.map((session, k) => (k === s ? { ...session, blocks: session.blocks.filter((_, j) => j !== i) } : session));
     const values = scores.map((list, k) => compositeScores(k === s ? list.filter((_, j) => j !== i) : list, 'move', weights));
-    const reading = read(without, values, rule);
+    const reading = read(without, values, rule, held);
     let target: Target | null = null;
     let refitGain: number | null = null;
     if (reading.fit && reading.target) {
@@ -787,15 +819,17 @@ function influenceOf(
       gains.push(refitGain);
       if (target.kind === 'peak') peaks++;
     }
+    const block = sessions[s]!.blocks[i]!;
+    const refit: InfluenceRefit = { session: s, order: block.order, sensitivity: block.sensitivity, target, gain: refitGain, ruled: reading.ruled };
+    blocks.push(refit);
     const distance = refitGain === null ? Number.POSITIVE_INFINITY : Math.abs(refitGain - gain);
     if (distance > furthest) {
       furthest = distance;
-      const block = sessions[s]!.blocks[i]!;
-      strongest = { session: s, order: block.order, sensitivity: block.sensitivity, target, gain: refitGain };
+      strongest = refit;
     }
   }
   const range = (values: number[]): [number, number] | null => (values.length > 0 ? [Math.min(...values), Math.max(...values)] : null);
-  return { refits: main.design?.used.length ?? 0, target: range(targets), peaks, gain: range(gains), strongest };
+  return { refits: blocks.length, ruled: blocks.filter((refit) => refit.ruled).length, target: range(targets), peaks, gain: range(gains), strongest, blocks };
 }
 
 function checksOf(

@@ -187,6 +187,9 @@ describe('the first real session', () => {
     // gain +0.5% … +5.7%; the block at 0.608 moves it furthest.
     const influence = result.influence!;
     expect(influence.refits).toBe(6);
+    // One session with two blocks at S0: its trend is straight in the full fit and stays so in every refit.
+    expect(influence.ruled).toBe(0);
+    expect(influence.blocks.every((refit) => !refit.ruled)).toBe(true);
     expect(influence.peaks).toBe(4);
     expect(influence.target![0]).toBeCloseTo(0.26, 9);
     expect(influence.target![1]).toBeCloseTo(0.4088, 4);

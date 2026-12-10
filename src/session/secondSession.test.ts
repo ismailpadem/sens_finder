@@ -89,7 +89,7 @@ describe('the second real session', () => {
     }
   });
 
-  it('prints each block taken out in turn, both sessions', () => {
+  it('prints each block taken out in turn, both sessions: with the trend terms of the full fit (now) and with the rule applied again (until 10 December)', () => {
     // The gain at T (a peak rounded as the recommendation) against the current sensitivity, from the fitted curve.
     const gainOf = (result: Estimate): number | null => {
       if (!result.target) return null;
@@ -97,13 +97,18 @@ describe('the second real session', () => {
       return relativeScoreAt(result, at)! / relativeScoreAt(result, second.session.s0)! - 1;
     };
     const answer = estimate(inputs, { repeats: 0 });
+    const refits = answer.influence!.blocks;
     inputs.forEach((session, s) => {
       session.blocks.forEach((block, i) => {
         const without = inputs.map((other, k) => (k === s ? { ...other, blocks: other.blocks.filter((_, j) => j !== i) } : other));
-        const result = estimate(without, { repeats: 0 });
-        const gain = gainOf(result);
+        const again = estimate(without, { repeats: 0 });
+        const gain = gainOf(again);
+        const held = refits.find((refit) => refit.session === s && refit.order === block.order)!;
         console.log(
-          `   without session ${s + 1} block ${block.order + 1} (sens ${block.sensitivity}): T ${result.target ? `${result.target.kind} ${sens(result.target.sens)}` : '—'}, gain ${gain === null ? '—' : pct(gain)} (answer ${pct(gainOf(answer)!)})`,
+          `   without session ${s + 1} block ${block.order + 1} (sens ${block.sensitivity}): ` +
+            `terms held: T ${held.target ? `${held.target.kind} ${sens(held.target.sens)}` : '—'}, gain ${held.gain === null ? '—' : pct(held.gain)}${held.ruled ? ' (rule again)' : ''} | ` +
+            `rule again: T ${again.target ? `${again.target.kind} ${sens(again.target.sens)}` : '—'}, gain ${gain === null ? '—' : pct(gain)}, ${again.fit!.sessions.map((own) => (own.q === undefined ? 'straight' : 'curved')).join('/')} ` +
+            `(answer ${pct(gainOf(answer)!)})`,
         );
       });
     });
@@ -186,11 +191,14 @@ describe('the second real session', () => {
     // The trend: session 1 +2.2% per block, session 2 +0.5%.
     expect(Math.exp(result.fit!.sessions[0]!.d) - 1).toBeCloseTo(0.022, 3);
     expect(Math.exp(result.fit!.sessions[1]!.d) - 1).toBeCloseTo(0.005, 3);
-    // One block out at a time: always a peak, 0.318–0.372, gain +1.5% … +5.8%; the block at 0.608 of the first session moves it furthest.
+    // One block out at a time, both sessions with their curved trend as in the full fit: always a peak, 0.345–0.372,
+    // gain +1.5% … +5.8%; the block at 0.608 of the first session moves it furthest. With the rule applied again
+    // (until 10 December) the first block of session 2 at S0 turned both trends straight, and the peak went to 0.318.
     const influence = result.influence!;
     expect(influence.refits).toBe(13);
+    expect(influence.ruled).toBe(0);
     expect(influence.peaks).toBe(13);
-    expect(influence.target![0]).toBeCloseTo(0.3177, 4);
+    expect(influence.target![0]).toBeCloseTo(0.3446, 4);
     expect(influence.target![1]).toBeCloseTo(0.3723, 4);
     expect(influence.gain![0]).toBeCloseTo(0.0149, 4);
     expect(influence.gain![1]).toBeCloseTo(0.0581, 4);
