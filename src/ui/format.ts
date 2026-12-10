@@ -1,4 +1,5 @@
 /** How numbers are written on the screens. Decimal point, as in the game console; the percent sign before the number, as in Turkish. */
+import { trendHalves } from '../search/fit';
 
 const missing = (value: number | null | undefined): value is null | undefined => value === null || value === undefined || !Number.isFinite(value);
 
@@ -13,6 +14,18 @@ export const ms = (value: number | null | undefined): string => (missing(value) 
 
 /** A sensitivity with at most three decimals and no trailing zeros: 0.45, 0.333. */
 export const sensText = (value: number): string => String(Math.round(value * 1000) / 1000);
+
+/**
+ * The trend within a session per block, as the fit found it: the mean from the first block to
+ * the last, and for a session fitted with a curved trend also its two halves.
+ */
+export function trendText(own: { d: number; q?: number; centre: number }): string {
+  const mean = signedPct(Math.exp(own.d) - 1);
+  const halves = trendHalves(own);
+  if (!halves) return mean;
+  const [first, second] = halves;
+  return `${mean} (ilk yarıda ${signedPct(Math.exp(first) - 1)}, ikinci yarıda ${signedPct(Math.exp(second) - 1)})`;
+}
 
 export const localTime = (iso: string): string => new Date(iso).toLocaleString('tr-TR');
 

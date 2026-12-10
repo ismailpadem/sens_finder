@@ -8,9 +8,9 @@
     "build": "tsc --noEmit && vite build && node scripts/check-dist.mjs",
     "start": "node scripts/start.mjs",
     "preview": "vite preview",
-    "test": "vitest run",
-    "simulate": "vitest run --mode simulation src/search/simulation.test.ts --silent=false",
-    "simulate:trend": "vitest run --mode trend-linear src/search/simulation.test.ts --silent=false && vitest run --mode trend-log src/search/simulation.test.ts --silent=false && vitest run --mode trend-saturating src/search/simulation.test.ts --silent=false && vitest run --mode trend-size src/search/simulation.test.ts --silent=false",
+    "test": "node scripts/run-vitest.mjs run",
+    "simulate": "node scripts/run-vitest.mjs run --mode simulation src/search/simulation.test.ts --silent=false",
+    "simulate:trend": "node scripts/run-vitest.mjs run --mode trend-linear src/search/simulation.test.ts --silent=false && node scripts/run-vitest.mjs run --mode trend-log src/search/simulation.test.ts --silent=false && node scripts/run-vitest.mjs run --mode trend-saturating src/search/simulation.test.ts --silent=false && node scripts/run-vitest.mjs run --mode trend-size src/search/simulation.test.ts --silent=false",
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.mjs"
   },

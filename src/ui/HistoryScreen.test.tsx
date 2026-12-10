@@ -93,7 +93,7 @@ describe('the tables of the history screen', () => {
     expect(html).not.toContain('disabled');
     const text = plain(html);
     const tested = `${Math.min(...first().session.planned)}–${Math.max(...first().session.planned)}`;
-    expect(text).toContain(`1 ${localTime('2026-12-10T18:15:00.000Z')} 1.25 S0 (ilk oturum düzeni) tamamlandı 6 / 6 ${tested} evet Hesaptan çıkar Dosyaya aktar Sil`);
+    expect(text).toContain(`1 ${localTime('2026-12-10T18:15:00.000Z')} 1.25 S0 (ilk oturum düzeni) tamamlandı 7 / 7 ${tested} evet Hesaptan çıkar Dosyaya aktar Sil`);
     // One scored block of two played: stored and listed, but no part of the curve.
     expect(text).toContain(`2 ${localTime('2026-12-11T19:00:00.000Z')} · test · içe aktarıldı 1.25 T = 1.6 yarıda kaldı 1 / 2 `);
     expect(text).toContain('eğriye girmiyor (3 puanlı bloktan az) Hesaptan çıkar');

@@ -1,7 +1,7 @@
 /**
- * Search session (spec section 13): six blocks at different sensitivities, played blind, and
- * the answer computed from every session of the profile. The full result screen with its graph
- * and the history belong to the next phase; this screen shows the numbers.
+ * Search session (spec section 13): seven blocks at different sensitivities, played blind, and
+ * the answer computed from every session of the profile. The graph, the console command and the
+ * weights are on the result screen; this screen shows the numbers.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { EnvironmentInfo } from '../app/environment';
@@ -18,12 +18,12 @@ import { planningTarget, type Estimate, type Target, type Weights } from '../sea
 import { neighbours, sensLimits } from '../search/protocol';
 import { makeBlockRecord, type BlockStore } from '../storage/blocks';
 import { startingSensitivity, type Profile } from '../storage/profiles';
-import { makeSessionRecord, type SessionRecord, type SessionStore } from '../storage/sessions';
+import { makeSessionRecord, plannedBlocks, type SessionRecord, type SessionStore } from '../storage/sessions';
 import type { ShotResolution } from '../tasks/shot';
 import type { SuspectReason } from '../tasks/summary';
 import { downloadText } from './download';
 import { exportRawSession } from './exportSession';
-import { errorText, localTime, ms, pct, sensText, signedPct } from './format';
+import { errorText, localTime, ms, pct, sensText, signedPct, trendText } from './format';
 import { Card, CopyButton, Field, num, parseNumber } from './parts';
 import { BlockResult } from './PracticeScreen';
 import { useRunnerBusy } from './StageHost';
@@ -267,7 +267,7 @@ export function EstimateCard({
               geçirilecek. Grafik, alt puanların eğrileri, DPI karşılıkları ve konsol komutu Sonuç ekranındadır. Toplam süreyle (hedef → atış) bileşik: {targetText(checks.totalTime)}. Kalkışı belirsiz denemeler (
               {pct(checks.noisyShare)}) çıkarılınca: {targetText(checks.withoutNoisy)}.
               {trend.length > 0
-                ? ` Oturum içi eğilim (blok başına): ${trend.map((entry) => signedPct(Math.exp(entry.d) - 1)).join(', ')}.`
+                ? ` Oturum içi eğilim (blok başına): ${trend.map(trendText).join(', ')}.`
                 : ''}
             </p>
           </>
@@ -315,7 +315,7 @@ export function SessionResult({
         <p className="note">
           S0 = {sensText(session.s0)}
           {session.target === null ? '; ilk oturum düzeni (S0 çevresi)' : `; adaylar önceki oturumların tahmini T = ${sensText(session.target)} çevresinde seçildi`}. Oynanan
-          blok: {rows.length} / {SEARCH.BLOCKS_PER_SESSION}. Sens değerleri oturum sırasında gösterilmedi; aşağıda açıklanıyor.
+          blok: {rows.length} / {plannedBlocks(session)}. Sens değerleri oturum sırasında gösterilmedi; aşağıda açıklanıyor.
           {session.test ? ' Bu bir test oturumu.' : ''}
           {session.importedAt ? ' Dosyadan içe aktarıldı.' : ''}
         </p>
@@ -596,11 +596,14 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
           </p>
         ) : null}
         <p>
-          Bir oturum {SEARCH.BLOCKS_PER_SESSION} bloktur ve yaklaşık 18–20 dakika sürer. Her blok başka bir sens ile oynanır; hangisi olduğu oturum sırasında gösterilmez, ekranda yalnızca “Blok 3 / 6” yazar. Değerler oturum bitince
+          Bir oturum {SEARCH.BLOCKS_PER_SESSION} bloktur ve yaklaşık 18 dakika sürer. Hangi bloğun hangi sens ile oynandığı oturum sırasında gösterilmez, ekranda yalnızca “Blok 3 / {SEARCH.BLOCKS_PER_SESSION}” yazar. Değerler oturum bitince
           açıklanır.
         </p>
         <ol className="steps">
-          <li>İlk ve son blok şu an kullandığın sens (S0) ile oynanır; aradakiler ona ya da önceki oturumların tahminine göre seçilir.</li>
+          <li>
+            İlk, ortadaki ve son blok şu an kullandığın sens (S0) ile oynanır; aradakiler ona ya da önceki oturumların tahminine göre seçilir. S0’ın üç kez oynanması, oturum
+            içindeki alışmayı ya da yorulmayı sens’in etkisinden ayırmak içindir.
+          </li>
           <li>Her blok ısınmayla başlar: sens değiştiği için ilk {TASKS.WARMUP_TRIALS} deneme alışman içindir ve puansızdır.</li>
           <li>Bloklar arasında {SEARCH.BREAK_MS / 1000} saniyelik mola vardır; tıklayarak atlayabilir ya da sıradaki bloğun kartında istediğin kadar bekleyebilirsin.</li>
           <li>Testler serbest elle, kendi tutuşunla yapılır. Olabildiğince hızlı ol ama ıskalama; her blokta aynı şekilde oyna.</li>

@@ -1,7 +1,11 @@
 /**
- * Which sensitivities a session tests (spec section 13). Six blocks: the current sensitivity
- * S0 first and last, two neighbours of the centre in random order, and two blocks that are
- * chosen once the first three have been played, in random order as well.
+ * Which sensitivities a session tests (spec section 13). Seven blocks: the current sensitivity
+ * S0 first, in the middle and last; between the first two of those, two neighbours of the
+ * centre in random order; between the last two, two values that are chosen once the first
+ * three blocks have been played, in random order as well.
+ *
+ * S0 is played three times so that the trend within a session (getting used to the task, or
+ * tired) can be told from the effect of the sensitivity, and so can the way that trend bends.
  *
  * In the first session the centre is S0. Later it is T, the estimate from all sessions so far:
  * the peak of the curve, or the better end of the tested range when the curve has no peak there,
@@ -70,11 +74,11 @@ export function planOpening(s0: number, target: number | null, hardware: Hardwar
 }
 
 /**
- * Blocks 4 to 6, chosen from how the first three went.
+ * Blocks 4 to 7: S0, the two values chosen from how the first three blocks went, and S0 again.
  *
  * First session: around the best of the three (the table of spec section 13).
  * Later sessions: T, and the geometric mean of T and whichever of its two neighbours scored better.
- * Blocks 4 and 5 are played in random order; the last block is S0 again.
+ * The two chosen values are played in random order.
  *
  * @param opening the sensitivities of blocks 1 to 3, as planOpening gave them
  * @param scores  their composite scores; null for a block that could not be scored
@@ -100,7 +104,7 @@ export function planClosing(
   // of them gives way when they come too close to each other.
   const closing = (first: number, second: number): number[] => {
     const pair = [add(first), add(second)];
-    return [...rng.shuffle(pair), s0];
+    return [s0, ...rng.shuffle(pair), s0];
   };
   if (target === null) {
     // Ties, and a session whose first blocks could not be scored, stay with S0.

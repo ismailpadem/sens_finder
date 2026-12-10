@@ -49,9 +49,9 @@ describe('the history of a profile', () => {
       [3, 's3'],
     ]);
     expect(rows.map((row) => [row.played, row.scorable])).toEqual([
-      [6, 6],
+      [7, 7],
       [2, 1],
-      [6, 6],
+      [7, 7],
     ]);
     expect(rows[0]!.tested).toEqual([Math.min(...first().session.planned), Math.max(...first().session.planned)]);
     expect(rows[1]!.tested![0]).toBeLessThanOrEqual(TEST_S0);
@@ -86,7 +86,7 @@ describe('the history of a profile', () => {
     const marked = sessions.map((session) => (session.id === 's1' ? { ...session, excluded: true } : session));
     const rows = historyRows(marked, blocks, FAST);
     expect(rows.map((row) => row.included)).toEqual([false, true, true]);
-    expect(rows[0]!).toMatchObject({ number: 1, played: 6, scorable: 6, after: null, fitted: false, change: null });
+    expect(rows[0]!).toMatchObject({ number: 1, played: 7, scorable: 7, after: null, fitted: false, change: null });
     // The second session alone gives no curve; the third is then the only one in the fit.
     expect(rows[1]!.after!.verdict).toBe('insufficient');
     expect(rows[1]!.change).toBeNull();

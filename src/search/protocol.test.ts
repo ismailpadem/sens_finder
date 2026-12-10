@@ -7,10 +7,16 @@ import { candidate, planClosing, planOpening, sensLimits } from './protocol';
 const MINE = { dpi: 1600, mYaw: 0.022 };
 const WIDE = { dpi: 800, mYaw: 0.022 };
 const close = (value: number, wanted: number): void => expect(value).toBeCloseTo(wanted, 3);
-/** Blocks 4 and 5 of a closing plan, lower value first: their order of play is random. */
+/** The two chosen values of a closing plan (blocks 5 and 6), lower value first: their order of play is random. */
 const pair = (closing: readonly number[]): [number, number] => {
-  const sorted = closing.slice(0, 2).sort((a, b) => a - b);
+  const sorted = closing.slice(1, 3).sort((a, b) => a - b);
   return [sorted[0]!, sorted[1]!];
+};
+/** A closing plan is S0, the two chosen values, S0. */
+const framed = (closing: readonly number[], s0: number): void => {
+  expect(closing).toHaveLength(4);
+  expect(closing[0]).toBe(s0);
+  expect(closing[3]).toBe(s0);
 };
 
 describe('limits', () => {
@@ -67,7 +73,7 @@ describe('first session', () => {
     let [low, high] = pair(closing);
     close(high, 1.25 * 1.16);
     close(low, 1.25 / 1.16);
-    expect(closing[2]).toBe(1.25);
+    framed(closing, 1.25);
     // The upper neighbour was best: ×1.82 and ×1.16.
     closing = planClosing(1.25, null, opening, [1, 1.05, 0.95], WIDE, new Rng(1));
     [low, high] = pair(closing);
@@ -78,18 +84,17 @@ describe('first session', () => {
     [low, high] = pair(closing);
     close(low, 1.25 / 1.82);
     close(high, 1.25 / 1.16);
-    expect(closing[2]).toBe(1.25);
+    framed(closing, 1.25);
   });
 
-  it('plays blocks 4 and 5 in random order and S0 last', () => {
+  it('plays S0 in the middle and last, and the two chosen values between them in random order', () => {
     const orders = new Set<string>();
     for (let seed = 0; seed < 40; seed++) {
       const closing = planClosing(1.25, null, [1.25, 1.688, 0.926], [1, 1.05, 0.95], WIDE, new Rng(seed));
-      expect(closing).toHaveLength(3);
-      expect(closing[2]).toBe(1.25);
+      framed(closing, 1.25);
       // The two values are the same whichever comes first.
       expect(pair(closing)).toEqual([1.45, 2.275]);
-      orders.add(closing.slice(0, 2).join());
+      orders.add(closing.slice(1, 3).join());
     }
     expect(orders.size).toBe(2);
   });
@@ -108,11 +113,11 @@ describe('first session', () => {
     const opening = planOpening(0.3, null, MINE, new Rng(1));
     expect(opening.slice(1).sort()).toEqual([0.26, 0.405]);
     const closing = planClosing(0.3, null, opening, opening.map((s) => (s === 0.26 ? 1.1 : 1)), MINE, new Rng(1));
-    for (const value of closing.slice(0, 2)) {
+    for (const value of closing.slice(1, 3)) {
       expect(value).toBeGreaterThanOrEqual(0.26);
       expect(cmPer360(MINE.dpi, value, MINE.mYaw)).toBeLessThanOrEqual(100.1);
     }
-    const all = [...opening, ...closing.slice(0, 2)];
+    const all = [...opening, ...closing.slice(1, 3)];
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) expect(Math.abs(all[i]! / all[j]! - 1)).toBeGreaterThanOrEqual(SEARCH.MIN_SEPARATION - 1e-9);
     }
@@ -123,11 +128,11 @@ describe('first session', () => {
     expect(opening.slice(1).sort()).toEqual([0.333, 0.608]);
     const same = planClosing(0.45, null, opening, [1, 1, 1], MINE, new Rng(3));
     expect(pair(same)).toEqual([0.388, 0.522]);
-    expect(same[2]).toBe(0.45);
+    framed(same, 0.45);
     const lower = planClosing(0.45, null, opening, opening.map((s) => (s === 0.333 ? 1.1 : 1)), MINE, new Rng(3));
     // ÷1.82 would be 0.247 (105 cm/360): held at 100 cm/360.
     expect(pair(lower)).toEqual([0.26, 0.388]);
-    expect(lower[2]).toBe(0.45);
+    framed(lower, 0.45);
   });
 });
 
@@ -144,13 +149,13 @@ describe('later sessions', () => {
     let [low, high] = pair(closing);
     expect(low).toBe(1.6);
     close(high, Math.sqrt(1.6 * 2.16));
-    expect(closing[2]).toBe(1.25);
+    framed(closing, 1.25);
     closing = planClosing(1.25, 1.6, opening, [1, 1.01, 1.04], WIDE, new Rng(1));
     [low, high] = pair(closing);
     expect(high).toBe(1.6);
     close(low, Math.sqrt(1.6 * 1.185));
     const orders = new Set<string>();
-    for (let seed = 0; seed < 40; seed++) orders.add(planClosing(1.25, 1.6, opening, [1, 1.04, 1.01], WIDE, new Rng(seed)).slice(0, 2).join());
+    for (let seed = 0; seed < 40; seed++) orders.add(planClosing(1.25, 1.6, opening, [1, 1.04, 1.01], WIDE, new Rng(seed)).slice(1, 3).join());
     expect(orders.size).toBe(2);
   });
 
@@ -159,9 +164,9 @@ describe('later sessions', () => {
     expect(opening.slice(1).sort()).toEqual([0.926, 1.688]);
     const closing = planClosing(1.25, 1.25, opening, [1, 1.04, 1.01], WIDE, new Rng(2));
     // T is the value that gives way, whichever of the two is played first.
-    expect(closing.slice(0, 2)).toContain(1.375);
-    expect(closing[2]).toBe(1.25);
-    const all = [...opening, closing[0]!, closing[1]!];
+    expect(closing.slice(1, 3)).toContain(1.375);
+    framed(closing, 1.25);
+    const all = [...opening, closing[1]!, closing[2]!];
     expect(new Set(all).size).toBe(5);
     // A neighbour of T that falls on S0 is moved as well: T = S0 × 1.35.
     const shifted = planOpening(1.25, 1.6875, WIDE, new Rng(2));

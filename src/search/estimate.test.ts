@@ -3,7 +3,7 @@ import { SEARCH } from '../config';
 import { scoreUnits } from '../scoring/scores';
 import type { BlockUnits } from '../scoring/units';
 import { Rng } from '../tasks/rng';
-import { BlockSampler, confidenceOf, estimate, locate, planningTarget, quantile, relativeScoreAt, sensNotes, SUB_SCORE_KEYS, type SessionInput } from './estimate';
+import { BlockSampler, confidenceOf, estimate, locate, planningTarget, quantile, relativeScoreAt, sensNotes, SUB_SCORE_KEYS, trendsOf, type SessionInput } from './estimate';
 import { DEFAULT_PLAYER, simulateBlock } from './simulate';
 import { exactBlock, exactSession, exactUnits, firstSession, performanceAt } from './testData';
 
@@ -481,5 +481,153 @@ describe('curves for the graphs', () => {
     expect(result.current).toBe(1.16);
     expect(result.points[4]!.relative!).toBeCloseTo(1, 9);
     expect(result.gain!.value).toBeCloseTo(Math.exp(Math.log(1.3 / 1.16) ** 2) - 1, 9);
+  });
+});
+
+describe('the trend of a session: straight or curved', () => {
+  /** A session of seven blocks as it is played since 10 December 2026: S0 first, in the middle and last. */
+  const SEVEN = (s0: number): number[] => [s0, s0 * 1.35, s0 / 1.35, s0, s0 * 1.16, s0 / 1.16, s0];
+  /** ln(performance) = trend(order) + c × ln(sens / peak)². */
+  const shaped = (id: string, s0: number, sens: readonly number[], trend: (order: number) => number, peak: number, c: number, plannedBlocks?: number): SessionInput => ({
+    id,
+    day: id,
+    s0,
+    ...(plannedBlocks === undefined ? {} : { plannedBlocks }),
+    blocks: sens.map((value, order) => {
+      const p = Math.exp(trend(order) + c * Math.log(value / peak) ** 2);
+      return { order, sensitivity: value, units: exactUnits({ flick: p, tracking: p, turn: p }) };
+    }),
+  });
+  const bent = (order: number): number => 0.03 * (order - 3) - 0.004 * (order - 3) ** 2;
+  const values = (sessions: readonly SessionInput[]): number[][] => sessions.map((session) => session.blocks.map(() => 1));
+
+  it('is curved for a session with three scored blocks at its S0, and straight otherwise', () => {
+    const seven = shaped('seven', 1, SEVEN(1), bent, 1.1, -0.5);
+    const six = shaped('six', 1, firstSession(1), () => 0, 1.1, -0.5, 6);
+    expect(trendsOf([seven], values([seven]), 'own')).toEqual([{ terms: 2, centre: 3 }]);
+    expect(trendsOf([six], values([six]), 'own')).toEqual([{ terms: 1, centre: 2.5 }]);
+    expect(trendsOf([six, seven], values([six, seven]), 'own')).toEqual([
+      { terms: 1, centre: 2.5 },
+      { terms: 2, centre: 3 },
+    ]);
+    expect(trendsOf([six, seven], values([six, seven]), 'straight').map((trend) => trend.terms)).toEqual([1, 1]);
+    // A block without a score does not count: with the middle S0 lost, two are left.
+    const lost = values([seven]);
+    lost[0]![3] = Number.NaN;
+    expect(trendsOf([seven], [[1, 1, 1, null, 1, 1, 1]], 'own')[0]!.terms).toBe(1);
+    expect(lost[0]).toHaveLength(7);
+  });
+
+  it('with the pooled rule gives a session with two blocks at S0 a curved trend once another session has three', () => {
+    const seven = shaped('seven', 1, SEVEN(1), bent, 1.1, -0.5);
+    const six = shaped('six', 1, firstSession(1), () => 0, 1.1, -0.5, 6);
+    expect(trendsOf([six], values([six]), 'pooled')[0]!.terms).toBe(1);
+    expect(trendsOf([six, six], values([six, six]), 'pooled').map((trend) => trend.terms)).toEqual([1, 1]);
+    expect(trendsOf([six, seven], values([six, seven]), 'pooled').map((trend) => trend.terms)).toEqual([2, 2]);
+    // One block at S0 tells nothing about a trend: such a session stays straight.
+    const stub: SessionInput = { ...seven, id: 'stub', blocks: seven.blocks.slice(0, 3) };
+    expect(trendsOf([stub, seven], values([stub, seven]), 'pooled').map((trend) => trend.terms)).toEqual([1, 2]);
+  });
+
+  it('recovers the peak of a session whose trend bends, and the bend itself', () => {
+    const result = estimate([shaped('a', 1, SEVEN(1), bent, 1.1, -0.5)], FAST);
+    expect(result.fit!.parameters).toBe(5);
+    expect(result.fit!.points).toBe(7);
+    expect(result.target).toEqual({ kind: 'peak', sens: expect.closeTo(1.1, 9) });
+    expect(result.fit!.c).toBeCloseTo(-0.5, 9);
+    expect(result.fit!.sessions[0]).toMatchObject({ d: expect.closeTo(0.03, 9), q: expect.closeTo(-0.004, 9), centre: 3 });
+    // The points of the graph lie on the curve: level and trend are taken out of them, the bend included.
+    for (const point of result.points) expect(point.adjusted!).toBeCloseTo(point.fitted!, 9);
+    // With a straight trend in the fit the same blocks give another peak.
+    const straight = estimate([shaped('a', 1, SEVEN(1), bent, 1.1, -0.5)], { ...FAST, trend: 'straight' });
+    expect(straight.fit!.parameters).toBe(4);
+    expect(Math.abs(straight.target!.sens - 1.1)).toBeGreaterThan(0.005);
+  });
+
+  it('falls back to a straight trend when the blocks cannot carry the curvature', () => {
+    // A session that lost its middle block at S0 has two of them left: its trend is straight, around the same middle.
+    const whole = shaped('a', 1, SEVEN(1), (order) => 0.02 * (order - 3), 1.1, -0.5);
+    const lost: SessionInput = { ...whole, blocks: whole.blocks.filter((block) => block.order !== 3) };
+    const result = estimate([lost], FAST);
+    expect(result.fit!.parameters).toBe(4);
+    expect(result.fit!.sessions[0]).toMatchObject({ centre: 3, d: expect.closeTo(0.02, 9) });
+    expect(result.fit!.sessions[0]!.q).toBeUndefined();
+    expect(result.target!.sens).toBeCloseTo(1.1, 9);
+    // With the pooled rule a session of six blocks that lost two of them is asked for a curved trend as well. Next to a
+    // session that kept only its three blocks at S0 that makes eight parameters for seven blocks: both are read with a
+    // straight trend, and the two neighbours of the older session are enough for the shape again.
+    const kept = (session: SessionInput, orders: readonly number[]): SessionInput => ({ ...session, blocks: session.blocks.filter((block) => orders.includes(block.order)) });
+    const pair = [kept(shaped('old', 1.2, firstSession(1.2), () => 0, 1.1, -0.5, 6), [0, 1, 2, 5]), kept(shaped('new', 1, SEVEN(1), () => 0, 1.1, -0.5), [0, 3, 6])];
+    expect(trendsOf(pair, [[1, 1, 1, 1], [1, 1, 1]], 'pooled').map((trend) => trend.terms)).toEqual([2, 2]);
+    const both = estimate(pair, { ...FAST, trend: 'pooled' });
+    expect(both.fit!.points).toBe(7);
+    expect(both.fit!.parameters).toBe(6);
+    expect(both.fit!.sessions.every((entry) => entry.q === undefined)).toBe(true);
+    expect(both.fit!.peakX!).toBeCloseTo(Math.log(1.1), 9);
+    // Two sensitivities cannot tell b from c: no curve either way.
+    expect(estimate([kept(whole, [0, 1, 3, 6])], FAST).verdict).toBe('insufficient');
+  });
+
+  it('leaves a session of six blocks as it was, alone and next to a session of seven', () => {
+    const six = shaped('six', 1, firstSession(1), (order) => 0.02 * order, 1.1, -0.5, 6);
+    const alone = estimate([six], FAST);
+    expect(alone.fit!.parameters).toBe(4);
+    expect(alone.fit!.sessions[0]).toMatchObject({ centre: 2.5, d: expect.closeTo(0.02, 9) });
+    expect(alone.fit!.sessions[0]!.q).toBeUndefined();
+    expect(alone.target!.sens).toBeCloseTo(1.1, 9);
+    const both = estimate([six, shaped('seven', 1, SEVEN(1), bent, 1.1, -0.5)], FAST);
+    expect(both.fit!.parameters).toBe(2 + 3 + 2);
+    expect(both.fit!.sessions.map((entry) => entry.q === undefined)).toEqual([true, false]);
+    expect(both.target!.sens).toBeCloseTo(1.1, 9);
+    expect(estimate([six, shaped('seven', 1, SEVEN(1), bent, 1.1, -0.5)], { ...FAST, trend: 'pooled' }).fit!.parameters).toBe(3 + 3 + 2);
+    // The plan of the next session is read with the same rule.
+    expect(planningTarget([six, shaped('seven', 1, SEVEN(1), bent, 1.1, -0.5)])!.sens).toBeCloseTo(1.1, 9);
+  });
+});
+
+describe('the widening tried in the simulation', () => {
+  const hardware = { ...DEFAULT_PLAYER, optimum: 1.1 };
+  const noisy = (seed: number): SessionInput => {
+    const rng = new Rng(seed);
+    const sens = [1, 1.35, 1 / 1.35, 1, 1.16, 1 / 1.16, 1];
+    return { id: `n${seed}`, day: `n${seed}`, s0: 1, blocks: sens.map((value, order) => ({ order, sensitivity: value, units: simulateBlock(hardware, value, order, { level: 0, trend: 0.018 }, rng) })) };
+  };
+
+  it('is off unless asked for, and then says by how much the bootstrap curves were moved apart', () => {
+    const session = noisy(5);
+    const plain = estimate([session], FAST);
+    expect(plain.bootstrap).toEqual({ repeats: 200, used: 200 });
+    const wide = estimate([session], { ...FAST, inflate: true });
+    expect(wide.bootstrap!.inflation).toBeGreaterThanOrEqual(1);
+    // The curve itself is the same; only what the bootstrap says about it changes.
+    expect(wide.fit).toEqual(plain.fit);
+    expect(wide.target).toEqual(plain.target);
+    expect(wide.gain!.value).toBe(plain.gain!.value);
+  });
+
+  it('never narrows an interval, and widens it by the factor when the factor is above one', () => {
+    let widened = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const session = noisy(seed);
+      const plain = estimate([session], FAST);
+      const wide = estimate([session], { ...FAST, inflate: true });
+      const factor = wide.bootstrap!.inflation!;
+      const width = (result: typeof plain): number => result.gain!.interval[1] - result.gain!.interval[0];
+      if (factor === 1) {
+        expect(wide.gain!.interval).toEqual(plain.gain!.interval);
+      } else {
+        widened++;
+        expect(width(wide)).toBeGreaterThan(width(plain));
+      }
+    }
+    // λ² = max(1, (RSS / σ² + 4) / (df + 4)) with two degrees of freedom: above one in a good part of the sessions.
+    expect(widened).toBeGreaterThan(0);
+  });
+
+  it('leaves blocks without any scatter alone', () => {
+    const exact = exactSession('a', 'd1', 1, [1, 1.35, 1 / 1.35, 1.82, 1.16, 1], { peak: 1.3, c: -1 });
+    const wide = estimate([exact], { ...FAST, inflate: true });
+    expect(wide.bootstrap).toEqual({ repeats: 200, used: 200, inflation: 1 });
+    expect(wide.peak!.interval[0]).toBeCloseTo(1.3, 9);
   });
 });

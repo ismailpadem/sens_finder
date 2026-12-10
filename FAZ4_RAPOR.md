@@ -237,7 +237,7 @@ Birim testleri (40 dosya, 473 test; biri yalnızca `npm run simulate` ile çalı
 - Oturum adımı: altı blok, kör test (sahnedeki hiçbir yazıda sens ya da çarpan yok), eşit zorluk, mola, yarıda bırakma, zaman damgası denetimi.
 - Depolama, dışa aktarma ve geri okuma, rapor, ekran kartlarının metinleri.
 
-Test koşucusu hakkında bir not: `vitest` bu oturumda birkaç kez, hiçbir testi çalıştırmadan "Cannot read properties of undefined (reading 'config')" hatasıyla açıldı; aynı komut bir iki denemeden sonra geçti. Hata testlerde değil koşucunun açılışında; nedenini bulamadım. `npm test` sende böyle biterse yeniden çalıştır ve bana söyle.
+Test koşucusu hakkında bir not: `vitest` bu oturumda birkaç kez, hiçbir testi çalıştırmadan "Cannot read properties of undefined (reading 'config')" hatasıyla açıldı; aynı komut bir iki denemeden sonra geçti. Hata testlerde değil koşucunun açılışında; nedenini bulamadım. `npm test` sende böyle biterse yeniden çalıştır ve bana söyle. (Düzeltme, 10 Aralık 2026: neden bulundu; `FAZ5_RAPOR.md`, "Test koşucusunun açılış hatası". Çalışma klasörü küçük harfli sürücü adıyla yazılınca her seferinde oluyor; `npm test` artık bundan etkilenmiyor.)
 
 ## Simülasyon
 

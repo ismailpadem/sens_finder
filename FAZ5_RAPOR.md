@@ -1,6 +1,6 @@
 # Faz 5 Raporu — Sonuç, geçmiş, CS2 doğrulama
 
-Tarih: 10 Aralık 2026.
+Tarih: 10 Aralık 2026. Aynı gün, kararlarından sonra güncellendi (hemen aşağıdaki "kararlarından sonra" bölümü); "Sonuç", "Senin yapacakların" ve "Açık sorular" bölümleri kararlardan önceki durumdur.
 
 ## Sonuç
 
@@ -13,6 +13,59 @@ Tarih: 10 Aralık 2026.
 - İlk gerçek oturumun birim testlerde bu ekranlarla çizilmiş hâli: sonuç "değiştirmene gerek yok", büyük sayı 0.45, konsol komutu yok; grafikte 6 nokta, eğri, bant, tepenin aralığı (0.26–0.49) ve profesyonel bandı (0.44–0.6); alt puan grafiklerinde flick 0.26'ya, dönüş 0.608'e, takip 0.394'e bakıyor.
 
 Faz 5 listesinde "Dur" yok, ama iki şey senin elinde: aşağıdaki seçimlerin onayı ve Faz 4 raporundaki üçüncü S0 kararı. Faz 6'ya bunlardan sonra başlarım.
+
+## 10 Aralık, kararlarından sonra: 7 blok ve eğri eğilim terimi
+
+**Kararların ve prompt.** Dört kararın ve B maddesi `SENS_BULUCU_PROMPT.md`'ye işlendi:
+
+- Oturum 7 blok (S0, iki komşu, S0, iki kapanış değeri, S0), modelde oturuma özel eğri eğilim terimi, planlama düzeltmesi yok: Bölüm 13.
+- "Sil" kaldı. Bölüm 12'deki cümle "Bloklar yalnızca oturumu ya da profili silince silinir" oldu. Onay kutusu istediğin iki şeyi zaten söylüyordu ("Bu geri alınamaz. Yedeği yoksa önce “Dosyaya aktar” ile dosyasını al…"); metne dokunmadım.
+- Alt puan grafikleri ortak ölçekte: Bölüm 14.
+- Faz 5'in 23 seçimi Bölüm 12 ve 14'e; uç uyarısının üç biçimi Bölüm 13'e yazıldı ve "onayım bekleniyor" notu kalktı. "(uydurulan eğriye göre)" parantezi ve bootstrap'in yalnızca eğriye giren oturumları çekmesi prompt'ta zaten duruyordu.
+- B: "S0 tepe aralığının içindeyse değiştirme" ek koşulu bekleyenlerden çıktı; gerekçen Faz 4 listesinde.
+- C'deki genişletme denemesi ve A'daki karışık yol Faz 4 listesine "yapılacak" olarak yazıldı. Kırmızı testin eşiğine dokunmadım.
+
+**Ne yapıldı.**
+
+- **Oturum.** Sıra: S0; S0'ın (sonraki oturumlarda T'nin) iki komşusu rastgele sırada; S0; iki kapanış değeri rastgele sırada; S0. Kapanış değerleri eskisi gibi üçüncü bloktan sonra, ilk üç bloğun puanından seçilir; ortadaki S0 bloğu seçime girmez. Sahnede "Blok k / 7" yazar. Başlatma kartı 7 blok ve yaklaşık 18 dakika der ve S0'ın neden üç kez oynandığını söyler.
+- **Model.** `y = a + d × u + q × u² + b × x + c × x²`; `u`, blok sırasının oturumun ortasına uzaklığı. `a`, `d`, `q` oturuma özel; `b`, `c` ortak.
+- **Hangi oturum eğri terim alır.** Kendi S0'ında en az üç puanlı bloğu olan oturum. Altı blokluk eski oturum ve S0 bloklarından birini kaybeden yedi blokluk oturum doğrusal eğilimle uydurulur. **İlk gerçek oturumunun sabit sonucu değişmedi** (`realSession.test.ts` geçiyor: tepe 0.3554, kazanç +%1.26, "değiştirmene gerek yok").
+- **Kayıt.** Veritabanı sürümü ve kayıt biçimi değişmedi. Bir oturumun kaç blok planlandığı, kaydın zaten taşıdığı sabitlerden okunur; taşımayan kayıt altı blokluk sayılır. Açık sekmen varsa yenilemen yeter.
+- **Ekranlar.** Oturum ve Sonuç ekranındaki eğilim satırı: doğrusal eğilimde tek sayı ("Oturum içi eğilim (blok başına): +%2.2"), eğri eğilimde ortalama ve iki yarı ("+%1.0 (ilk yarıda +%2.2, ikinci yarıda −%0.2)"). Oynanan blok "k / 7"; eski oturumda "6 / 6".
+- **Simülasyon.** Varsayılan düzen 7 blok ve eğri terim. Eski düzenler, karışık yol, ilk oturumu hesaptan çıkarma ve C'deki genişletme simülasyonda seçenek olarak duruyor; uygulama bunları kullanmıyor.
+
+**Test koşucusunun açılış hatası: neden bulundu.** Faz 4 ve Faz 5 raporlarında "nedenini bulamadım, kendiliğinden geçiyor" dediğim hata ("Cannot read properties of undefined (reading 'config')", bütün dosyalar "test yok") rastlantı değilmiş. Çalışma klasörü küçük harfli sürücü adıyla yazıldığında (`c:\Users\…`; VS Code ve benim kabuğum böyle yazıyor) Vitest'in işçisi `file:///c:/…`, test dosyaları ise `file:///C:/…` adresinden yükleniyor; Node bunları iki ayrı modül sayıyor ve testler koşucuyu bulamıyor. Küçük harfli klasörden her seferinde oluyor, büyük harfliden hiç olmuyor. `npm test`, `npm run simulate` ve `npm run simulate:trend` artık `scripts/run-vitest.mjs` üzerinden, klasörün gerçek yazımıyla başlıyor. Testlerin kendisinde hata yoktu.
+
+**Ne test edildi.**
+
+- Birim testleri: 49 dosya, 592 test. 585'i geçti, 6'sı yalnızca simülasyon kipleriyle çalışır (`npm run simulate`, `simulate:trend` ve A, C, D çalışmaları), **1'i kırmızı**: düz oyuncu ölçütü (aşağıdaki tablo; eşik aynı). Tip denetimi ve derleme hatasız; derlenmiş sürümde dış adres yok.
+- Yeni testler: eğri terimin kime verildiği (kendi S0'ında üç blok; biri puanlanmamışsa doğrusal; altı blokluk oturum tek başına ve yedi blokluğun yanında), eğri eğilimli oturumda tepenin ve eğriliğin geri bulunması, eğri kurulamayınca doğrusala düşme, eğilim satırının yazımı, protokolün yedi bloğu (S0 birinci, dördüncü ve yedinci; hiçbir değer iki kez yok), oturum adımının yedi bloğu.
+- Simülasyon ölçütleri, 7 blok ve eğri terimle (200 koşu, tohum 1000–1199; eşikler, gürültü ve tohumlar aynı):
+
+| Beklenti | 6 blok (önceki rapor) | 7 blok + eğri terim | |
+|---|---|---|---|
+| 3 oturum, tek oturumdan en az %20 dar | ±%13.2 → ±%10.8 → ±%8.0 | ±%14.6 → ±%10.4 → ±%8.2 (%44 dar); bildirilen aralık ±%15.2 → ±%10.9 → ±%9.2 (%39 dar) | Tutuyor |
+| %80 aralığı gerçek tepeyi %65–90 içerir | %70.2 / %71.9 / %71.9 | 128/185 = %69.2, 130/192 = %67.7, 142/199 = %71.4 | Tutuyor |
+| Düz oyuncuda en az %80 "değiştirme" | %77.0 / %78.5 / %78.5 | **158/200 = %79.0, 158/200 = %79.0, 151/200 = %75.5** | **Tutmuyor; test kırmızı** |
+| Tepe aralık dışındaysa "genişlet" | 195 ve 192 / 200 | 191 ve 186 / 200; yanlış yöne ya da "değiştirme" hiç yok | Tutuyor |
+
+- Uçtan uca test (başsız Chrome, benzetilmiş fare kilidi; `cs2.exe` süreç listesinde yoktu): **129 kontrolün 129'u geçti**, ilk koşuda; sayfa hatası yok, uygulama dışından istek yok. Yedi blokluk bir oturum baştan sona oynandı (blok başına yaklaşık 85 saniye; bu yapay oyuncunun süresidir). Denetlenenler arasında: plan S0 ile başlıyor, dördüncü ve yedinci blok S0, hiçbir değer iki kez yok; sahnede yalnızca "Blok k / 7"; yedi blok kendi mouse olaylarıyla oturuma bağlı; üç puanlı S0 bloğu olan oturum eğri eğilimle uyduruluyor (yeni kontrol); dışa aktarma dosyası yedi bloğu taşıyor; ikinci oturum ilk oturumun tahmini çevresinde planlanıyor. Test edilen derleme `dist` klasöründeki derlemedir (sonradan yeniden derledim, dosya adı aynı). Baktığım ekran görüntüleri: başlatma kartı ("Bir oturum 7 bloktur ve yaklaşık 18 dakika sürer"), sahnedeki "Blok 1 / 7" kartı, sonuç kartı ve alt puan grafikleri (yedişer nokta; eğilim satırı "−%0.0 (ilk yarıda −%0.1, ikinci yarıda +%0.0)"). Taşma ya da çakışma görmedim.
+
+**Ne ölçülmedi.**
+
+- Yedi blokluk oturumu gerçek mouse ile kimse oynamadı; "yaklaşık 18 dakika" ilk oturumun blok başına 2.6 dakikasından hesaptır.
+- Eğri eğilimli gerçek bir oturum yok: eğriliğin gerçekte ne kadar olduğu ilk kez ikinci oturumunda görülecek. Altı blokluk gerçek oturumla yedi blokluk bir oturumun birlikte uydurulması yalnızca sentetik veriyle ve simülasyonda denendi.
+- Üç S0 bloğuyla blok saçılması artık doğrudan da ölçülebilir (üç bloğun eğilim çıkarıldıktan sonraki dağılımı); bunu ikinci oturumdan sonra raporlarım.
+
+**Benim seçtiklerim** (prompt'a şimdiki hâliyle yazdım, çünkü protokolün çalışması için bir tanım gerekiyordu; onayını bekliyor).
+
+1. **"Taşıyabilir" tanımı.** Eğri terim, kendi S0'ında en az üç *puanlı* bloğu olan oturuma verilir. Yedi blokluk bir oturumda S0 bloklarından biri puanlanmazsa (örneğin geç kareler yüzünden) o oturum doğrusal eğilime düşer.
+2. **Oturumun ortası planlanan blok sayısından hesaplanır**, oynanandan değil: yedi bloklukta 4. blok, altı bloklukta 3. ile 4. bloğun arası. Böylece altı blokluk oturumun sayıları eskisiyle bire bir aynı kalıyor ve yarıda kalan oturumun eğilimi tam oturumunkiyle aynı eksende okunuyor.
+3. **Eğri terimlerle model kurulamıyorsa** (nokta sayısı parametre sayısından az) bütün oturumlar doğrusal eğilimle yeniden denenir. Şimdiki kuralla bu duruma düşülmüyor; A'daki ikinci seçenek uygulanırsa düşülebilir.
+4. **Eğilimin ekrandaki yazımı**: ortalama ve iki yarı. `q` katsayısını yazmak yerine "ilk yarıda / ikinci yarıda" dedim; okunması kolay ve hızlı başlayıp yavaşlayan alışma doğrudan görünüyor.
+5. **Planlanan blok sayısı** kaydın taşıdığı sabitlerden okunuyor; kayda yeni alan eklemedim.
+6. **Eski oturum şimdilik doğrusal.** A'daki karışık yolun simülasyonu bitene kadar uygulama eski oturuma eğri terim vermiyor; ikinci seçenek kodda hazır (`trend: 'pooled'`), kapalı.
+7. **Simülasyondaki eğri biçimler** (logaritmik, hızlı doyan) 1. ve 6. blok arasında doğrusal eğilimle aynı toplam artışı vermeye devam ediyor; yedinci blokta biraz daha ilerliyorlar. Ölçülen +%9.4 o iki blok arasındaydı.
 
 ## Senin yapacakların
 
@@ -78,7 +131,7 @@ Uçtan uca test (başsız Chrome, benzetilmiş fare kilidi, `cs2.exe` süreç li
   - CS2 doğrulama formunda B alanının altında hata yazısı çıkınca A alanı aşağı kayıyordu. Aynı düzen ağırlık ayarında da vardı; ikisi de üstten hizalandı.
 - Baktığım ekran görüntüleri: sonuç grafiği, alt puan grafikleri ve tablosu, geçmiş (içe aktarmadan önce ve sonra), doğrulama formu. Etiket çakışması, taşma ya da kesilen yazı görmedim. Geçmiş tablosunda uzun hücreler iki satıra bölünüyor (ör. kazanç ve aralığı); okunuyor ama sıkışık.
 
-Test koşucusu: Faz 4 raporundaki açılış hatası ("Cannot read properties of undefined (reading 'config')") bu oturumda iki kez, üst üste 7 ve 17 denemede sürdü; ikisi de çok sayıda dosyanın diske yeni yazılmasından hemen sonraydı ve bir-iki dakika içinde kendiliğinden geçti. Nedenini yine bulamadım. Testlerin kendisinde hata değil.
+Test koşucusu: Faz 4 raporundaki açılış hatası ("Cannot read properties of undefined (reading 'config')") bu oturumda iki kez, üst üste 7 ve 17 denemede sürdü; ikisi de çok sayıda dosyanın diske yeni yazılmasından hemen sonraydı ve bir-iki dakika içinde kendiliğinden geçti. Nedenini yine bulamadım. Testlerin kendisinde hata değil. (Düzeltme, 10 Aralık 2026: neden bulundu; `FAZ5_RAPOR.md`, "Test koşucusunun açılış hatası". Çalışma klasörü küçük harfli sürücü adıyla yazılınca her seferinde oluyor; `npm test` artık bundan etkilenmiyor.)
 
 ## Ne ölçülmedi, ne yapılmadı
 

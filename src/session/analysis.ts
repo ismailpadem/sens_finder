@@ -11,7 +11,7 @@ import type { SubScores } from '../scoring/scores';
 import { isScorable, unitsOf } from '../scoring/units';
 import { estimate, sensNotes, type Estimate, type EstimateChecks, type SensNotes, type SessionInput, type Weights } from '../search/estimate';
 import type { BlockRecord } from '../storage/blocks';
-import type { SessionRecord } from '../storage/sessions';
+import { plannedBlocks, type SessionRecord } from '../storage/sessions';
 import { summarizeBlock, type SuspectReason } from '../tasks/summary';
 import type { BlockStatus } from '../tasks/types';
 
@@ -41,6 +41,7 @@ export function sessionInputs(sessions: readonly SessionRecord[], blocks: readon
       id: session.id,
       day: localDay(session.startedAt),
       s0: session.s0,
+      plannedBlocks: plannedBlocks(session),
       blocks: blocksOf(session, blocks)
         .filter((block) => isScorable(block.validity))
         .map((block) => ({ order: block.sessionOrder ?? 0, sensitivity: block.sensitivity, units: unitsOf(block) })),
@@ -205,6 +206,7 @@ export function buildSessionReport(
       s0: session.s0,
       target: session.target,
       planned: session.planned,
+      plannedBlocks: plannedBlocks(session),
       test: session.test,
       excluded: session.excluded === true,
       imported: session.importedAt !== undefined,

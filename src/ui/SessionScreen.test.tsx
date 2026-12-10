@@ -249,7 +249,7 @@ describe('the session card', () => {
     s.session.planned.forEach((sens, order) => expect(html).toContain(`data-session-row="${order}" data-row-sens="${sens}"`));
     const text = plain(html);
     expect(text).toContain('tamamlandı');
-    expect(text).toContain('S0 = 1.25; ilk oturum düzeni (S0 çevresi). Oynanan blok: 6 / 6.');
+    expect(text).toContain('S0 = 1.25; ilk oturum düzeni (S0 çevresi). Oynanan blok: 7 / 7.');
     expect(text).toContain('Sens değerleri oturum sırasında gösterilmedi; aşağıda açıklanıyor.');
     // 1.25 at 800 DPI: 41.6 cm/360; every shot of the simulated player lands.
     expect(text).toMatch(/1 1\.25 41\.6 0\.\d{3} \d+\.\d{2} \d+\.\d{2} %100 \d+ ms 0\.07° 1820 ms [+−]%0\.0 0\.00 geçerli/);
@@ -283,7 +283,7 @@ describe('the session card', () => {
     expect(html).toContain('data-session-export-note');
     const text = plain(html);
     expect(text).toContain('yarıda kaldı');
-    expect(text).toContain('S0 = 1.25; adaylar önceki oturumların tahmini T = 1.6 çevresinde seçildi. Oynanan blok: 2 / 6.');
+    expect(text).toContain('S0 = 1.25; adaylar önceki oturumların tahmini T = 1.6 çevresinde seçildi. Oynanan blok: 2 / 7.');
     expect(text).toContain('Bu bir test oturumu.');
     expect(text).toContain('yarım · puanlanmadı');
     expect(text).toContain('… …');

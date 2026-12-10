@@ -14,7 +14,7 @@ import type { BlockStore } from '../storage/blocks';
 import type { Profile } from '../storage/profiles';
 import type { SessionRecord, SessionStore } from '../storage/sessions';
 import { CurveChart, CurveLegend, sharedDomain, type ChartMarker, type ChartPoint, type ChartSpan } from './Chart';
-import { localDate, ms, pct, sensText, signedPct } from './format';
+import { localDate, ms, pct, sensText, signedPct, trendText } from './format';
 import { Card, Command, CopyButton, Field, num, parseNumber } from './parts';
 import { REASON_SHORT, SUB_LABEL, targetText, verdictText } from './SessionScreen';
 import { useDiagnostics, useSessionData } from './useSessionData';
@@ -320,7 +320,7 @@ export function SubScoreCard({ result, sessions, weights }: { result: Estimate; 
         Her alt puan bileşikle aynı modelle tek başına uyduruldu. Kazanç, o alt puanın kendi en iyi noktasındaki eğri değerinin mevcut sens’tekine oranıdır; aralığı sıfırı
         içeriyorsa o alt puanın çektiği yön bu veriyle güvenilir değildir. Toplam süreyle (hedef → atış) bileşik: {targetText(checks.totalTime)}. Kalkışı belirsiz denemeler (
         {pct(checks.noisyShare)}) çıkarılınca: {targetText(checks.withoutNoisy)}.
-        {trend.length > 0 ? ` Oturum içi eğilim (blok başına): ${trend.map((entry) => signedPct(Math.exp(entry.d) - 1)).join(', ')}.` : ''}
+        {trend.length > 0 ? ` Oturum içi eğilim (blok başına): ${trend.map(trendText).join(', ')}.` : ''}
       </p>
     </Card>
   );

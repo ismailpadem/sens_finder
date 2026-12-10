@@ -50,6 +50,15 @@ export interface SessionRecord {
   importedAt?: string;
 }
 
+/**
+ * How many blocks a session was planned with: the number among the constants stored with it.
+ * Six until 10 December 2026, seven since.
+ */
+export function plannedBlocks(session: Pick<SessionRecord, 'search'>): number {
+  const stored = session.search?.['BLOCKS_PER_SESSION'];
+  return typeof stored === 'number' && Number.isInteger(stored) && stored > 0 ? stored : SEARCH.LEGACY_BLOCKS_PER_SESSION;
+}
+
 export type SessionMeta = Pick<SessionRecord, 'id' | 'profileId' | 'startedAt' | 'endedAt' | 'declaredDpi' | 'mYaw' | 'test'>;
 
 export function makeSessionRecord(

@@ -320,8 +320,20 @@ export const SCORING = {
 
 /** Sensitivity search (spec section 13). */
 export const SEARCH = {
-  BLOCKS_PER_SESSION: 6,
-  /** Candidates around the starting point, and the steps of the fourth and fifth block. */
+  /**
+   * Seven since 10 December 2026: the current sensitivity first, in the middle and last. Until
+   * then a session had six blocks, without the one in the middle; a stored session says which
+   * it was planned with (its own copy of these constants).
+   */
+  BLOCKS_PER_SESSION: 7,
+  /** Blocks of a session recorded before the number was stored with it. */
+  LEGACY_BLOCKS_PER_SESSION: 6,
+  /**
+   * A session with this many scored blocks at its own S0 shows how its trend bends, not only
+   * how steep it is: its trend gets a curvature term in the fit.
+   */
+  CURVED_TREND_S0_BLOCKS: 3,
+  /** Candidates around the starting point, and the steps of the two blocks chosen during the session. */
   STEP: 1.35,
   FINE_STEP: 1.16,
   FAR_STEP: 1.82,
@@ -425,6 +437,8 @@ export const SIMULATION = {
   TREND_LOG_SD: 0.01,
   /** A trend that saturates: the share 1 − e^(−blocks / this) of it is reached after that many blocks. */
   TREND_SATURATION_BLOCKS: 1,
+  /** Every shape of the trend has come as far as the straight one at this block order: the sixth block, where the 9.4% were measured. */
+  TREND_REFERENCE_ORDER: 5,
   /** What moves a whole block beyond that trend; the bootstrap cannot see it. Not measured yet: an assumption. */
   BLOCK_LOG_SD: 0.03,
 } as const;

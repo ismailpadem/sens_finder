@@ -48,7 +48,7 @@ export const DEFAULT_PLAYER: Omit<PlayerModel, 'optimum'> = {
  * `trend` gives the same difference between the first and the sixth block whatever the shape.
  */
 export function trendProgress(shape: TrendShape, order: number): number {
-  const last = SEARCH.BLOCKS_PER_SESSION - 1;
+  const last = SIMULATION.TREND_REFERENCE_ORDER;
   if (shape === 'log') return (last * Math.log(1 + order)) / Math.log(1 + last);
   if (shape === 'saturating') {
     const tau = SIMULATION.TREND_SATURATION_BLOCKS;
@@ -113,11 +113,14 @@ export function simulateBlock(model: PlayerModel, sens: number, order: number, d
 }
 
 /**
- * The blocks of a session. 'standard' is the protocol of spec section 13. The other two are
- * tried in the simulation only: they play the current sensitivity a third time in the middle,
- * as a seventh block ('middle-s0') or in place of the fifth block ('middle-s0-six').
+ * The blocks of a session. 'seven' is the protocol of spec section 13: S0, two neighbours, S0,
+ * two chosen values, S0. 'six' is the protocol until 10 December 2026, without the S0 in the
+ * middle; 'six-middle-s0' plays that S0 in place of the second chosen value. The last two are
+ * for the simulation only.
  */
-export type SessionLayout = 'standard' | 'middle-s0' | 'middle-s0-six';
+export type SessionLayout = 'seven' | 'six' | 'six-middle-s0';
+
+const LAYOUT_BLOCKS: Record<SessionLayout, number> = { seven: SEARCH.BLOCKS_PER_SESSION, six: SEARCH.LEGACY_BLOCKS_PER_SESSION, 'six-middle-s0': SEARCH.LEGACY_BLOCKS_PER_SESSION };
 
 /**
  * One session of the protocol, played by the virtual player.
@@ -130,7 +133,7 @@ export function simulateSession(
   hardware: Hardware,
   index: number,
   rng: Rng,
-  layout: SessionLayout = 'standard',
+  layout: SessionLayout = 'seven',
   planningTrend = 0,
 ): SessionInput {
   const day: DayForm = { level: model.dayLogSd * gauss(rng), trend: model.trendLogMean + model.trendLogSd * gauss(rng) };
@@ -141,12 +144,12 @@ export function simulateSession(
   // assumed trend per block out before the comparison (0: compared as scored, the protocol now).
   const scores = compositeScores(blocks.map((block) => scoreUnits(block.units))).map((score, order) => (score === null ? null : score * Math.exp(-planningTrend * order)));
   const planned = planClosing(s0, target, opening, scores, hardware, rng);
-  const closing = layout === 'middle-s0' ? [s0, ...planned] : layout === 'middle-s0-six' ? [s0, planned[0]!, s0] : planned;
+  const closing = layout === 'seven' ? planned : layout === 'six' ? planned.slice(1) : [s0, planned[1]!, s0];
   closing.forEach((sensitivity, i) => {
     const order = opening.length + i;
     blocks.push({ order, sensitivity, units: simulateBlock(model, sensitivity, order, day, rng) });
   });
-  return { id: `sim-${index}`, day: `day-${index}`, s0, blocks };
+  return { id: `sim-${index}`, day: `day-${index}`, s0, plannedBlocks: LAYOUT_BLOCKS[layout], blocks };
 }
 
 export interface ProtocolRun {
@@ -158,9 +161,20 @@ export interface ProtocolRun {
 export interface RunOptions {
   /** Options of the estimate after every session. */
   estimate?: EstimateOptions;
-  layout?: SessionLayout;
+  /** The layout of every session, or of the session with a given index (from 0). */
+  layout?: SessionLayout | ((index: number) => SessionLayout);
+  /**
+   * The first session is left out of the calculation once a second one has been played: it
+   * still serves to plan the second, and enters neither a later plan nor any answer.
+   */
+  dropFirst?: boolean;
   /** Trend per block (log units) taken out of the first three blocks before they are compared; see simulateSession. */
   planningTrend?: number;
+  /**
+   * Every session is planned like the first one, around S0, whatever the sessions before it said.
+   * For the simulation only: it shows what following the estimate adds to the answer.
+   */
+  fixedPlan?: boolean;
 }
 
 /** `count` sessions on different days, each planned from the ones before, and the answer after each. */
@@ -168,10 +182,13 @@ export function runProtocol(model: PlayerModel, s0: number, hardware: Hardware, 
   const rng = new Rng(seed);
   const sessions: SessionInput[] = [];
   const estimates: Estimate[] = [];
+  const layoutOf = (index: number): SessionLayout | undefined => (typeof options.layout === 'function' ? options.layout(index) : options.layout);
   for (let index = 0; index < count; index++) {
-    const target = index === 0 ? null : (planningTarget(sessions, options.estimate)?.sens ?? null);
-    sessions.push(simulateSession(model, s0, target, hardware, index, rng, options.layout, options.planningTrend));
-    estimates.push(estimate(sessions, { ...options.estimate, seed: (seed ^ (0x9e3779b9 * (index + 1))) >>> 0 }));
+    const known = options.dropFirst && index >= 2 ? sessions.slice(1) : sessions;
+    const target = index === 0 || options.fixedPlan ? null : (planningTarget(known, options.estimate)?.sens ?? null);
+    sessions.push(simulateSession(model, s0, target, hardware, index, rng, layoutOf(index), options.planningTrend));
+    const counted = options.dropFirst && index >= 1 ? sessions.slice(1) : sessions;
+    estimates.push(estimate(counted, { ...options.estimate, seed: (seed ^ (0x9e3779b9 * (index + 1))) >>> 0 }));
   }
   return { sessions, estimates };
 }

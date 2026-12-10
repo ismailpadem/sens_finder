@@ -286,35 +286,39 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 
 - "Ham bloğu dosyaya aktar" düğmesi seçili bloğu bütün mouse olayları ve takip örnekleriyle tek bir JSON dosyasına yazar. Dosya tarayıcının indirilenler klasörüne iner; hiçbir yere gönderilmez. Gerçek blokların dosyaları proje klasöründe `faz3/` altında tutulur; kalkış tanımı bunlarla ayarlanır ve bunlar birim testlerinde fikstür olur. İlk gerçek oturumun dosyası `faz4/` altındadır; sonucu birim testinde sabittir.
 - Adres `?test-hooks` ile açılırsa sayfa iç nesnelerini uçtan uca teste açar; normal açılışta bunlar yoktur. O sayfada kaydedilen bloklar test bloğu olarak işaretlenir, normal açılan sayfada görünmez ve hiçbir sonuca girmez.
-- Profil silinince blokları ve oturumları da silinir; onay kutusu bunu söyler. Bloklar başka hiçbir yolla silinmez.
+- Profil silinince blokları ve oturumları da silinir; onay kutusu bunu söyler. Bloklar yalnızca oturumu ya da profili silince silinir.
 - Oturum blokları "Deneme bloğu" listesinde gösterilmez; deneme blokları hiçbir tahmine girmez. Test kipinde (`?test-hooks`) kaydedilen oturumlar normal açılan sayfada görünmez ve tahmine girmez.
 - Oturum kaydı her blok bitince yazılır ve oturum bitene kadar "yarıda kaldı" durumundadır; sekme kapansa da biten bloklar bir oturuma bağlı kalır. Puan ve tahmin saklanmaz; her seferinde bloklardan hesaplanır.
-- "Oturumu dosyaya aktar" oturumun bütün bloklarını mouse olaylarıyla tek bir JSON dosyasına yazar. "Oturum raporunu kopyala" blok başına bir satır taşır, deneme satırlarını taşımaz; ham veri dışa aktarma dosyasındadır.
+- "Oturumu dosyaya aktar" oturumun bütün bloklarını mouse olaylarıyla tek bir JSON dosyasına yazar. "Oturum raporunu kopyala" blok başına bir satır taşır, deneme satırlarını taşımaz; ham veri dışa aktarma dosyasındadır. Rapor ağırlıkları ve oturumun "hesap dışı" ve "içe aktarıldı" işaretlerini taşır; grafik eğrilerinin ızgaralarını taşımaz.
 
 ## 13. Sens arama protokolü
 
-**Bir oturum = 6 blok, yaklaşık 16 dakika** (ilk gerçek oturum 15.6 dakika sürdü; ölçülmeden önceki tahmin 18–20 dakikaydı). S0 = şu an oynadığım sens. T = o ana kadarki birleşik tahmin.
+**Bir oturum = 7 blok, yaklaşık 18 dakika** (karar: 10 Aralık 2026). S0 = şu an oynadığım sens. T = o ana kadarki birleşik tahmin. Süre ölçülmedi: altı blokluk ilk gerçek oturum 15.6 dakika, yani blok başına 2.6 dakika sürdü.
 
 | Blok | İlk oturum | Sonraki oturumlar |
 |---|---|---|
 | 1 | S0 | S0 |
 | 2–3 | S0 × 1.35 ve S0 ÷ 1.35 | T × 1.35 ve T ÷ 1.35 |
-| 4–5 | Aşağıdaki tablodaki iki değer | T ve T ile daha iyi çıkan komşusunun geometrik ortası |
-| 6 | S0 | S0 |
+| 4 | S0 | S0 |
+| 5–6 | Aşağıdaki tablodaki iki değer (kapanış değerleri) | T ve T ile daha iyi çıkan komşusunun geometrik ortası |
+| 7 | S0 | S0 |
 
-İlk oturumda 4. ve 5. bloğun değerleri, ilk üç bloktan en iyi puanı alana göre seçilir:
+İlk oturumda 5. ve 6. bloğun değerleri, ilk üç bloktan en iyi puanı alana göre seçilir:
 
-| En iyi çıkan | 4. ve 5. blok |
+| En iyi çıkan | 5. ve 6. blok |
 |---|---|
 | S0 | S0 × 1.16 ve S0 ÷ 1.16 |
 | S0 × 1.35 | S0 × 1.82 ve S0 × 1.16 |
 | S0 ÷ 1.35 | S0 ÷ 1.82 ve S0 ÷ 1.16 |
 
-- **Sıra:** 2. ve 3. blok kendi aralarında, 4. ve 5. blok da kendi aralarında rastgele sırayla oynanır. Tablolar hangi değerlerin oynanacağını söyler, sırasını değil. 1. ve 6. blok her zaman S0'dır.
+- **Sıra:** 2. ve 3. blok kendi aralarında, 5. ve 6. blok da kendi aralarında rastgele sırayla oynanır. Tablolar hangi değerlerin oynanacağını söyler, sırasını değil. 1., 4. ve 7. blok her zaman S0'dır.
+- **Neden üç kez S0:** oturum içindeki alışma ya da yorulma doğrusal olmayabilir (hızlı başlar, yavaşlar). S0 yalnızca başta ve sonda oynanırsa aradaki bloklar S0'a göre kayırılır ve doğrusal bir eğilim terimi bunu ayıramaz. Ortadaki S0 bloğu eğilimin eğriliğini ölçülebilir kılar.
+- Kapanış değerleri üçüncü bloktan sonra seçilir. İlk üç blok puanlandıkları gibi karşılaştırılır: eğilim için bir planlama düzeltmesi yoktur (karar: 10 Aralık 2026). 4. bloğun puanı seçime girmez.
+- 10 Aralık 2026'dan önce oynanan oturum altı bloktur (S0, iki komşu, iki kapanış değeri, S0). Oturum kaydı, oynandığı andaki blok sayısını taşır; taşımayan kayıt altı blokluk sayılır.
 - Puanlanamayan blok "en iyi" sayılmaz. Eşitlikte, ya da ilk üç bloğun hiçbiri puanlanamadıysa en iyi S0 sayılır.
-- Bir oturumda S0 dışında hiçbir değer iki kez test edilmez. Bir aday S0'a ya da başka bir adaya %3'ten yakınsa, çakıştığı değerden uzağa %10 kaydırılır; sınır engelliyorsa öbür yöne. Sonraki oturumlarda T, S0'a %3'ten yakınsa T bloğu da böyle kaydırılır; yoksa S0 üç kez oynanırdı. Hangi adayın yer değiştireceği oynama sırasına bağlı değildir: adaylar tablodaki sırayla üretilir, sonra karıştırılır.
+- Bir oturumda S0 dışında hiçbir değer iki kez test edilmez. Bir aday S0'a ya da başka bir adaya %3'ten yakınsa, çakıştığı değerden uzağa %10 kaydırılır; sınır engelliyorsa öbür yöne. Sonraki oturumlarda T, S0'a %3'ten yakınsa T bloğu da böyle kaydırılır; yoksa S0 dört kez oynanırdı. Hangi adayın yer değiştireceği oynama sırasına bağlı değildir: adaylar tablodaki sırayla üretilir, sonra karıştırılır.
 - Adaylar üç ondalığa yuvarlanır ve 15–100 cm/360 aralığının dışına çıkmaz; dışarıda kalan aday sınırda tutulur. Örnek: 0.45 sens ve 1600 DPI ile ÷1.82 adayı 0.247 (105 cm/360) yerine 0.26 olur.
-- **Kör test:** blok sırasında sens değeri ve çarpanı gösterilmez, yalnızca "Blok 3/6" yazar. Değerler oturum sonunda açıklanır. Gizli olan sahnedir; başlatma kartındaki S0 ve önceki oturumların sonuçları oturumdan önce ekranda durur.
+- **Kör test:** blok sırasında sens değeri ve çarpanı gösterilmez, yalnızca "Blok 3/7" yazar. Değerler oturum sonunda açıklanır. Gizli olan sahnedir; başlatma kartındaki S0 ve önceki oturumların sonuçları oturumdan önce ekranda durur.
 - **Eşit zorluk:** bir oturumdaki bloklar eşit zorluktadır. Flick'te aynı uzaklık ve eğim kümesi, takipte aynı bacak (hız, süre) kümesi kullanılır; sıra karıştırılır, yön aynalanır.
 - Bloklar arasında 25 saniyelik mola (geri sayım, atlanabilir). Mola kartı ilk 0.7 saniyede tıklamayı almaz. Süre dolunca sıradaki blok kendiliğinden başlamaz: ısınma kartı açılır ve tıklamamı bekler.
 - Zaman damgası denetimi yalnızca ilk blokta yapılır (Bölüm 7); geçmezse oturum orada biter.
@@ -323,11 +327,16 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 **Tahmin (eğri uydurma):**
 
 - x = ln(sens), y = ln(bileşik puan).
-- Model: `y = a + d × blok_sırası + b × x + c × x²`. `a` ve `d` her oturum için ayrıdır; `b` ve `c` tüm oturumlarda ortaktır. `d`, oturum içindeki alışma ya da yorulma eğilimidir; 1. ve 6. blok aynı sens olduğu için ölçülebilir.
-- Üçten az puanlı bloğu olan oturum eğriye ve oturum sayısına girmez. Eğri için nokta sayısı en az `2 × oturum sayısı + 2` olmalıdır; yetmiyorsa sonuç "Henüz sonuç yok" olur.
+- Model: `y = a + d × u + q × u² + b × x + c × x²`. `u`, bloğun sırasının oturumun ortasına uzaklığıdır: yedi blokluk oturumda ortası 4. blok, altı bloklukta 3. ile 4. bloğun arasıdır (planlanan blok sayısına göre; oynanan sayıya göre değil). `a`, `d` ve `q` her oturum için ayrıdır; `b` ve `c` tüm oturumlarda ortaktır.
+- `d`, oturum içindeki alışma ya da yorulma eğilimidir (ilk bloktan son bloğa ortalama, blok başına). `q` bu eğilimin eğriliğidir. S0 başta, ortada ve sonda oynandığı için ikisi de ölçülebilir.
+- `q` yalnızca kendi S0'ında en az üç puanlı bloğu olan oturuma verilir. Eksik bloğu yüzünden eğri terimi taşıyamayan oturum (S0 bloklarından biri puanlanmamış ya da oynanmamış) ve altı blokluk eski oturum doğrusal eğilimle (`q` olmadan) uydurulur. Tek başına altı blokluk oturumun sonucu bu yüzden değişmez; ilk gerçek oturumun sonucu birim testinde sabittir.
+- Üçten az puanlı bloğu olan oturum eğriye ve oturum sayısına girmez. Eğri için nokta sayısı parametre sayısından az olamaz: ortak iki parametre, oturum başına iki, eğri eğilimli oturumda üç. Eğri eğilimlerle kurulamayan model bütün oturumlarda doğrusal eğilimle denenir; o da kurulamıyorsa sonuç "Henüz sonuç yok" olur.
 - Tepe: `x* = −b / (2c)`, yalnızca `c < 0` ise geçerlidir. Öneri, test edilmiş en düşük ve en yüksek sens arasında kalır.
 - Belirsizlik: denemeler blok içinde yeniden örneklenir (bootstrap, 1000 tekrar), tepe değerinin %80 aralığı bulunur. Yeniden örneklenen birimler flick denemesi, takip bacağının kararlı kısmı ve dönüş denemesidir. Tohum sabittir: aynı veri aynı aralığı verir. Eğriye girmeyen oturum yeniden örneklenmez; böyle bir oturumun eklenmesi aralığı değiştirmez.
-- Bootstrap tepeleri test aralığında tutulur; aralık test edilen uca dayanıyorsa ekran "tepe onun ötesinde olabilir" der. Tek oturumda aralık test aralığının ucuna dayanıyorsa ayrıca uyarılır: "tepe bu ucun ötesinde olabilir; sonraki oturum o yöne genişleyecek". (Sonraki oturumun adayları T'nin komşularıdır ve o ucu her zaman aşmaz; uyarının ikinci yarısı yalnızca aşıyorsa yazılır, aşmıyorsa ekran onu söyler. Bu ayrım Faz 4'te geldi; onayım bekleniyor, `FAZ4_RAPOR.md`.)
+- Bootstrap tepeleri test aralığında tutulur; aralık test edilen uca dayanıyorsa ekran "tepe onun ötesinde olabilir" der. Tek oturumda aralık test aralığının ucuna dayanıyorsa ayrıca uyarılır. Uyarı üç biçimde çıkar (onay: 10 Aralık 2026), çünkü sonraki oturumun adayları T'nin komşularıdır (T × 1.35 ve T ÷ 1.35) ve o ucu her zaman aşmaz:
+  - Sonraki oturumun o yöndeki adayı ucu aşıyorsa: "tepe bu ucun ötesinde olabilir; sonraki oturum o yöne genişleyecek" ve sıradaki aday.
+  - Aşmıyorsa: "Sonraki oturumun o yöndeki adayı bu ucu aşmıyor; aralık, tepe tahmini o yöne kaydıkça genişler".
+  - Uç 15 ya da 100 cm/360 sınırındaysa: "sonraki oturum o yöne genişleyemez".
 - En iyi aralık: uydurulan eğrinin, tepe puanının %97'sinin üstünde kaldığı sens aralığı. Test edilen aralıkla sınırlıdır.
 - Tepe bulunamazsa (`c ≥ 0`) ya da test aralığının kenarına yapışırsa öneri verilmez. Bu durumda T, en iyi puanı alan kenar değerdir (uydurulan eğriye göre) ve sonraki oturumun adayları o yöne kaydırılır. Sonucun "aralığı şu yöne genişletmek gerekiyor" mu yoksa "değiştirme" mi olacağını karar kuralları belirler.
 - Alt puanların eğrileri (Bölüm 14) aynı modelle, ln(alt puan) üzerinde uydurulur. Toplam süreyle hesaplanan flick puanı ve kalkışı belirsiz denemeler çıkarılmış veri de ayrıca uydurulur. Bir okumanın tepesi ana eğrinin tepesinden %10'dan fazla ayrılıyorsa uyarı verilir.
@@ -346,17 +355,35 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 
 **Sonuç ekranı:**
 
-- Önerilen sens (benim DPI'ımda), en iyi aralık, güven etiketi ve gerekçesi.
-- eDPI, cm/360 (beyan edilen DPI'a göre; not olarak yazılır) ve aynı hızın 400, 800, 1600 DPI karşılıkları.
-- Puan–sens grafiği: ölçülen bloklar nokta olarak, uydurulan eğri, belirsizlik bandı, mevcut sens ve profesyonellerin orta bandı (704–960 eDPI) işaretli.
+- Önerilen sens (benim DPI'ımda), en iyi aralık, güven etiketi ve gerekçesi. Öneri yoksa büyük sayı mevcut sens'tir.
+- eDPI, cm/360 (beyan edilen DPI'a göre; not olarak yazılır) ve aynı hızın 400, 800, 1600 DPI karşılıkları. Karşılıklar mevcut sens, önerilen sens, tepe ve en iyi aralığın uçları için verilir.
+- Puan–sens grafiği: ölçülen bloklar nokta olarak, uydurulan eğri, belirsizlik bandı, mevcut sens ve profesyonellerin orta bandı (704–960 eDPI) işaretli. Yatay eksen logaritmiktir.
+  - Dikey eksen mevcut sens'e göredir: 1.00, eğrinin mevcut sens'teki değeridir. Her bloğun noktası, oturumunun düzeyi ve eğilimi çıkarıldıktan sonra aynı orana çevrilir.
+  - Bant kazancın belirsizliğidir: bootstrap'teki her eğri mevcut sens'te 1.00 sayılır, bant bu yüzden orada sıfıra daralır. Bant en iyi noktada 1.00'i içeriyorsa kazanç güvenilir değildir.
+  - Tepenin %80 aralığı grafiğin dibinde ayrı bir çubuktur: bant dikey, çubuk yatay belirsizliği söyler.
+  - Profesyonel bandı test edilen aralığın dışındaysa çizilmez, grafiğin altındaki notta yazılır.
 - Blok tablosu: sens, throughput, isabet oranı, medyan süre, takip hatası, dönüş süresi, aşma ya da kısa kalma, düzeltme sayısı.
-- Her alt puanın (flick, takip, dönüş) sens'e göre değişimi ayrı ayrı: her birinin eğrisi kendi grafiğinde (karar: 10 Aralık 2026).
-- Kopyalanabilir konsol komutu, örneğin `sensitivity 1.23`.
+- Her alt puanın (flick, takip, dönüş) sens'e göre değişimi ayrı ayrı: her birinin eğrisi kendi grafiğinde (karar: 10 Aralık 2026). Üç grafik ortak dikey ölçektedir; eğrilerin dikliği böyle karşılaştırılır (karar: 10 Aralık 2026). Flick'in toplam süreyle okuması grafikte yoktur, altındaki tabloda vardır.
+- Kopyalanabilir konsol komutu, örneğin `sensitivity 1.23`. Komut yalnızca "önerilen sens" sonucunda çıkar; "değiştirme" ve "genişlet" sonuçlarında yoktur.
+- "Mevcut sens", oynanan son oturumun S0'ıdır; o oturum hesaptan çıkarılmış olsa bile.
+- Ağırlık ayarı bu ekranda bir karttır (Bölüm 12). Ağırlıklar profilde saklanır; toplamları 1 olmak zorunda değildir (paylar gösterilir) ve bir alt puan 0 ile kapatılabilir. Her oturum kaydı oynandığı andaki ağırlıkları taşır, çünkü kapanış değerlerinin seçimi onlara bağlıdır; sonuç ise her zaman şimdiki ağırlıklarla, bütün oturumlar için yeniden hesaplanır.
+- Oturum ekranındaki sonuç kartı kalır (oturum biter bitmez görülsün diye). Grafik, DPI karşılıkları, komut ve ağırlık ayarı yalnızca Sonuç ekranındadır.
 - Açık uyarılar: tek oturum ±%10–15 oynayabilir; tarayıcı testi sekmeyi (recoil), hareketi ve oyunun kendi gecikmesini ölçmez.
 
 **Geçmiş ekranı:** tüm oturumlar, birleşik tahminin oturumdan oturuma değişimi, oturumu silme ya da hesaptan çıkarma, JSON dışa ve içe aktarma.
 
+- "Hesaptan çıkar" geri alınır. Hesaptan çıkarılan oturum listede, blok tablosunda ve dışa aktarmada kalır; tahmine ve sonraki oturumun adaylarına girmez.
+- "Sil" oturumu bloklarıyla ve mouse olaylarıyla birlikte siler. Onay kutusu silinenin geri alınamadığını ve önce "Dosyaya aktar" ile yedek alınabildiğini söyler.
+- Her oturumdan sonraki tahmin saklanmaz; her açılışta bloklardan, şimdiki ağırlıklarla hesaplanır. Kazanç o oturumun S0'ına göredir.
+- İçe aktarma şu oturumları almaz: DPI'ı, `m_yaw`'ı ya da görüntü modu profilinkinden farklı olan; kimliği zaten kayıtlı olan (bu ya da başka profilde); test kipinde kaydedilmiş olan (normal açılan sayfada); biçimi tanınmayan. Her oturum için alındığı ya da neden alınmadığı yazılır. Dosya mouse ve mousepad adını taşımaz; aynı donanım olduğu bana bırakılır ve ekran bunu söyler.
+- İçe aktarılan oturum hedef profile bağlanır ve "içe aktarıldı" işareti alır. Çok oturumluk dosya parça parça yazılır (oturum başına bir parça).
+
 **CS2 doğrulama günlüğü:** Öneriyi oyunda denemem için basit bir plan ve kayıt formu. Mevcut ve önerilen sens ile A-B-B-A sırasıyla 10'ar dakikalık deathmatch oynarım; her biri için öldürme, ölüm ve HS% değerlerini elle girerim, uygulama iki sens'i yan yana gösterir. Uygulama oyundan veri okumaz.
+
+- Günlük profilde saklanır; profil silinince o da silinir (onay kutusu söyler).
+- B alanı öneriyle dolar; öneri yoksa eğrinin tepesiyle, o da yoksa boş kalır. A da B de değiştirilebilir.
+- B'nin A'ya göre farkları %80 aralıkla gösterilir. Aralık yalnızca sayıların kendi şansını sayar (öldürme ve ölümler bağımsız olaylar gibi); rakipler ve günün formu buna dahil değildir. Ekran "gerçek belirsizlik en az bu kadardır" der.
+- İki sens'ten eşit sayıda maç girilmeden karşılaştırma yapılmaz.
 
 ## 15. Yapılacaklar listesi
 
@@ -411,16 +438,18 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
   - Tepesi olmayan (düz) oyuncuda vakaların en az %80'inde sonuç "değiştirme" olur.
   - Tepe test aralığının dışındaysa uygulama "aralığı genişlet" der.
 - [ ] Testi geçirmek için gürültüyü azaltma ya da eşikleri gevşetme. Geçmiyorsa nedenini raporla.
-- [ ] Sanal oyuncu: 1.25 sens, 800 DPI; denemeleri iki gerçek bloğumdaki gibi saçılır. Performansın sens'e bağlılığı `ln(performans) = −0.45 × ln(sens / optimum)²`, bloğun tümünü oynatan saçılma %3; ikisi de varsayımdır, ölçülmedi. Oturum içi eğilim ilk gerçek oturumdan ölçüldü: S0'ın iki bloğu arasında bileşik +%9.4, yani blok başına +%1.8; simülasyon bu ortalamayı kullanır (önce 0'dı). Eğilimin oturumdan oturuma yayılımı (±%1) ölçülmedi, varsayımdır. Daralma ve kapsama, optimumun her koşuda S0'ın ±%25 (ln) çevresinden çekildiği senaryoda aranır; "genişlet" optimum S0 × 3 ve S0 ÷ 3 iken aranır.
-- [ ] Düz oyuncu ölçütü şimdilik 1 ve 3 oturum noktalarında aranır. (9 Aralık 2026, 4. ve 5. blok karıştırıldıktan sonra: 200 koşuda %81.5 / %80.0 / %79.5; 3 oturum noktası ölçütün bir koşu altında ve test kırmızı. 1000 koşuda %85.5 / %82.9 / %80.2. Eşik değişmedi. 10 Aralık 2026, ölçülen eğilimle: 200 koşuda %77.0 / %78.5 / %78.5, test iki noktada da kırmızı; 1000 koşuda %82.8 / %80.9 / %78.3. Eşik yine değişmedi.)
+- [ ] Sanal oyuncu: 1.25 sens, 800 DPI; denemeleri iki gerçek bloğumdaki gibi saçılır. Performansın sens'e bağlılığı `ln(performans) = −0.45 × ln(sens / optimum)²`, bloğun tümünü oynatan saçılma %3; ikisi de varsayımdır, ölçülmedi. Oturum içi eğilim ilk gerçek oturumdan ölçüldü: S0'ın iki bloğu arasında bileşik +%9.4, yani blok başına +%1.8; simülasyon bu ortalamayı kullanır (önce 0'dı). Eğilimin oturumdan oturuma yayılımı (±%1) ölçülmedi, varsayımdır. Daralma ve kapsama, optimumun her koşuda S0'ın ±%25 (ln) çevresinden çekildiği senaryoda aranır; "genişlet" optimum S0 × 3 ve S0 ÷ 3 iken aranır. Yedi blokluk oturumda eğilim aynı hızla yedinci bloğa uzar; eğri biçimlerde (logaritmik, hızlı doyan) 1. ve 6. blok arasındaki toplam artış doğrusaldakiyle aynı tutulur.
+- [ ] Düz oyuncu ölçütü şimdilik 1 ve 3 oturum noktalarında aranır. (9 Aralık 2026, 4. ve 5. blok karıştırıldıktan sonra: 200 koşuda %81.5 / %80.0 / %79.5; 3 oturum noktası ölçütün bir koşu altında ve test kırmızı. 1000 koşuda %85.5 / %82.9 / %80.2. Eşik değişmedi. 10 Aralık 2026, ölçülen eğilimle: 200 koşuda %77.0 / %78.5 / %78.5, test iki noktada da kırmızı; 1000 koşuda %82.8 / %80.9 / %78.3. Eşik yine değişmedi. 10 Aralık 2026, 7 blok ve eğri eğilim terimiyle: 200 koşuda %79.0 / %79.0 / %75.5; test kırmızı. Eşiğe dokunulmadı; kararı, aşağıdaki genişletme denemesinin sonucundan sonra ben veririm.)
 - [ ] Faz 4'ün oturum ekranı Faz 5'in sonuç ekranı değildir: grafik, DPI karşılıkları ve konsol komutu Faz 5'te gelir.
 - [ ] **Dur.** İlk gerçek oturumu ben yapacağım.
 - [ ] İlk gerçek oturumlardan sonra blok düzeyindeki saçılmayı ölç: S0'ın iki bloğu ve eğrinin artıkları. Artıklar bootstrap'in öngördüğünden büyükse aralığı artıklara göre genişlet. (İlk oturum: bootstrap'in öngördüğü blok başına saçılma %4.4, eğrinin artıkları %5.4, 2 serbestlik derecesi. Fazladan saçılmaya kanıt yok; düzeltme eklenmedi. Oturum sayısı artınca yeniden ölçülecek; aşağıdaki üç madde o zamana kadar bekler.)
-- [ ] Aynı çalışmada şu ek koşulu simülasyonda dene: S0, tepe konumunun %80 aralığının içindeyse sonuç "değiştirme" olsun. İki seçenek için düz oyuncu oranını ve gerçek farkı yakalama oranını (optimum S0 × 1.6 ve S0 ÷ 1.6) yan yana raporla; kararı ben veririm.
+- [ ] "S0, tepe konumunun %80 aralığının içindeyse sonuç değiştirme olsun" ek koşulu denenmeyecek (karar: 10 Aralık 2026): kazanç kuralının sonucudur. Kazancın alt ucu sıfırın üstündeyse çekilişlerin en az %90'ında eğri T'de S0'dakinden yüksektir; içbükey eğride bu, tepenin S0 ile T'nin ortasından T tarafında olması demektir, yani S0 tepe aralığının dışındadır. Bağımsız denetimde 144 000 kararın hiçbiri değişmedi.
 - [ ] Kazanç T sabitken hesaplanıyor ve T aynı veriden seçiliyor; kazancın bu yüzden iyimser çıkıp çıkmadığına bak.
-- [ ] Bu düzeltmeden sonra düz oyuncu ölçütünü 1000 koşuda ve üç noktada da (1, 2 ve 3 oturum) ara.
+- [ ] Genişletme denemesi (yalnızca simülasyonda; uygulamaya konmaz): bootstrap'te her çekilişin gözlenen değerden sapması λ ile çarpılır. `λ² = en büyük(1, (AKT / σ² + 4) / (sd + 4))`; AKT ana eğrinin artık kareler toplamı, sd nokta sayısı eksi parametre sayısı, σ² eğriye giren blokların bootstrap'teki ln(bileşik) varyansının ortalamasıdır. Dört ölçüt bununla 1000 koşuda raporlanır.
+- [ ] Bir düzeltme kabul edilirse düz oyuncu ölçütü 1000 koşuda ve üç noktada da (1, 2 ve 3 oturum) aranır.
 - [ ] İlk oturumun raporundan sonra: ağırlıklar (her alt puanın tepesine bakarak) ve 10 denemelik ısınmanın sens değişimine yetip yetmediği (flick'in ilk ve son üçte biri). (10 Aralık 2026: ağırlıklar üç oturumdan sonraya kaldı. Isınma: blokların ilk 12 flick'i son 12'sinden yavaş değil; 10 deneme yetiyor.)
-- [ ] Eğilim doğrusal değilse aradaki bloklar S0'a göre kayırılır. Eğilimin biçimi (doğrusal, logaritmik, hızlı doyan) ve oturum ortasına üçüncü bir S0 bloğu simülasyonda denendi (`npm run simulate:trend`); sonuç `FAZ4_RAPOR.md`'de. Protokol değişmedi; karar bende.
+- [ ] Eğilim doğrusal değilse aradaki bloklar S0'a göre kayırılır. Eğilimin biçimi (doğrusal, logaritmik, hızlı doyan) ve oturum ortasına üçüncü bir S0 bloğu simülasyonda denendi (`npm run simulate:trend`); sonuç `FAZ4_RAPOR.md`'de. Karar (10 Aralık 2026): oturum 7 blok (S0, iki komşu, S0, iki kapanış değeri, S0) ve modelde oturuma özel eğri eğilim terimi; planlama düzeltmesi yok (Bölüm 13).
+- [ ] Altı blokluk eski oturumun, üç S0'lı oturumlarla aynı havuzda nasıl uydurulacağı simülasyonda sınanır (karışık yol: ilk oturum 6 blok, sonrakiler 7). Üç seçenek: eski oturum doğrusal eğilimle; havuzda üç S0'lı en az bir oturum varken eski oturuma da eğri terim; eski oturumu hesaptan çıkarmak. Simülasyon bağımsız denetimle aynı yönü gösterirse ikincisi uygulanır; göstermezse uygulanmaz, sayılar bana getirilir. O zamana kadar eski oturum doğrusal eğilimle uydurulur.
 
 **Faz 5 — Sonuç ve geçmiş**
 
@@ -429,7 +458,7 @@ Bu puan hız ile isabeti tek sayıda birleştirir: hızlı ama dağınık atış
 - [ ] Geçmiş, oturum birleştirme, dışa ve içe aktarma.
 - [ ] CS2 doğrulama günlüğü.
 - [ ] Sonuç ekranında her alt puanın eğrisi ayrı görünür (karar: 10 Aralık 2026).
-- [ ] (10 Aralık 2026: yazıldı, birim testleri ve uçtan uca test (128 kontrol) geçiyor. Bu fazdaki seçimler ve Bölüm 12'deki "Bloklar başka hiçbir yolla silinmez" cümlesiyle çelişen oturum silme `FAZ5_RAPOR.md`'de; onayım bekleniyor.)
+- [ ] (10 Aralık 2026: yazıldı; birim testleri ve uçtan uca test geçiyor. Bu fazdaki 23 seçimi onayladım; Bölüm 12 ve 14'e işlendi. Oturum silme kaldı ve Bölüm 12'deki cümle düzeltildi; alt puan grafikleri ortak ölçekte kaldı.)
 
 **Faz 6 — Son işler**
 

@@ -9,18 +9,46 @@
  * The scenarios of the second part take minutes and only inform the report. They run with
  *   npx vitest run --mode simulation src/search/simulation.test.ts --silent=false
  * and those of the third part (how the trend within a session is shaped, and a third block at
- * the current sensitivity) with --mode trend.
+ * the current sensitivity) with --mode trend-linear, trend-log, trend-saturating and trend-size.
+ *
+ * The studies of 10 December 2026, each mode a process of its own so that they can run side by side:
+ *   mixed-linear, mixed-saturating   a first session of six blocks followed by sessions of seven
+ *   widen-off, widen-on              the bootstrap moved apart by the scatter of the blocks around the curve
+ *   flat-base, flat-fixed, …         why the flat player is told to change more often after three sessions
  */
 import { describe, expect, it } from 'vitest';
-import { SIMULATION } from '../config';
+import { SEARCH, SIMULATION } from '../config';
 import { Rng } from '../tasks/rng';
 import { quantile } from './estimate';
-import { DEFAULT_PLAYER, logPerformance, runProtocol, trendProgress, type PlayerModel, type RunOptions, type TrendShape } from './simulate';
+import type { Hardware } from './protocol';
+import { DEFAULT_PLAYER, logPerformance, runProtocol, trendProgress, type PlayerModel, type RunOptions, type SessionLayout, type TrendShape } from './simulate';
 
 const HARDWARE = { dpi: SIMULATION.DPI, mYaw: SIMULATION.M_YAW };
 const SESSIONS = 3;
 /** Seeds 1000 … 1199: chosen before any result was seen and never changed. */
 const FIRST_SEED = 1000;
+
+/** One answer, for the studies that ask why it came out as it did. */
+interface Detail {
+  verdict: string;
+  /** ln(T / S0), and whether T is an end of the tested range instead of a peak; null without a curve. */
+  offset: number | null;
+  edge: boolean;
+  /** The gain at T against S0 and the lower end of its interval. */
+  gain: number | null;
+  gainLow: number | null;
+  /** ln(highest / lowest sensitivity tested). */
+  width: number | null;
+  /** The factor of EstimateOptions.inflate, when it was asked for. */
+  inflation: number | null;
+}
+
+/** What the protocol is played with; the defaults are SIMULATION's. */
+interface Setup {
+  sessions?: number;
+  s0?: number;
+  hardware?: Hardware;
+}
 
 interface Outcome {
   /** ln(T / optimum) per run: how far the answer was from the truth. */
@@ -32,19 +60,38 @@ interface Outcome {
   reported: number;
   covered: number;
   medianHalfWidth: number;
+  details: Detail[];
 }
 
 const ascending = (values: number[]): number[] => values.slice().sort((a, b) => a - b);
 
 /** The protocol played `runs` times; one outcome per number of sessions played. */
-function simulate(model: (pick: Rng) => PlayerModel, runs: number = SIMULATION.RUNS, firstSeed = FIRST_SEED, options: RunOptions = {}): Outcome[] {
-  const outcomes = Array.from({ length: SESSIONS }, () => ({ errors: [] as number[], verdicts: {} as Record<string, number>, reported: 0, covered: 0, halves: [] as number[] }));
+function simulate(model: (pick: Rng) => PlayerModel, runs: number = SIMULATION.RUNS, firstSeed = FIRST_SEED, options: RunOptions = {}, setup: Setup = {}): Outcome[] {
+  const sessions = setup.sessions ?? SESSIONS;
+  const s0 = setup.s0 ?? SIMULATION.S0;
+  const outcomes = Array.from({ length: sessions }, () => ({
+    errors: [] as number[],
+    verdicts: {} as Record<string, number>,
+    reported: 0,
+    covered: 0,
+    halves: [] as number[],
+    details: [] as Detail[],
+  }));
   const pick = new Rng(99);
   for (let run = 0; run < runs; run++) {
     const player = model(pick);
-    runProtocol(player, SIMULATION.S0, HARDWARE, SESSIONS, firstSeed + run, options).estimates.forEach((result, k) => {
+    runProtocol(player, s0, setup.hardware ?? HARDWARE, sessions, firstSeed + run, options).estimates.forEach((result, k) => {
       const outcome = outcomes[k]!;
       outcome.verdicts[result.verdict] = (outcome.verdicts[result.verdict] ?? 0) + 1;
+      outcome.details.push({
+        verdict: result.verdict,
+        offset: result.target ? Math.log(result.target.sens / s0) : null,
+        edge: result.target !== null && result.target.kind !== 'peak',
+        gain: result.gain?.value ?? null,
+        gainLow: result.gain?.interval[0] ?? null,
+        width: result.tested ? Math.log(result.tested[1] / result.tested[0]) : null,
+        inflation: result.bootstrap?.inflation ?? null,
+      });
       if (result.target) outcome.errors.push(Math.log(result.target.sens / player.optimum));
       if (result.peak) {
         outcome.reported++;
@@ -53,9 +100,9 @@ function simulate(model: (pick: Rng) => PlayerModel, runs: number = SIMULATION.R
       }
     });
   }
-  return outcomes.map(({ errors, verdicts, reported, covered, halves }) => {
+  return outcomes.map(({ errors, verdicts, reported, covered, halves, details }) => {
     const sorted = ascending(errors);
-    return { errors, spread: (quantile(sorted, 0.84) - quantile(sorted, 0.16)) / 2, verdicts, reported, covered, medianHalfWidth: quantile(ascending(halves), 0.5) };
+    return { errors, spread: (quantile(sorted, 0.84) - quantile(sorted, 0.16)) / 2, verdicts, reported, covered, medianHalfWidth: quantile(ascending(halves), 0.5), details };
   });
 }
 
@@ -73,9 +120,9 @@ function print(name: string, outcomes: Outcome[]): void {
 }
 
 /** A player whose best sensitivity lies within a quarter (in ln) of the current one, anywhere in that span. */
-const nearby = (extra: Partial<PlayerModel> = {}) => (pick: Rng): PlayerModel => ({
+const nearby = (extra: Partial<PlayerModel> = {}, s0: number = SIMULATION.S0) => (pick: Rng): PlayerModel => ({
   ...DEFAULT_PLAYER,
-  optimum: SIMULATION.S0 * Math.exp(pick.uniform(-0.25, 0.25)),
+  optimum: s0 * Math.exp(pick.uniform(-0.25, 0.25)),
   ...extra,
 });
 const fixed = (optimum: number, extra: Partial<PlayerModel> = {}) => (): PlayerModel => ({ ...DEFAULT_PLAYER, optimum, ...extra });
@@ -192,12 +239,12 @@ const studyShape = (['linear', 'log', 'saturating'] as const).find((shape) => im
 describe.runIf(studyShape !== null)('simulation: the shape of the trend and a third block at S0', () => {
   const trendShape: TrendShape = studyShape ?? 'linear';
   const variants: Array<[string, RunOptions]> = [
-    ['six blocks (the protocol now)', {}],
-    ['six blocks, first three compared with the trend taken out', { planningTrend: SIMULATION.TREND_LOG_MEAN }],
-    ['seven blocks, S0 in the middle too', { layout: 'middle-s0' }],
-    ['seven blocks, S0 in the middle too, curved trend in the fit', { layout: 'middle-s0', estimate: { trendTerms: 2 } }],
-    ['seven blocks, S0 in the middle too, curved trend in the fit, trend taken out in planning', { layout: 'middle-s0', estimate: { trendTerms: 2 }, planningTrend: SIMULATION.TREND_LOG_MEAN }],
-    ['six blocks, S0 in place of the fifth block', { layout: 'middle-s0-six' }],
+    ['six blocks (the protocol until 10 December 2026)', { layout: 'six' }],
+    ['six blocks, first three compared with the trend taken out', { layout: 'six', planningTrend: SIMULATION.TREND_LOG_MEAN }],
+    ['seven blocks, S0 in the middle too, straight trend in the fit', { estimate: { trend: 'straight' } }],
+    ['seven blocks, S0 in the middle too, curved trend in the fit (the protocol now)', {}],
+    ['seven blocks, S0 in the middle too, curved trend in the fit, trend taken out in planning', { planningTrend: SIMULATION.TREND_LOG_MEAN }],
+    ['six blocks, S0 in place of the fifth block, straight trend in the fit', { layout: 'six-middle-s0', estimate: { trend: 'straight' } }],
   ];
 
   it('compares them for a flat player, a player with a nearby peak and peaks 60% away', () => {
@@ -218,4 +265,140 @@ describe.runIf(import.meta.env.MODE === 'trend-size')('simulation: the size of a
       print(`straight trend of ${pct(trendLogMean)} per block, taken out in planning | flat player, 1000 runs`, simulate(fixed(SIMULATION.S0, { curvature: 0, trendLogMean }), 1000, FIRST_SEED, { planningTrend: trendLogMean }));
     }
   }, 7200000);
+});
+
+// --- The studies of 10 December 2026 ----------------------------------------------------------------
+
+/** Runs per scenario in these studies: 2000 where a share of verdicts is compared, 1000 elsewhere. */
+const VERDICT_RUNS = 2000;
+const STUDY_RUNS = 1000;
+const MODE: string = import.meta.env.MODE;
+
+/** The factor the bootstrap was widened by, when it was. */
+function printInflation(outcomes: Outcome[]): void {
+  outcomes.forEach((o, k) => {
+    const factors = ascending(o.details.flatMap((d) => (d.inflation === null ? [] : [d.inflation])));
+    if (factors.length === 0) return;
+    const mean = factors.reduce((sum, value) => sum + value, 0) / factors.length;
+    const above = factors.filter((value) => value > 1).length;
+    console.log(`   ${k + 1} session(s): factor above one in ${pct(above / factors.length)}, median ${quantile(factors, 0.5).toFixed(3)}, mean ${mean.toFixed(3)}, 90th percentile ${quantile(factors, 0.9).toFixed(3)}`);
+  });
+}
+
+/** `--mode mixed-linear`, `mixed-saturating`. */
+const mixedShape = (['linear', 'saturating'] as const).find((shape) => MODE === `mixed-${shape}`) ?? null;
+
+describe.runIf(mixedShape !== null)('simulation: a first session of six blocks followed by sessions of seven', () => {
+  const trendShape: TrendShape = mixedShape ?? 'linear';
+  const layout = (index: number): SessionLayout => (index === 0 ? 'six' : 'seven');
+  const choices: Array<[string, RunOptions]> = [
+    ['the old session with a straight trend', { layout }],
+    ['the old session with a curved trend once a session with three blocks at S0 is in the pool', { layout, estimate: { trend: 'pooled' } }],
+    ['the old session left out of the calculation', { layout, dropFirst: true }],
+  ];
+  /** The setting of the audit: the hardware and the sensitivity of the first real session. */
+  const real: Setup = { sessions: 4, s0: 0.45, hardware: { dpi: 1600, mYaw: SIMULATION.M_YAW } };
+
+  it('compares three ways of reading the old session, after two, three and four sessions in all', () => {
+    for (const [name, options] of choices) {
+      const label = `mixed, trend ${trendShape}, 1600 DPI and S0 0.45 | ${name}`;
+      print(`${label} | flat player, ${VERDICT_RUNS} runs`, simulate(fixed(0.45, { curvature: 0, trendShape }), VERDICT_RUNS, FIRST_SEED, options, real));
+      print(`${label} | peak within ±25% of S0, ${STUDY_RUNS} runs`, simulate(nearby({ trendShape }, 0.45), STUDY_RUNS, FIRST_SEED, options, real));
+      print(`${label} | peak at S0 × 1.6, ${STUDY_RUNS} runs`, simulate(fixed(0.45 * 1.6, { trendShape }), STUDY_RUNS, FIRST_SEED, options, real));
+      print(`${label} | peak at S0 ÷ 1.6, ${STUDY_RUNS} runs`, simulate(fixed(0.45 / 1.6, { trendShape }), STUDY_RUNS, FIRST_SEED, options, real));
+    }
+    // The same path with the player of the other simulations, to see whether the hardware matters.
+    for (const [name, options] of choices) {
+      print(
+        `mixed, trend ${trendShape}, 800 DPI and S0 1.25 | ${name} | flat player, ${VERDICT_RUNS} runs`,
+        simulate(fixed(SIMULATION.S0, { curvature: 0, trendShape }), VERDICT_RUNS, FIRST_SEED, options, { sessions: 4 }),
+      );
+    }
+  }, 14400000);
+});
+
+/** `--mode widen-off`, `widen-on`: the same scenarios without and with EstimateOptions.inflate. */
+const widen = MODE === 'widen-on' ? true : MODE === 'widen-off' ? false : null;
+
+describe.runIf(widen !== null)('simulation: the bootstrap moved apart by the scatter of the blocks around the curve', () => {
+  const options: RunOptions = widen ? { estimate: { inflate: true } } : {};
+  const label = widen ? 'widened' : 'not widened';
+  const run = (name: string, model: (pick: Rng) => PlayerModel): void => {
+    const outcomes = simulate(model, STUDY_RUNS, FIRST_SEED, options);
+    print(`${label} | ${name}, ${STUDY_RUNS} runs`, outcomes);
+    printInflation(outcomes);
+  };
+
+  it('reports the four expectations over 1000 runs', () => {
+    run('peak within ±25% of S0', nearby());
+    run('flat player', fixed(SIMULATION.S0, { curvature: 0 }));
+    run('flat player, block scatter 5%', fixed(SIMULATION.S0, { curvature: 0, blockLogSd: 0.05 }));
+    run('flat player, no block scatter', fixed(SIMULATION.S0, { curvature: 0, blockLogSd: 0 }));
+    run('peak at S0 × 3', fixed(SIMULATION.S0 * 3));
+    run('peak at S0 ÷ 3', fixed(SIMULATION.S0 / 3));
+    run('peak at S0 × 1.6', fixed(SIMULATION.S0 * 1.6));
+    run('peak at S0 ÷ 1.6', fixed(SIMULATION.S0 / 1.6));
+  }, 14400000);
+});
+
+/** `--mode flat-…`: the flat player under one change each, to see what makes "keep" rarer with more sessions. */
+const FLAT_STUDIES: Record<string, { name: string; player?: Partial<PlayerModel>; options?: RunOptions; setup?: Setup }> = {
+  'flat-base': { name: 'the protocol as it is' },
+  'flat-fixed': { name: 'every session planned like the first, around S0', options: { fixedPlan: true } },
+  'flat-noscatter': { name: 'no scatter that moves a whole block', player: { blockLogSd: 0 } },
+  'flat-fixed-noscatter': { name: 'every session planned like the first and no block scatter', player: { blockLogSd: 0 }, options: { fixedPlan: true } },
+  'flat-notrend': { name: 'no trend within a session', player: { trendLogMean: 0, trendLogSd: 0 } },
+  'flat-audit': { name: '1600 DPI and S0 0.45, the setting of the audit', setup: { s0: 0.45, hardware: { dpi: 1600, mYaw: SIMULATION.M_YAW } } },
+  'flat-five': { name: 'the protocol as it is, five sessions', setup: { sessions: 5 } },
+};
+
+/** The widest a first session can test: S0 ÷ 1.35 … S0 × 1.82, and its narrowest: S0 ÷ 1.35 … S0 × 1.35. */
+const FIRST_WIDE = Math.log(1.35 * 1.82);
+const FIRST_NARROW = Math.log(1.35 * 1.35);
+
+function breakdown(name: string, outcomes: Outcome[]): void {
+  console.log(`== ${name}`);
+  const median = (values: number[]): number => quantile(ascending(values), 0.5);
+  outcomes.forEach((o, k) => {
+    const all = o.details;
+    const n = all.length;
+    const part = (test: (d: Detail) => boolean, of: Detail[] = all): string => (of.length === 0 ? '—' : pct(of.filter(test).length / of.length));
+    const moved = all.filter((d) => d.verdict !== 'keep' && d.verdict !== 'insufficient');
+    const widths = ascending(all.flatMap((d) => (d.width === null ? [] : [d.width])));
+    const times = (width: number): string => `×${Math.exp(width).toFixed(2)}`;
+    console.log(
+      `   ${k + 1} session(s), ${n} runs: keep ${part((d) => d.verdict === 'keep')}, change ${part((d) => d.verdict === 'change')}, extend-up ${part((d) => d.verdict === 'extend-up')}, extend-down ${part((d) => d.verdict === 'extend-down')}`,
+    );
+    console.log(
+      `      the two rules: gain at least ${pct(SEARCH.MIN_GAIN)} in ${part((d) => d.gain !== null && d.gain >= SEARCH.MIN_GAIN)}, interval of the gain above zero in ${part((d) => d.gainLow !== null && d.gainLow > 0)}, median gain at T ${pct(median(all.flatMap((d) => (d.gain === null ? [] : [d.gain]))))}`,
+    );
+    console.log(`      tested range, highest over lowest: median ${times(quantile(widths, 0.5))}, 10%–90% ${times(quantile(widths, 0.1))}–${times(quantile(widths, 0.9))}`);
+    const groups: Array<[string, (d: Detail) => boolean]> = [
+      [`up to ${times(FIRST_NARROW)}`, (d) => d.width !== null && d.width <= FIRST_NARROW + 0.05],
+      [`up to ${times(FIRST_WIDE)}`, (d) => d.width !== null && d.width > FIRST_NARROW + 0.05 && d.width <= FIRST_WIDE + 0.05],
+      [`wider`, (d) => d.width !== null && d.width > FIRST_WIDE + 0.05],
+    ];
+    console.log(
+      `      keep by tested range: ${groups
+        .map(([title, test]) => {
+          const of = all.filter(test);
+          return `${title}: ${part((d) => d.verdict === 'keep', of)} of ${of.length}`;
+        })
+        .join('; ')}`,
+    );
+    const far = Math.log(1.82) + 0.01;
+    console.log(
+      `      not keep (${moved.length}): T at median ${pct(Math.exp(median(moved.map((d) => Math.abs(d.offset ?? 0)))) - 1)} from S0, beyond S0 × 1.82 or ÷ 1.82 in ${part((d) => Math.abs(d.offset ?? 0) > far, moved)}, above S0 in ${part((d) => (d.offset ?? 0) > 0, moved)}, median gain ${pct(median(moved.map((d) => d.gain ?? 0)))}`,
+    );
+  });
+}
+
+const flatStudy = FLAT_STUDIES[MODE] ?? null;
+
+describe.runIf(flatStudy !== null)('simulation: the flat player and the number of sessions', () => {
+  it('breaks the verdicts down', () => {
+    const study = flatStudy!;
+    const s0 = study.setup?.s0 ?? SIMULATION.S0;
+    breakdown(`flat player | ${study.name} | ${VERDICT_RUNS} runs`, simulate(fixed(s0, { curvature: 0, ...study.player }), VERDICT_RUNS, FIRST_SEED, study.options ?? {}, study.setup ?? {}));
+  }, 14400000);
 });

@@ -48,7 +48,7 @@ describe('the day of a session', () => {
 describe('the blocks of a session', () => {
   it('are picked out of the profile’s blocks and put in the order they were played', () => {
     const mixed = [...cut().blocks, ...whole().blocks.slice().reverse()];
-    expect(blocksOf(whole().session, mixed).map((block) => block.id)).toEqual(['s1-b0', 's1-b1', 's1-b2', 's1-b3', 's1-b4', 's1-b5']);
+    expect(blocksOf(whole().session, mixed).map((block) => block.id)).toEqual(['s1-b0', 's1-b1', 's1-b2', 's1-b3', 's1-b4', 's1-b5', 's1-b6']);
     expect(blocksOf(cut().session, mixed).map((block) => block.id)).toEqual(['s2-b0', 's2-b1']);
     expect(blocksOf({ id: 'nobody' }, mixed)).toEqual([]);
   });
@@ -61,8 +61,14 @@ describe('the input of the estimate', () => {
     expect(inputs.map((input) => input.id)).toEqual(['s1', 's2']);
     expect(inputs[0]!.s0).toBe(TEST_S0);
     expect(inputs[0]!.day).toBe(localDay('2026-12-10T18:15:00.000Z'));
-    expect(inputs[0]!.blocks.map((block) => block.order)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(inputs[0]!.blocks.map((block) => block.order)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(inputs[0]!.blocks.map((block) => block.sensitivity)).toEqual(whole().session.planned);
+    // The session says how many blocks it was planned with; one recorded before 10 December 2026 had six.
+    expect(inputs.map((input) => input.plannedBlocks)).toEqual([7, 7]);
+    const older = { ...whole().session, search: { ...whole().session.search, BLOCKS_PER_SESSION: 6 } };
+    expect(sessionInputs([older], blocks)[0]!.plannedBlocks).toBe(6);
+    const { BLOCKS_PER_SESSION: _dropped, ...unnamed } = whole().session.search;
+    expect(sessionInputs([{ ...whole().session, search: unnamed }], blocks)[0]!.plannedBlocks).toBe(6);
     expect(inputs[0]!.blocks[0]!.units.flick).toHaveLength(36);
     expect(inputs[0]!.blocks[0]!.units.turn).toHaveLength(6);
     // The block that was broken off is not scored; the one before it is.
@@ -73,7 +79,10 @@ describe('the input of the estimate', () => {
   it('gives the same answer as the session itself computed while it ran', () => {
     // The scores the running session chose its last blocks by come from the same units.
     const { points } = result();
-    expect(points.filter((point) => point.used)).toHaveLength(6);
+    expect(points.filter((point) => point.used)).toHaveLength(7);
+    // S0 was played three times: the trend of the session is fitted with its curvature.
+    expect(result().fit!.sessions[0]).toMatchObject({ centre: 3, q: expect.any(Number) });
+    expect(result().fit!.parameters).toBe(5);
     expect(result().sessions).toBe(1);
     expect(result().current).toBe(TEST_S0);
   });
@@ -123,7 +132,7 @@ describe('a session left out of the calculation', () => {
 describe('the rows of the result table', () => {
   it('show every block with its sensitivity, its scores and what they were computed from', () => {
     const rows = blockRows(whole().session, whole().blocks, result());
-    expect(rows.map((row) => row.order)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(rows.map((row) => row.order)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(rows.map((row) => row.sensitivity)).toEqual(whole().session.planned);
     for (const row of rows) {
       expect(row.cmPer360).toBeCloseTo(cmPer360(800, row.sensitivity, 0.022), 12);
@@ -195,13 +204,13 @@ describe('the session report', () => {
       generatedAt: string;
       hardware: unknown;
       constants: { weights: unknown; minGain: number };
-      sessions: Array<{ id: string; status: string; s0: number; planned: number[]; day: string; blocks: Array<Record<string, unknown>> }>;
+      sessions: Array<{ id: string; status: string; s0: number; planned: number[]; plannedBlocks: number; day: string; blocks: Array<Record<string, unknown>> }>;
       estimate: Record<string, unknown>;
     };
     expect(report).toMatchObject({ tool: 'cs2-sens-bulucu', reportKind: 'session', reportFormat: SESSION_REPORT_FORMAT, generatedAt: '2026-12-10T19:00:00.000Z', hardware: HARDWARE });
     expect(report.constants).toMatchObject({ weights: { flick: 0.7, tracking: 0.2, turn: 0.1 }, minGain: 0.03 });
     expect(report.sessions.map((s) => [s.id, s.status, s.blocks.length])).toEqual([
-      ['s1', 'completed', 6],
+      ['s1', 'completed', 7],
       ['s2', 'aborted', 2],
     ]);
     expect(report.sessions[0]!.planned).toEqual(session.planned);
@@ -209,8 +218,10 @@ describe('the session report', () => {
     expect(report.sessions[0]!.blocks[0]!['diagnostics']).toMatchObject({ trials: 36 });
     expect(report.sessions[0]!.blocks[1]!['diagnostics']).toBeNull();
     expect(report.sessions[1]!.blocks[1]).toMatchObject({ scorable: false, scores: null });
-    expect(report.estimate).toMatchObject({ verdict: 'extend-up', sessions: 1, current: TEST_S0, recommended: null, fittedBlocks: 6 });
-    expect(report.estimate['fit']).toMatchObject({ parameters: 4 });
+    expect(report.estimate).toMatchObject({ verdict: 'extend-up', sessions: 1, current: TEST_S0, recommended: null, fittedBlocks: 7 });
+    // Level, slope and curvature of the session's trend, and the two of the shape.
+    expect(report.estimate['fit']).toMatchObject({ parameters: 5 });
+    expect(report.sessions.map((s) => s.plannedBlocks)).toEqual([7, 7]);
     expect(report.estimate['checks']).toMatchObject({ totalTimeAgrees: true, noisyShare: 0 });
     expect(report.estimate['notes']).toMatchObject({ mousepad: false });
     // A summary to paste, not the raw data.

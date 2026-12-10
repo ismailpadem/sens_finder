@@ -65,14 +65,16 @@ const flickSet = (block: BlockResult): string[] =>
     .sort();
 
 describe('a first session', () => {
-  it('plays six blocks: S0, its two neighbours, two chosen from those three, and S0 again', () => {
+  it('plays seven blocks: S0, its two neighbours, S0, two values chosen from the first three blocks, and S0 again', () => {
     const { result, kept, step } = session();
     expect(step.complete).toBe(true);
     expect(result.status).toBe('completed');
     expect(result.blocks).toHaveLength(SEARCH.BLOCKS_PER_SESSION);
-    expect(result.planned).toHaveLength(6);
+    expect(SEARCH.BLOCKS_PER_SESSION).toBe(7);
+    expect(result.planned).toHaveLength(7);
     expect(result.planned[0]).toBe(S0);
-    expect(result.planned[5]).toBe(S0);
+    expect(result.planned[3]).toBe(S0);
+    expect(result.planned[6]).toBe(S0);
     expect(result.planned.slice(1, 3).sort()).toEqual([0.926, 1.688]);
     // No value twice, except S0.
     expect(new Set(result.planned).size).toBe(5);
@@ -86,24 +88,26 @@ describe('a first session', () => {
     expect(kept).toEqual(result.blocks);
   });
 
-  it('chooses blocks 4 and 5 from the scores of the first three', () => {
+  it('chooses blocks 5 and 6 from the scores of the first three', () => {
     const { result } = session();
     const scores = compositeScores(result.blocks.slice(0, 3).map((block) => liveScores(block.result)));
     expect(scores.every((score) => score !== null)).toBe(true);
     // The same two values, whichever of them was played first.
     const expected = planClosing(S0, null, result.planned.slice(0, 3), scores, HARDWARE, new Rng(1));
-    expect(result.planned.slice(3, 5).sort()).toEqual(expected.slice(0, 2).sort());
-    expect(result.planned[5]).toBe(S0);
+    expect(result.planned.slice(4, 6).sort()).toEqual(expected.slice(1, 3).sort());
+    expect(result.planned.slice(3)).toHaveLength(4);
+    expect(new Set(result.planned.slice(4, 6)).size).toBe(2);
   });
 
-  it('plays blocks 4 and 5 in an order that the seed decides', () => {
+  it('plays blocks 5 and 6 in an order that the seed decides', () => {
     const scores = [1.05, 1, 0.95];
     const first = new Set<number>();
     for (let seed = 0; seed < 40; seed++) {
       const step = new SessionStep({ seed, s0: S0, target: null, hardware: HARDWARE, resolution: 'event' });
       const opening = step.plan;
       const closing = planClosing(S0, null, opening, scores, HARDWARE, streamFor(seed, 'session-order-closing'));
-      first.add(closing[0]!);
+      expect(closing[0]).toBe(S0);
+      first.add(closing[1]!);
     }
     expect(first.size).toBe(2);
   });
@@ -156,8 +160,8 @@ describe('a first session', () => {
     const { result, huds } = session();
     const texts = new Set<string>();
     for (const hud of huds) for (const text of [hud.title, hud.progress, hud.hint, ...hud.lines]) texts.add(text);
-    for (let order = 1; order <= 6; order++) {
-      expect([...texts].some((text) => text.includes(`Blok ${order} / 6`))).toBe(true);
+    for (let order = 1; order <= 7; order++) {
+      expect([...texts].some((text) => text.includes(`Blok ${order} / 7`))).toBe(true);
     }
     const all = [...texts].join('\n');
     for (const sens of result.planned) expect(all).not.toContain(String(sens));
@@ -165,7 +169,7 @@ describe('a first session', () => {
     // While a trial runs there is one line at the edge; it carries the block number too.
     const edge = huds.filter((hud) => hud.layout === 'edge');
     expect(edge.length).toBeGreaterThan(1000);
-    expect(edge.every((hud) => /^Blok [1-6] \/ 6/.test(hud.progress))).toBe(true);
+    expect(edge.every((hud) => /^Blok [1-7] \/ 7/.test(hud.progress))).toBe(true);
     expect([...texts].some((text) => text.includes('Esc: oturumu bırak'))).toBe(true);
     expect(all).not.toContain('bloğu bırak');
   });
@@ -180,7 +184,7 @@ describe('the rest between two blocks', () => {
   it('counts down 25 seconds and then opens the next block by itself', () => {
     const { step, sim, kept } = atRest();
     expect(kept).toHaveLength(1);
-    expect(step.hud()).toMatchObject({ layout: 'center', title: 'Mola', progress: 'Blok 1 / 6 bitti' });
+    expect(step.hud()).toMatchObject({ layout: 'center', title: 'Mola', progress: 'Blok 1 / 7 bitti' });
     expect(step.hud().lines[1]).toBe('Sıradaki blok 25 saniye sonra açılır.');
     expect(step.scene().targets).toHaveLength(0);
     sim.run(10000);
@@ -190,7 +194,7 @@ describe('the rest between two blocks', () => {
     sim.run(16);
     // The warm-up card of the second block: it waits for a click, so the rest can be as long as the user likes.
     expect(step.hud()).toMatchObject({ layout: 'center', title: 'A. Isınma' });
-    expect(step.hud().progress).toContain('Blok 2 / 6');
+    expect(step.hud().progress).toContain('Blok 2 / 7');
     sim.run(5000);
     expect(step.hud().title).toBe('A. Isınma');
   });
@@ -282,12 +286,14 @@ describe('a later session', () => {
     expect(result.target).toBe(1.6);
     expect(result.planned[0]).toBe(S0);
     expect(result.planned.slice(1, 3).sort()).toEqual([1.185, 2.16]);
+    expect(result.planned[3]).toBe(S0);
     // T and the middle, in either order.
-    const closing = result.planned.slice(3, 5);
+    const closing = result.planned.slice(4, 6);
     expect(closing).toContain(1.6);
     const middle = closing.find((v) => v !== 1.6);
     expect([Math.sqrt(1.6 * 2.16), Math.sqrt(1.6 * 1.185)].map((v) => Math.round(v * 1000) / 1000)).toContain(middle);
-    expect(result.planned[5]).toBe(S0);
+    expect(result.planned[6]).toBe(S0);
+    expect(result.planned).toHaveLength(7);
     expect(sim.core.aim.yawDeg).toBeDefined();
   });
 

@@ -1036,7 +1036,7 @@ try {
     check('the page says which file was written', exportedName !== null && exportNote.includes(exportedName), exportNote);
   }
 
-  // A search session (spec section 13): six blocks, each at a sensitivity the stage never names.
+  // A search session (spec section 13): seven blocks, each at a sensitivity the stage never names.
   // A failure in here is reported and the run goes on with the checks that follow.
   let sessionBlocks = 0;
   try {
@@ -1056,7 +1056,7 @@ try {
     await waitIdle(8000);
     await sleep(2500);
     const blockCards = 'A. Isınma | B. Flick | C. Takip | C. Takip | C. Takip | D. Geniş dönüş';
-    check('the session runs six blocks with a rest between them', sessionStats.cards.join(' | ') === Array(6).fill(blockCards).join(' | Mola | '), sessionStats.cards.join(' | '));
+    check('the session runs seven blocks with a rest between them', sessionStats.cards.join(' | ') === Array(7).fill(blockCards).join(' | Mola | '), sessionStats.cards.join(' | '));
     view = await sessionView();
     stored = await storedBlocks();
     const played = stored.sessions[0] ?? null;
@@ -1064,15 +1064,16 @@ try {
     sessionBlocks = own.length;
     const round3 = (v) => Math.round(v * 1000) / 1000;
     check(
-      'the session is completed: S0 first and last, its two neighbours second and third, no other value twice',
+      'the session is completed: S0 first, in the middle and last, its two neighbours second and third, no other value twice',
       view.session !== null &&
         view.session.status === 'completed' &&
-        view.session.rows.length === 6 &&
+        view.session.rows.length === 7 &&
         played !== null &&
         played.status === 'completed' &&
-        played.planned.length === 6 &&
+        played.planned.length === 7 &&
         played.planned[0] === SENS &&
-        played.planned[5] === SENS &&
+        played.planned[3] === SENS &&
+        played.planned[6] === SENS &&
         JSON.stringify(played.planned.slice(1, 3).sort((a, b) => a - b)) === JSON.stringify([round3(SENS / 1.35), round3(SENS * 1.35)]) &&
         new Set(played.planned).size === 5,
       JSON.stringify(played?.planned),
@@ -1089,7 +1090,7 @@ try {
       played !== null &&
         !/sens|çarpan|cm\/360/i.test(said) &&
         hidden.every((v) => !said.includes(v)) &&
-        [1, 2, 3, 4, 5, 6].every((k) => said.includes(`Blok ${k} / 6`)) &&
+        [1, 2, 3, 4, 5, 6, 7].every((k) => said.includes(`Blok ${k} / 7`)) &&
         sessionStats.edgeShapes.length > 0 &&
         sessionStats.edgeShapes.every((shape) => shape.includes('Blok # / #')),
       sessionStats.edgeShapes.slice(0, 4).join(' | '),
@@ -1098,11 +1099,11 @@ try {
     check(
       'every block of the session is stored under it with its own mouse events; only the first one checks the timestamps',
       played !== null &&
-        own.length === 6 &&
+        own.length === 7 &&
         played.blockIds.join() === own.map((b) => b.id).join() &&
         own.every((b, i) => b.sessionId === played.id && b.sensitivity === played.planned[i] && b.status === 'completed' && b.flick >= 36 && b.test === true && b.format === 3 && b.timestampCheck === (i === 0)) &&
-        stored.blocks.length === 9 &&
-        stored.events.length === 9 &&
+        stored.blocks.length === 10 &&
+        stored.events.length === 10 &&
         played.test === true &&
         played.target === null,
       JSON.stringify(own.map((b) => [b.sessionOrder, b.sensitivity, b.status, b.eventCount])),
@@ -1117,7 +1118,7 @@ try {
     check(
       'the session card shows the scores of every block and warns that one session can be off',
       // The heading of the second table is drawn in capitals, so the table is looked for, not its heading.
-      view.session !== null && view.session.relativeRows === 6 && (await cardText('Sonuç')).includes(unscored === 0 ? 'Tek oturumun sonucu' : 'Tarayıcı testi'),
+      view.session !== null && view.session.relativeRows === 7 && (await cardText('Sonuç')).includes(unscored === 0 ? 'Tek oturumun sonucu' : 'Tarayıcı testi'),
       `${view.session?.relativeRows} rows relative to the session mean | ${(view.session?.rows[0]?.text ?? '').slice(0, 120)}`,
     );
     await shot('session-result');
@@ -1127,8 +1128,16 @@ try {
     const sessionReport = JSON.parse(await evaluate('navigator.clipboard.readText()'));
     check(
       'the session report is JSON with one row per block and the answer',
-      sessionReport.reportKind === 'session' && sessionReport.sessions.length === 1 && sessionReport.sessions[0].blocks.length === 6 && sessionReport.estimate.verdict === view.verdict && sessionReport.sessions[0].blocks.every((b) => b.diagnostics !== null),
+      sessionReport.reportKind === 'session' && sessionReport.sessions.length === 1 && sessionReport.sessions[0].blocks.length === 7 && sessionReport.sessions[0].plannedBlocks === 7 && sessionReport.estimate.verdict === view.verdict && sessionReport.sessions[0].blocks.every((b) => b.diagnostics !== null),
       `${sessionReport.sessions?.[0]?.blocks?.length} blocks, verdict ${sessionReport.estimate?.verdict}`,
+    );
+    // S0 was played three times: with all of them scored the trend of the session is fitted with its curvature.
+    const trendFit = sessionReport.estimate?.fit?.sessions?.[0] ?? null;
+    const s0Scored = sessionReport.sessions[0].blocks.filter((b) => b.sensitivity === SENS && b.used).length;
+    check(
+      'a session with three scored blocks at S0 is fitted with a curved trend around its middle block',
+      s0Scored === 3 ? trendFit !== null && typeof trendFit.q === 'number' && trendFit.centre === 3 && sessionReport.estimate.fit.parameters === 5 : trendFit === null || trendFit.q === undefined,
+      `${s0Scored} scored block(s) at S0 | ${JSON.stringify(trendFit)}`,
     );
 
     if (downloadsSet) {
@@ -1141,12 +1150,12 @@ try {
       await sleep(1000);
       const exportedSession = sessionFile === null ? null : JSON.parse(readFileSync(join(downloadDir, sessionFile), 'utf8'));
       check(
-        'the session export is one local file with the six blocks and every one of their mouse events',
+        'the session export is one local file with the seven blocks and every one of their mouse events',
         sessionFile !== null &&
           /^cs2-sens-oturum-\d{8}-\d{6}-sens1\.1\.json$/.test(sessionFile) &&
           exportedSession.exportKind === 'session-raw' &&
           exportedSession.session.id === played?.id &&
-          exportedSession.blocks.length === 6 &&
+          exportedSession.blocks.length === 7 &&
           exportedSession.blocks.every((part, i) => part.block.id === own[i].id && part.events.count === own[i].eventCount && part.events.t.length === part.events.count && part.block.tracking.length === 3),
         sessionFile === null ? 'no file' : `${sessionFile}: ${exportedSession.blocks.map((part) => part.events.count).join(' / ')} events`,
       );
@@ -1167,7 +1176,7 @@ try {
     // A second session, left in the flick task of its second block: what was played is kept.
     await clickButton('Oturumu başlat');
     await waitRunning();
-    const cutStats = await playWatched(`{ follow: true, until: 'B · Flick · Blok 2 / 6 · 5' }`, { totalMs: 10 * 60000 });
+    const cutStats = await playWatched(`{ follow: true, until: 'B · Flick · Blok 2 / 7 · 5' }`, { totalMs: 10 * 60000 });
     await evaluate('document.exitPointerLock()');
     await waitIdle(8000);
     await sleep(2500);
@@ -1222,7 +1231,7 @@ try {
     check('the result screen gives the answer of the session screen', result.verdict !== null && result.verdict === answerOnSession, `${result.verdict}: ${result.headline}`);
     check(
       'the result screen draws the blocks of the fitted session, the curve with its band and both markers',
-      curved ? result.main !== null && result.main.points === 6 && result.main.lines === 1 && result.main.bands === 1 && result.main.markers.join() === 'current,target' && result.main.width > 400 : result.main === null,
+      curved ? result.main !== null && result.main.points === 7 && result.main.lines === 1 && result.main.bands === 1 && result.main.markers.join() === 'current,target' && result.main.width > 400 : result.main === null,
       JSON.stringify(result.main),
     );
     check(
@@ -1235,7 +1244,7 @@ try {
     check(
       'every sub-score has its own graph, and the table lists the four readings and the composite',
       curved
-        ? result.subCharts.map((c) => c.name).join() === 'flick,tracking,turn' && result.subCharts.every((c) => c.points === 6 && c.lines === 1 && c.title.includes('ağırlık')) && result.subRows === 5
+        ? result.subCharts.map((c) => c.name).join() === 'flick,tracking,turn' && result.subCharts.every((c) => c.points === 7 && c.lines === 1 && c.title.includes('ağırlık')) && result.subRows === 5
         : result.subCharts.length === 0,
       JSON.stringify(result.subCharts),
     );
@@ -1315,7 +1324,7 @@ try {
         history.rows[0].id === firstId &&
         history.rows[1].id === secondId &&
         history.rows.every((row) => row.included) &&
-        /\d \/ 6/.test(history.rows[0].text) &&
+        /\d \/ 7/.test(history.rows[0].text) &&
         /[01] \/ 2/.test(history.rows[1].text) &&
         history.rows[1].text.includes('eğriye girmiyor') &&
         history.progress.length === 2 &&
