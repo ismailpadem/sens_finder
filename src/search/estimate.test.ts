@@ -559,7 +559,7 @@ describe('the trend of a session: straight or curved', () => {
     const kept = (session: SessionInput, orders: readonly number[]): SessionInput => ({ ...session, blocks: session.blocks.filter((block) => orders.includes(block.order)) });
     const pair = [kept(shaped('old', 1.2, firstSession(1.2), () => 0, 1.1, -0.5, 6), [0, 1, 2, 5]), kept(shaped('new', 1, SEVEN(1), () => 0, 1.1, -0.5), [0, 3, 6])];
     expect(trendsOf(pair, [[1, 1, 1, 1], [1, 1, 1]], 'pooled').map((trend) => trend.terms)).toEqual([2, 2]);
-    const both = estimate(pair, { ...FAST, trend: 'pooled' });
+    const both = estimate(pair, FAST);
     expect(both.fit!.points).toBe(7);
     expect(both.fit!.parameters).toBe(6);
     expect(both.fit!.sessions.every((entry) => entry.q === undefined)).toBe(true);
@@ -575,11 +575,20 @@ describe('the trend of a session: straight or curved', () => {
     expect(alone.fit!.sessions[0]).toMatchObject({ centre: 2.5, d: expect.closeTo(0.02, 9) });
     expect(alone.fit!.sessions[0]!.q).toBeUndefined();
     expect(alone.target!.sens).toBeCloseTo(1.1, 9);
-    const both = estimate([six, shaped('seven', 1, SEVEN(1), bent, 1.1, -0.5)], FAST);
-    expect(both.fit!.parameters).toBe(2 + 3 + 2);
-    expect(both.fit!.sessions.map((entry) => entry.q === undefined)).toEqual([true, false]);
+    // Next to a session with three blocks at S0 the app gives the older one a curved trend as well
+    // (SEARCH.TREND_RULE, decided on 10 December 2026); its straight trend is found again with no bend.
+    const seven = shaped('seven', 1, SEVEN(1), bent, 1.1, -0.5);
+    const both = estimate([six, seven], FAST);
+    expect(both.fit!.parameters).toBe(3 + 3 + 2);
+    expect(both.fit!.sessions[0]).toMatchObject({ centre: 2.5, d: expect.closeTo(0.02, 9), q: expect.closeTo(0, 9) });
+    expect(both.fit!.sessions[1]).toMatchObject({ centre: 3, d: expect.closeTo(0.03, 9), q: expect.closeTo(-0.004, 9) });
     expect(both.target!.sens).toBeCloseTo(1.1, 9);
-    expect(estimate([six, shaped('seven', 1, SEVEN(1), bent, 1.1, -0.5)], { ...FAST, trend: 'pooled' }).fit!.parameters).toBe(3 + 3 + 2);
+    expect(both.fit).toEqual(estimate([six, seven], { ...FAST, trend: 'pooled' }).fit);
+    // The rule it replaced, kept for the simulation: the older session with a straight trend.
+    const own = estimate([six, seven], { ...FAST, trend: 'own' });
+    expect(own.fit!.parameters).toBe(2 + 3 + 2);
+    expect(own.fit!.sessions.map((entry) => entry.q === undefined)).toEqual([true, false]);
+    expect(own.target!.sens).toBeCloseTo(1.1, 9);
     // The plan of the next session is read with the same rule.
     expect(planningTarget([six, shaped('seven', 1, SEVEN(1), bent, 1.1, -0.5)])!.sens).toBeCloseTo(1.1, 9);
   });

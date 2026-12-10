@@ -292,8 +292,8 @@ describe.runIf(mixedShape !== null)('simulation: a first session of six blocks f
   const trendShape: TrendShape = mixedShape ?? 'linear';
   const layout = (index: number): SessionLayout => (index === 0 ? 'six' : 'seven');
   const choices: Array<[string, RunOptions]> = [
-    ['the old session with a straight trend', { layout }],
-    ['the old session with a curved trend once a session with three blocks at S0 is in the pool', { layout, estimate: { trend: 'pooled' } }],
+    ['the old session with a straight trend', { layout, estimate: { trend: 'own' } }],
+    ['the old session with a curved trend once a session with three blocks at S0 is in the pool (the rule of the app)', { layout, estimate: { trend: 'pooled' } }],
     ['the old session left out of the calculation', { layout, dropFirst: true }],
   ];
   /** The setting of the audit: the hardware and the sensitivity of the first real session. */
@@ -339,6 +339,10 @@ describe.runIf(widen !== null)('simulation: the bootstrap moved apart by the sca
     run('peak at S0 × 1.6', fixed(SIMULATION.S0 * 1.6));
     run('peak at S0 ÷ 1.6', fixed(SIMULATION.S0 / 1.6));
   }, 14400000);
+
+  it('repeats the flat player of the expectations: the same 200 runs', () => {
+    print(`${label} | flat player, the ${SIMULATION.RUNS} runs of the expectation`, simulate(fixed(SIMULATION.S0, { curvature: 0 }), SIMULATION.RUNS, FIRST_SEED, options));
+  }, 3600000);
 });
 
 /** `--mode flat-…`: the flat player under one change each, to see what makes "keep" rarer with more sessions. */
@@ -347,6 +351,8 @@ const FLAT_STUDIES: Record<string, { name: string; player?: Partial<PlayerModel>
   'flat-fixed': { name: 'every session planned like the first, around S0', options: { fixedPlan: true } },
   'flat-noscatter': { name: 'no scatter that moves a whole block', player: { blockLogSd: 0 } },
   'flat-fixed-noscatter': { name: 'every session planned like the first and no block scatter', player: { blockLogSd: 0 }, options: { fixedPlan: true } },
+  'flat-mirror': { name: 'every later session planned around the mirror image of T (S0² / T)', options: { mirrorPlan: true } },
+  'flat-mirror-noscatter': { name: 'planned around the mirror image of T and no block scatter', player: { blockLogSd: 0 }, options: { mirrorPlan: true } },
   'flat-notrend': { name: 'no trend within a session', player: { trendLogMean: 0, trendLogSd: 0 } },
   'flat-audit': { name: '1600 DPI and S0 0.45, the setting of the audit', setup: { s0: 0.45, hardware: { dpi: 1600, mYaw: SIMULATION.M_YAW } } },
   'flat-five': { name: 'the protocol as it is, five sessions', setup: { sessions: 5 } },

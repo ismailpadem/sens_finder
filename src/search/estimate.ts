@@ -174,7 +174,7 @@ export interface EstimateOptions {
   curves?: boolean;
   /** Weights of the sub-scores in the composite; SCORING.WEIGHTS when left out. */
   weights?: Weights;
-  /** Which sessions are fitted with a curved trend; 'own' when left out. The other rules are for the simulation. */
+  /** Which sessions are fitted with a curved trend; SEARCH.TREND_RULE when left out. The other rules are for the simulation. */
   trend?: TrendRule;
   /**
    * Simulation only: every bootstrap curve is moved away from the fitted one by a factor that
@@ -187,7 +187,8 @@ export interface EstimateOptions {
 /**
  * Which sessions carry a curvature of their trend in the fit.
  *  - 'own': a session with SEARCH.CURVED_TREND_S0_BLOCKS scored blocks at its own S0.
- *  - 'pooled': those, and once there is one of them, also every session with two scored blocks at its S0.
+ *  - 'pooled' (what the app uses): those, and once there is one of them, also every session with
+ *    SEARCH.POOLED_TREND_S0_BLOCKS scored blocks at its S0.
  *  - 'straight': none.
  * When the blocks cannot carry the model that results, every session is fitted with a straight trend.
  */
@@ -328,13 +329,13 @@ export function trendsOf(sessions: readonly SessionInput[], values: ReadonlyArra
   const atS0 = sessions.map((session, s) => session.blocks.filter((block, i) => usable(values[s]![i]!) && Math.abs(Math.log(block.sensitivity / session.s0)) < 1e-9).length);
   const anchored = atS0.some((count) => count >= SEARCH.CURVED_TREND_S0_BLOCKS);
   return sessions.map((session, s) => {
-    const curved = rule !== 'straight' && (atS0[s]! >= SEARCH.CURVED_TREND_S0_BLOCKS || (rule === 'pooled' && anchored && atS0[s]! >= 2));
+    const curved = rule !== 'straight' && (atS0[s]! >= SEARCH.CURVED_TREND_S0_BLOCKS || (rule === 'pooled' && anchored && atS0[s]! >= SEARCH.POOLED_TREND_S0_BLOCKS));
     return { terms: curved ? 2 : 1, centre: orderCentre(session.plannedBlocks ?? SEARCH.BLOCKS_PER_SESSION) };
   });
 }
 
 /** Fits the curve to one value per block: `values[s][i]` for block i of session s, null when the block has none. */
-function read(sessions: readonly SessionInput[], values: ReadonlyArray<ReadonlyArray<number | null>>, rule: TrendRule = 'own'): Reading {
+function read(sessions: readonly SessionInput[], values: ReadonlyArray<ReadonlyArray<number | null>>, rule: TrendRule = SEARCH.TREND_RULE): Reading {
   const fitPoints: FitPoint[] = [];
   const origin: Array<[number, number]> = [];
   sessions.forEach((session, s) => {
@@ -437,7 +438,7 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
   const xCurrent = Math.log(current);
   const scores = sessions.map((session) => session.blocks.map((block) => scoreUnits(block.units)));
   const weights = options.weights ?? SCORING.WEIGHTS;
-  const rule = options.trend ?? 'own';
+  const rule = options.trend ?? SEARCH.TREND_RULE;
   const composites = scores.map((list) => compositeScores(list, 'move', weights));
   const compositesTotal = scores.map((list) => compositeScores(list, 'total', weights));
   const main = read(sessions, composites, rule);

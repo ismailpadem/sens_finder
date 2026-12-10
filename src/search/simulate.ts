@@ -175,6 +175,12 @@ export interface RunOptions {
    * For the simulation only: it shows what following the estimate adds to the answer.
    */
   fixedPlan?: boolean;
+  /**
+   * The next session is planned around the mirror image of T on the other side of S0 (S0² / T):
+   * as far from S0 as the estimate says, in the direction it did not point to. For the simulation
+   * only: it tells following the estimate apart from merely testing further away from S0.
+   */
+  mirrorPlan?: boolean;
 }
 
 /** `count` sessions on different days, each planned from the ones before, and the answer after each. */
@@ -185,7 +191,8 @@ export function runProtocol(model: PlayerModel, s0: number, hardware: Hardware, 
   const layoutOf = (index: number): SessionLayout | undefined => (typeof options.layout === 'function' ? options.layout(index) : options.layout);
   for (let index = 0; index < count; index++) {
     const known = options.dropFirst && index >= 2 ? sessions.slice(1) : sessions;
-    const target = index === 0 || options.fixedPlan ? null : (planningTarget(known, options.estimate)?.sens ?? null);
+    const followed = index === 0 || options.fixedPlan ? null : (planningTarget(known, options.estimate)?.sens ?? null);
+    const target = followed !== null && options.mirrorPlan ? (s0 * s0) / followed : followed;
     sessions.push(simulateSession(model, s0, target, hardware, index, rng, layoutOf(index), options.planningTrend));
     const counted = options.dropFirst && index >= 1 ? sessions.slice(1) : sessions;
     estimates.push(estimate(counted, { ...options.estimate, seed: (seed ^ (0x9e3779b9 * (index + 1))) >>> 0 }));

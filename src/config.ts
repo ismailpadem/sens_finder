@@ -333,6 +333,20 @@ export const SEARCH = {
    * how steep it is: its trend gets a curvature term in the fit.
    */
   CURVED_TREND_S0_BLOCKS: 3,
+  /**
+   * Once such a session is among the fitted ones, a session with this many scored blocks at its
+   * own S0 gets the curvature term as well: the session of six blocks played before 10 December
+   * 2026, or one of seven that lost a block at S0. Without such a session in the pool it keeps a
+   * straight trend, so a session of six blocks on its own is read as it always was.
+   */
+  POOLED_TREND_S0_BLOCKS: 2,
+  /**
+   * Which sessions are fitted with a curved trend (TrendRule in search/estimate.ts). 'pooled' since
+   * 10 December 2026: in the simulation of a first session of six blocks followed by sessions of
+   * seven it kept a flat player's "keep" where a trend that levels off cost it 3–6 points with
+   * 'own', and it lost nothing elsewhere (FAZ5_RAPOR.md).
+   */
+  TREND_RULE: 'pooled',
   /** Candidates around the starting point, and the steps of the two blocks chosen during the session. */
   STEP: 1.35,
   FINE_STEP: 1.16,
