@@ -12,6 +12,260 @@ Tarih: 10 Aralık 2026.
 
 Faz 6 bu yüzden iki kararına bağlı olarak açık: kırmızı test ve AWP görevi. (Kararların geldi; Faz 6 kapandı. Aşağıda, "Kararlardan sonra".)
 
+## İkinci oturumdan sonra (10 Aralık 2026)
+
+### Sonuç
+
+- **İkinci oturum yerel git'te** (`faz4/cs2-sens-oturum-20261210-104652-sens0.45.json`, a577692). Sonucu, ilkiyle birlikte, `src/session/secondSession.test.ts` içinde sabit.
+- **Sayılarım denetiminkilerle neredeyse aynı** (aşağıda, 1). Ayrılanlar: bootstrap aralıklarının uçları (en çok alt puanlarda), tek tük üçüncü basamak.
+- **Dönüş bootstrap'i uygulamada.** Önerim olduğu gibi; yöntem sonuca bakmadan, kodlanıp ölçütten önce sabitlendi. Ölçüt 1000 koşuda tuttu: %85.2 / %85.0 / %82.7 (önce %85.7 / %85.2 / %82.6). Bekçi 161 / 165 / 159.
+- **Sanal oyuncunun denemeleri 13 gerçek bloktan yeniden ayarlandı.** Büyük değişiklik yok. Bileşiğin bootstrap saçılması sanal oyuncuda %4.8'den %4.4'e indi; gerçek iki oturumda %4.6. Ölçüt yeni değerlerle de tutuyor: %84.1 / %84.8 / %82.5. Bekçi 161 / 167 / 164; öbür simülasyon beklentileri de yeşil.
+- **Sonuçta yeni satır:** "Tek blok çıkarılınca … tepe 0.318–0.372, kazanç +%1.5 … +%5.8. En çok etkileyen blok: oturum 1, blok 3 (sens 0.608) …". Oturum kartında ve sonuç ekranında.
+- **Üçüncü oturumun planı ve protokol değişmedi.** T yine 0.357, çünkü planlama bootstrap kullanmaz. Tek blok satırı da planlamaya girmez.
+- Birim testleri ve bekçi yeşil, derleme hatasız, uçtan uca test 131 / 131. Test betiğinde eski bir hata buldum ve düzelttim (aşağıda, "Ne test edildi").
+
+### 1. Sayılarım, denetimin sayılarıyla yan yana
+
+Denetimin yöntemiyle, yani dönüş düzeltmesinden önceki çekilişle. Bootstrap'in tohumu 20261209, 1000 tekrar.
+
+Oturum 2: süre 18.09 dakika, 7 blok geçerli. Blok blok flick (hareket / toplam), kararlı izleme hatası, dönüş medyanı, bileşik ve 7. bloktaki üç erken kalkış (9.9, −0.3, −26.2 ms) **birebir aynı**.
+
+| | Denetim | Benim |
+|---|---|---|
+| Oturum 2 tek başına: tepe, kazanç | 0.351, +%8.1 | 0.351, +%8.06 |
+| Kazancın aralığı, karar | yaklaşık −%0.3 … +%14.3, değiştirme | −%0.22 … +%14.14, değiştirme |
+| İki oturum: c, tepe, kazanç | −0.410, 0.357, +%2.22 | −0.410, 0.357, +%2.22 |
+| Kazancın aralığı | yaklaşık +%0.2 … +%4.2; alt uç beş tohumda +%0.11 … +%0.23 | **+%0.04** … +%4.06 |
+| Tepenin aralığı | yaklaşık 0.26–0.40 | 0.268–0.401 |
+| En iyi aralık, karar | 0.272–0.469, değiştirme | aynı |
+| Artık saçılması, bootstrap'in öngördüğü, λ | %4.3, %4.7, 1.00 | %4.3, %4.7, 1.000 |
+| İlk oturum tek başına λ | 1.08 | 1.075 |
+| Eğilim, oturum 1: ortalama (ilk yarı, ikinci yarı) | +%2.2 (+%5.2, −%0.8) | +%2.2 (**+%5.3**, −%0.8) |
+| Eğilim, oturum 2 | +%0.5 (−%1.2, +%2.1) | aynı |
+| Toplam süreyle tepe | 0.357, +%2.1 | **0.356** |
+| Flick: tepe, kazanç | 0.332, +%4.1 | aynı |
+| Flick aralığı, λ | −%0.1 … +%8.0, λ 1.12 | −%0.2 … **+%7.4**, λ 1.13 |
+| Takip: tepe, kazanç | 0.342, +%2.6 | aynı |
+| Takip aralığı, λ | −%0.2 … +%6.3, λ 1.18 | **−%1.2** … +%6.6, λ 1.19 |
+| Dönüş: üst uç, kazanç | 0.608, +%6.5 | aynı |
+| Dönüş aralığı | −%8.1 … +%25.5 | −%9.6 … +%23.8 |
+| Oturum 1 doğrusal, oturum 2 eğri | tepe 0.346, +%2.0 | 0.346, +%1.99 |
+| İkisi de doğrusal | 0.348, +%1.9 | 0.348, +%1.89 |
+| Tek blok çıkarılınca | tepe 0.318–0.372, kazanç +%1.5 … +%5.8; en büyük etki 0.608 bloğu (+%5.8) | aynı |
+| En büyük artık | 0.48 bloğu, −%6.6 | 0.48 bloğu, **−%6.4** |
+
+Farklar:
+
+- **Kazancın alt ucu**, iki oturumda: benimki +%0.04, denetimin beş tohumu +%0.11 … +%0.23. Kararı değiştirmiyor: iki yolda da aralık sıfırın üstünde ve sonuç, kazanç %3'ün altında olduğu için "değiştirme". Alt uç sıfıra çok yakın, bu yüzden çekilişin küçük ayrıntılarına duyarlı. Dönüş düzeltmesinden sonra benimki +%0.09.
+- **Alt puan aralıkları**: flick'in üst ucu (+%7.4'e karşı +%8.0) ve takibin alt ucu (−%1.2'ye karşı −%0.2) Monte Carlo payından büyük ayrılıyor. 1000 tekrarda %90 noktasının payı aşağı yukarı ±0.2 puan. Nedenini denetimin kodunu görmeden ayıramıyorum. Benim yolum: alt puanın eğrisi kendi tasarımıyla ve kendi λ'sıyla, bileşikle aynı çekilişlerden.
+- **Üçüncü basamaklar**: ilk yarının eğilimi (+%5.3 / +%5.2), toplam süreyle tepe (0.356 / 0.357) ve 0.48 bloğunun artığı (−%6.4 / −%6.6). Artığı ben eğilim ve düzey çıkarılmış nokta ile eğrinin oranından hesaplıyorum (`adjusted / fitted − 1`). Denetim log farkından hesapladıysa −%6.6 olur: ln(0.936) = −0.066.
+
+Bileşik bootstrap saçılması için düzeltmeni aldım. Kendi ölçümüm aynı tanımla (blokların ln(bileşik) varyansının ortalamasının kökü), dönüş düzeltmesinden önce: ilk oturum %4.5, ikinci %4.9, ikisi birlikte %4.7. Seninkiler %4.4 / %4.9 / %4.7. "Sanal oyuncu gerçek oturumdan gürültülü" sözü bu raporun "Kararlardan sonra" bölümünde (5. madde) benden de çıkmıştı. Aynı tanımla %4.9'a karşı %4.4–4.9 olduğu için orada da fazlaydı.
+
+### 2. Dönüş bootstrap'i
+
+Ne yapıldı (`src/search/estimate.ts`; Bölüm 13'teki kural, önerimin aynısı):
+
+- `angleFactors`: oturumun her bloğunda `ln(süre) − bloğun ortalaması`, açı başına ortalama. İkiden az dönüşü olan blok katılmaz.
+- `BlockSampler`: oturumun açı çarpanları verilince her dönüş kendi çarpanına bölünür; blok ortalamasından sapmalar `√(n / (n − 1))` ile büyütülür; n yerin her biri serbestçe çekilmiş bir değer ve o yerin açısının çarpanıyla doldurulur. Puan yine 1000 / medyan.
+- Bloğun tek dönüşü varsa ya da bir dönüşün açısının çarpanı yoksa o blok eskisi gibi çekilir.
+- `turnByAngle: false` eski çekilişi verir; yalnızca karşılaştırma testleri kullanıyor. Dönüş birimleri artık açısını taşıyor (`TurnUnit.angleDeg`; sanal oyuncu da).
+
+Ölçüt ve bekçi (eski sanal oyuncuyla; düzeltme uygulanmadan önceki koşul):
+
+| | Önce | Dönüş düzeltmesiyle |
+|---|---|---|
+| Ölçüt, 1000 koşu | %85.7 / %85.2 / %82.6 | %85.2 / %85.0 / %82.7 |
+| Bekçi, 200 koşu | 162 / 166 / 158 | 161 / 165 / 159 |
+| Yakın tepe: tek oturumun cevabı | ±%14.6 | ±%14.6 |
+| Kapsama (200 koşu) | %70.8 / %74.0 / %78.4 | %70.3 / %72.9 / %77.4 |
+| "Genişlet", S0 × 3 ve ÷ 3 (tek oturum) | %95.5, %93.0 | %95.5, %93.0 |
+
+Ölçüt tuttuğu için düzeltme uygulamada.
+
+Gerçek oturumlar, eski → yeni (birim testinde ikisi de sabit):
+
+| | İlk oturum | İki oturum |
+|---|---|---|
+| Bootstrap'in öngördüğü blok saçılması | %4.5 → %4.3 | %4.7 → %4.6 |
+| λ | 1.075 → **1.091** | 1.000 → 1.000 |
+| Kazanç | +%1.26 | +%2.22 |
+| Kazancın aralığı | −%1.00 … +%3.76 → −%1.05 … +%3.84 | +%0.04 … +%4.06 → +%0.09 … +%4.08 |
+| Tepenin aralığı | 0.26–0.562 → 0.26–**0.608** | 0.268–0.401 → 0.266–0.399 |
+| Dönüş alt puanı: kazanç aralığı | −%7.0 … +%25.8 → −%5.1 … +%23.0 | −%9.6 … +%23.8 → −%5.2 … +%21.7 |
+| Cevap | değiştirme | değiştirme |
+
+İkinci oturum tek başına: dönüşün aralığı +%2.0 … +%16.2 → +%4.7 … +%14.0; kazancın aralığı −%0.22 … +%14.14 → −%0.21 … +%14.26.
+
+**Öngörülerim iki yerde tutmadı:**
+
+1. Dönüş aralığının "kabaca 1.8 kat" daralacağını yazmıştım. Daralma %14–35 oldu: ilk oturumda %14, iki oturumda %19, ikinci oturum tek başına %35.
+2. Bileşiğin aralığının "biraz daralacağını" yazmıştım. İlk oturumda biraz genişledi, tepenin üst ucu 0.562'den test edilen uca, 0.608'e çıktı.
+
+İkisinin nedeni aynı: kenardaki sonucu 0.608 bloğu belirliyor ve o bloğun dönüş saçılması daralmadı. Blok blok (`npm run calibrate`, 2000 çekiliş), ilk oturum:
+
+| Blok | Dönüş: eski → yeni | Bileşik: eski → yeni | 180° / 90° |
+|---|---|---|---|
+| 1 (0.45) | %12.3 → %6.9 | %4.8 → %4.7 | 1.40 |
+| 2 (0.333) | %17.2 → %9.4 | %5.0 → %4.8 | 1.78 |
+| 3 (0.608) | **%9.8 → %10.2** | **%4.7 → %4.7** | **1.21** |
+| 4 (0.388) | %13.5 → %7.9 | %4.4 → %4.2 | 1.61 |
+| 5 (0.26) | %15.9 → %7.2 | %4.0 → %3.8 | 1.88 |
+| 6 (0.45) | %15.8 → %6.2 | %3.8 → %3.7 | 1.70 |
+
+0.608 bloğunda 180° dönüş 90°'den yalnızca %21 uzun; oturumun çarpanı (yaklaşık %59) çıkarılınca bu bloğun açısız değerleri birbirinden uzaklaşıyor. Öbür blokların saçılması küçülünce σ² küçüldü, λ büyüdü (1.075 → 1.091). Saçılması küçülmeyen 0.608 bloğu ise artık eskisinden fazla genişletiliyor. Tepenin ve kazancın üst ucu o bloğa dayandığı için bu uçlar biraz genişledi.
+
+Öngörüm bütün bloklara aynı daralmayı varsaymıştı. Açının etkisinin sens'e bağlı olabileceğini "açık nokta" olarak yazmıştım (düşük sens'te 180° daha pahalı). Gerçek bloklar buna yalnızca zayıf bir işaret veriyor: 180° / 90° oranı 0.26 ve 0.263'te 1.88 ve 1.61, 0.608'de 1.21. Ama S0'ın beş bloğu kendi aralarında 1.21–1.70 arasında; her açıda bloğun yalnızca iki dönüşü var. Oturum başına tek çarpan, sens'e bağlı bir parçayı ortalıyor ve kalanı sapmalara ekliyor. Bu temkinli yön: aralığı genişletir, daraltmaz.
+
+### 3. Blok saçılması: S0'ın üç bloğu
+
+İkinci oturumda S0'ın üç bloğunun bileşiği 1.025, 0.995, 1.028 (1., 4. ve 7. blok).
+
+- İlk ile son arası +%0.3; ortadaki, ikisinin doğrusunun %3.1 altında.
+- Eğilim doğrusalsa buradan blok saçılması %2.6 çıkar, ama 1 serbestlik derecesiyle; %90 aralığı çok geniş.
+- Bootstrap'in bu oturumda öngördüğü saçılma %4.9. Üç blok bundan az saçılıyor.
+
+Eğrinin artıklarından (dönüş açıyla çekilerek):
+
+| | Artık | Serbestlik derecesi | Bootstrap'in öngördüğü | Fazlası | λ |
+|---|---|---|---|---|---|
+| Oturum 1 | %5.4 | 2 | %4.3 | %3.3 | 1.091 |
+| Oturum 2 | %3.8 | 2 | %4.9 | 0 | 1.000 |
+| İkisi birlikte | %4.3 | 5 | %4.6 | 0 | 1.000 |
+
+İki oturumda bootstrap'in ötesinde bir blok saçılmasına kanıt yok. 5 serbestlik derecesiyle kabaca %90 üst sınır %6. Sanal oyuncunun %3'lük blok saçılması bununla çelişmiyor; değiştirmedim.
+
+Eğilim (Bölüm 15'teki varsayım): oturum 1'de +%2.2, oturum 2'de +%0.5 blok başına. Ortalama +%1.35, iki değerin yayılımı ±%1.2. Simülasyon +%1.8 ve ±%1 kullanıyor. Değiştirmedim: yeniden ayar deneme saçılmaları içindi. Eğilim için karar senin.
+
+### 4. Sanal oyuncunun yeniden ayarı
+
+Çalışma: `src/search/calibration.test.ts`, yalnızca istenince (`npm run calibrate`). İki gerçek oturumun 13 bloğundan ölçüyor ve sonuçları `SIMULATION` değerleriyle yan yana yazıyor. Her saçılmada önce bloğun kendi düzeyi çıkarılıyor, çünkü başka sens'teki ya da oturumun sonundaki bir blok bütünüyle hızlı ya da yavaş olur; bu oyuncunun performansıdır, denemelerin saçılması değil. Değerler `src/config.ts` içinde; eskileri yorumda.
+
+| | Eski (iki deneme bloğundan) | Yeni (13 gerçek blok) |
+|---|---|---|
+| Flick hareket süresi, ms | 184 + 84 × log2(uzaklık / çap + 1) | 159 + 93 × log2(…) |
+| Hareket süresinin ln saçılması | 0.25 | 0.202 |
+| İsabet hatası, çap: ortalama, blok içi saçılma | −0.05, 0.27 | 0.017, 0.269 |
+| Tepki, ms | 240 ± 30 | 214 ± 29 |
+| Takip hatası (bacak başına), ln saçılması | 1.5°, 0.45 | 0.9°, 0.451 |
+| Dönüş 90° / 135° / 180°, ms | 1250 / 1550 / 1850 | 1216 / 1375 / 1776 |
+| Dönüşün ln saçılması (açı çıkarılmış) | 0.15 | 0.159 |
+
+Takip hatasının düzeyi puanı etkilemiyor, çünkü puanlar oranla karşılaştırılıyor; düzey yalnızca gerçeğe uysun diye değişti. Bloğun takip bacağı sayısı gerçekte 27–29, sanal oyuncuda 27. Bacağın kararlı kısmı gerçekte ortalama 678 ms, sanal oyuncuda 700 ms. Bu ikisi görevden geliyor, değiştirmedim.
+
+Bootstrap'in blok başına öngördüğü saçılma (dönüş açıyla çekilerek):
+
+| | Flick | Takip | Dönüş | Bileşik |
+|---|---|---|---|---|
+| Gerçek: oturum 1 | %6.3 | %7.5 | %8.1 | %4.3 |
+| Gerçek: oturum 2 | %7.2 | %8.3 | %7.5 | %4.9 |
+| Gerçek: ikisi birlikte | %6.8 | %7.9 | %7.8 | %4.6 |
+| Sanal, eski değerler | %6.8 | %9.4 | %7.8 | %4.8 |
+| Sanal, yeni değerler | %6.1 | %9.5 | %8.2 | %4.4 |
+| Sanal, gerçek blok saçılması: eski → yeni | %6.6 → %6.0 | %9.8 → %9.8 | %8.0 → %8.4 | %5.1 → %4.7 |
+
+Okumam:
+
+- **Bileşik gerçeğe yaklaştı:** %4.8'den %4.4'e indi; gerçek iki oturumda %4.6.
+- **Alt puanlarda fark kaldı, ters yönlerde.** Flick'te sanal oyuncu artık gerçekten az saçılıyor (%6.1'e karşı %6.8), takipte hâlâ fazla (%9.5'e karşı %7.9).
+- **Fark saçılmanın düzeyinden değil.** Denemelerin ln saçılması iki görevde de gerçekle aynı. Kalan fark, sanal oyuncunun tek parçalı log-normal modelinin yakalamadığı bir şeyden olabilir: flick'te koşula özgü sapmalar ya da isabet hatasının kuyruğu, takipte bacak hatalarının dağılımının biçimi. Bunu ölçmedim.
+- Bunları modele eklemedim. "Büyük değişiklik beklemiyorum" dedin ve bileşik tutuyor.
+
+Simülasyon, yeni değerlerle (dönüş açıyla çekiliyor):
+
+| | Eski sanal oyuncu, dönüş düzeltmesiyle | Yeni sanal oyuncu |
+|---|---|---|
+| Ölçüt, 1000 koşu | %85.2 / %85.0 / %82.7 | %84.1 / %84.8 / %82.5 |
+| Bekçi, 200 koşu (en az 149) | 161 / 165 / 159 | 161 / 167 / 164 |
+| Yakın tepe: cevabın saçılması (±%10–15 beklenir) | ±%14.6 / ±%10.4 / ±%8.2 | ±%13.3 / ±%9.2 / ±%7.6 |
+| Kapsama (%65–90 beklenir) | %70.3 / %72.9 / %77.4 | %69.1 / %75.9 / %78.8 |
+| "Genişlet", S0 × 3 ve ÷ 3 (tek oturum) | %95.5, %93.0 | %95.5, %93.5 |
+
+Bütün beklentiler tutuyor. Tek oturumun cevabı biraz daraldı (±%14.6 → ±%13.3), çünkü sanal oyuncu biraz daha az saçılıyor; hâlâ ±%10–15 içinde.
+
+λ kararında raporladığım 1000 koşuluk tablonun yenisi (`--mode widen-on`, tohum 1000–1999). Önceki: λ ile, eski sanal oyuncu, dönüş eski çekilişle (`FAZ5_RAPOR.md`). Yeni: dönüş açıyla çekiliyor, sanal oyuncu yeniden ayarlı. 1 / 2 / 3 oturum:
+
+| | Önceki | Yeni |
+|---|---|---|
+| Düz oyuncu, "değiştirme" | %85.7 / %85.2 / %82.6 | %84.1 / %84.8 / %82.5 |
+| Düz oyuncu, blok saçılması %5 | %81.3 / %82.3 / %80.3 | %80.2 / %81.4 / **%78.9** |
+| Düz oyuncu, blok saçılması yok | %89.3 / %90.1 / %86.7 | %88.4 / %89.3 / %86.6 |
+| Yakın tepe: kapsama | %75.5 / %80.0 / %78.1 | %74.2 / %78.5 / %78.3 |
+| Yakın tepe: cevabın saçılması | ±%13.5 / ±%9.2 / ±%7.9 | ±%12.5 / ±%8.7 / ±%7.4 |
+| Bildirilen aralık (medyan), üç oturumda tek oturumdan dar | ±%15.6 → ±%10.9, %30 | ±%14.4 → ±%10.2, %29 |
+| "Genişlet", S0 × 3 ve ÷ 3 (tek oturum) | 957 ve 951 / 1000 | 962 ve 958 / 1000 |
+| S0 × 1.6'yı kaçırma ("değiştirme" denmesi) | %15.6 / %4.7 / %0.6 | **%12.1 / %2.8 / %0.3** |
+| S0 ÷ 1.6'yı kaçırma | %15.6 / %2.8 / %0.2 | %11.9 / %2.2 / %0.3 |
+
+- **Kaçırma payı düştü**, tek oturumda yaklaşık 3.5 puan. Sanal oyuncu az saçılınca gerçek fark daha sık görünüyor.
+  - Denetimle aradaki fark da daraldı: λ ile denetimde %9.2 / %1.4 / %0.2, bende şimdi %12.1 / %2.8 / %0.3 (önce %15.6 / %4.7 / %0.6).
+  - Bu, düzeltmenin açıklamasıyla aynı yönde. Denetimin sade modeli %4.4'ü oranlanmamış saçılma olarak kullanmıştı; gerçek oturumların karşılığı %4.8–5.3.
+  - Benim sanal oyuncumun aynı tanımla ölçtüğüm saçılması (gerçek blok saçılması, oturum ortalamasından sapmalar `√(n / (n − 1))` ile büyütülerek) %5.1'den %4.7'ye indi.
+  - Yani sanal oyuncum şimdi gerçek oturumlardan biraz sakin, denetimin modelinden biraz gürültülü. Kaçırma payının denetimdekinden hâlâ yüksek olması bu farkla aynı yönde. Farkın tamamını açıklayıp açıklamadığını ölçmedim; eğilimin biçimi de etkiliyor (`FAZ5_RAPOR.md`).
+- **Blok saçılması %5 iken düz oyuncu üç oturumda %78.9.** Eşiğin altında, önce %80.3'tü. Bu ölçüt değil, duyarlılık senaryosu: blok saçılmasının %3 değil %5 olduğu durum. İki gerçek oturumun artıkları bootstrap'in ötesinde blok saçılması göstermiyor (yukarıda, 3). Bilgi olarak yazıyorum; bir şey değiştirmedim.
+- λ'nın ne kadar büyük olduğu:
+  - Düz oyuncuda λ, bir oturumdan sonra koşuların %53.9'unda 1'in üstünde (medyan 1.02); üç oturumdan sonra %76.3'ünde (medyan 1.14).
+  - Yakın tepede %55.0 ve %80.5 (medyan 1.03 ve 1.17).
+  - Önceki raporda %51 ve %75'ti (medyan 1.00 ve 1.12).
+  - Biraz büyümesi beklenen yönde: denemeler az saçılınca, %3'lük blok saçılması artıklarda görece büyük kalıyor.
+
+### 5. Tek blok çıkarılınca
+
+Bölüm 14'teki satır, `estimate` içinde `influence`:
+
+- Eğriye giren her blok sırayla çıkarılıyor. O bloğun oturumunun bileşik puanları kalan bloklarından yeniden hesaplanıyor (denetimin yaptığı gibi) ve eğri aynı eğilim kuralıyla yeniden uyduruluyor. Bootstrap yok.
+- Her uydurmada T bulunuyor: tepe, öneri gibi iki ondalığa yuvarlanıyor; tepe yoksa en iyi uç alınıyor. Kazanç T ile mevcut sens arasında, uydurulan eğriden.
+- Satır üç şey veriyor: T'nin ve kazancın aralığı, tepe bulunan uydurma sayısı (hepsinde bulunmadıysa) ve kazancı cevabınkinden en uzağa götüren blok.
+
+Gerçek veride:
+
+- **İlk oturum:** "tepe ya da en iyi uç 0.26–0.409 (tepe bulunan uydurma: 4 / 6), kazanç +%0.5 … +%5.7. En çok etkileyen blok: oturum 1, blok 3 (sens 0.608); o çıkınca tepe 0.345, kazanç +%5.7."
+- **İki oturum:** "tepe 0.318–0.372, kazanç +%1.5 … +%5.8. En çok etkileyen blok: oturum 1, blok 3 (sens 0.608); o çıkınca tepe 0.35, kazanç +%5.8." Denetimin sayılarıyla aynı.
+
+Kuruluşta bir seçim yaptım: "en çok etkileyen" kazancı en çok değiştiren blok, tepeyi en çok kaydıran değil. Kararı kazanç veriyor. İki oturumda ikisi aynı blok değil. Her bloğu çıkarınca (`secondSession.test.ts`, döküm):
+
+- Tepeyi en çok kaydıran oturum 2'nin ilk bloğu (S0, 0.45): o çıkınca tepe 0.318, kazanç +%2.4.
+- Bu, ilk bakışta beklenmeyen bir etki. O blok çıkınca oturum 2'de S0'ın yalnızca iki bloğu kalıyor. Hesapta S0'ında üç bloğu olan oturum kalmayınca Bölüm 13'ün kuralı iki oturumu da doğrusal eğilimle uyduruyor. Tepe, bloğun kendisinden çok eğilimin biçimi değiştiği için kayıyor.
+- Öbür uç 0.372, 0.48 bloğu çıkınca.
+- Kazancı en çok değiştiren, satırdaki 0.608 bloğu (+%5.8). Ondan sonra 0.333 bloğu (+%3.0) geliyor; öbür on bir blokta kazanç +%1.5 … +%2.4.
+
+Tepeyi kaydıranı satıra koymadım, satır uzamasın diye. İstersen eklerim.
+
+### Ne test edildi
+
+- Birim testleri: 52 dosya, 617 test; 605'i geçti, 12'si yalnızca çalışma kiplerinde koşar. Tip denetimi hatasız.
+- Yeni testler:
+  - `estimate`: açı çarpanları; açıyla çekilişin saçılmayı açı karışımından arındırması; `turnByAngle: false`'un eski çekilişi vermesi; tek blok çıkarma (her blok, elle yapılan hesapla aynı blok); cevap yokken `influence` yok.
+  - `format`: satırın üç biçimi.
+  - `ResultScreen`: ilk oturumun satırı.
+  - `secondSession`: ikinci oturumun ölçümleri, tek başına ve ilkiyle birlikte cevabı, tek blok aralığı, üçüncü oturumun T'si.
+- Simülasyon: ölçüt ve bekçi iki kez (dönüş düzeltmesiyle, sonra yeniden ayarla); 1000 koşuluk senaryo tablosu yeni değerlerle.
+- Derleme ve uçtan uca test: ayrı bir klasöre derlendi (`dist/`'e ve 4173'e dokunmadan); dış adres taraması temiz. Önizleme 4174'teydi, başsız Chrome'da benzetilmiş fare kilidiyle; `cs2.exe` süreç listesinde yoktu.
+  - Uçtan uca test 131 / 131. Yeni kontrol: sonuçta tek blok satırı; benzetilmiş oturumda "en iyi uç 1.485–1.732, kazanç +%24.8 … +%40.4".
+  - İlk koşuda yeni kontrol kırmızıydı (130 / 131), ama sorun satırda değildi. Test betiğinde eski bir hata buldum: sonuç kartının metni sayfada okunurken `\s` (boşluk) bir şablon dizesinin içinde kalmış ve düz "s" olmuştu. Yani betik metindeki her "s" harfini boşlukla değiştiriyordu. λ cümlesinde "s" olmadığı için bu hata bugüne kadar görünmemişti. Düzeltip yeniden koştum.
+  - 4173'teki sunucun (süreç 17788) testten sonra çalışmıyordu; hiç node süreci kalmamıştı. Ben yalnızca kendi önizlememi durdurdum. Ne zaman kapandığını bilmiyorum. `Baslat.bat` bir sonraki açılışta kaynak değiştiği için yeniden derler.
+
+### Ne ölçülmedi, ne yapılmadı
+
+- Tepeyi en çok kaydıran bloğu satıra koymadım (yukarıda).
+- Sanal oyuncunun eğilimi ve blok saçılması değişmedi (yukarıda, 3).
+- Flick ve takipte dağılımın biçimi modellenmedi (yukarıda, 4).
+- Üçüncü oturumun planına ve protokole dokunmadım.
+
+### Prompt'taki değişiklikler
+
+- Başa güncelleme notu.
+- Bölüm 13: dönüş denemesinin açısı çıkarılarak çekilmesi (yeni alt madde).
+- Bölüm 14: tek blok çıkarılınca satırı (yeni madde); λ örneği 1.09.
+- Bölüm 15, Faz 4:
+  - sanal oyuncu maddesi (13 blok; eğilimin iki oturumdaki ölçümü);
+  - yeniden ayar maddesi (yapıldı, değişenler ve senin düzeltmen);
+  - blok saçılması maddesi (ikinci oturumun ölçümü);
+  - genişletme maddesi (yeni λ);
+  - ölçüt maddesi (yeni sayılar);
+  - dönüş bootstrap'i maddesi (karar değişti, sonuçlar).
+- Bölüm 15, Faz 6: tek blok satırı maddesi; testler maddesi.
+
 ## Kararlardan sonra (10 Aralık 2026)
 
 ### Sonuç
