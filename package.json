@@ -11,6 +11,7 @@
     "test": "node scripts/run-vitest.mjs run",
     "simulate": "node scripts/run-vitest.mjs run --mode simulation src/search/simulation.test.ts --silent=false",
     "simulate:criterion": "node scripts/run-vitest.mjs run --mode criterion src/search/simulation.test.ts --silent=false",
+    "calibrate": "node scripts/run-vitest.mjs run --mode calibrate src/search/calibration.test.ts --silent=false",
     "simulate:trend": "node scripts/run-vitest.mjs run --mode trend-linear src/search/simulation.test.ts --silent=false && node scripts/run-vitest.mjs run --mode trend-log src/search/simulation.test.ts --silent=false && node scripts/run-vitest.mjs run --mode trend-saturating src/search/simulation.test.ts --silent=false && node scripts/run-vitest.mjs run --mode trend-size src/search/simulation.test.ts --silent=false",
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.mjs"

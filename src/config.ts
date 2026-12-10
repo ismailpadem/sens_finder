@@ -432,19 +432,25 @@ export const SIMULATION = {
    * then varies by about ±12%.
    */
   CURVATURE: 0.45,
+  /*
+   * The trials below are measured from all 13 blocks of the first two real sessions (9 and 10 December
+   * 2026; `npm run calibrate`), each scatter within its block. Until then they came from two blocks of
+   * an early test: 184 + 84 ms and 0.25; error −0.05 and 0.27 diameters; reaction 240 ± 30 ms;
+   * tracking 1.5° and 0.45; turns 1250, 1550 and 1850 ms and 0.15.
+   */
   /** Flick: movement time a + b × log2(distance / diameter + 1), log-normal scatter; reaction; shot error in target diameters. */
-  FITTS_A_MS: 184,
-  FITTS_B_MS: 84,
-  MT_LOG_SD: 0.25,
-  REACTION_MS: [240, 30],
-  ERROR_MEAN: -0.05,
-  ERROR_SD: 0.27,
+  FITTS_A_MS: 159,
+  FITTS_B_MS: 93,
+  MT_LOG_SD: 0.202,
+  REACTION_MS: [214, 29],
+  ERROR_MEAN: 0.017,
+  ERROR_SD: 0.269,
   /** Tracking: mean error of steady following per leg, log-normal scatter. */
-  TRACK_ERROR_DEG: 1.5,
-  TRACK_LOG_SD: 0.45,
+  TRACK_ERROR_DEG: 0.9,
+  TRACK_LOG_SD: 0.451,
   /** Wide turn: time from the target to the hit for 90°, 135° and 180°, log-normal scatter. */
-  TURN_MS: [1250, 1550, 1850],
-  TURN_LOG_SD: 0.15,
+  TURN_MS: [1216, 1375, 1776],
+  TURN_LOG_SD: 0.159,
   /** A session's level (day form), in log units. */
   DAY_LOG_SD: 0.05,
   /**
