@@ -74,7 +74,7 @@ describe('tracking score', () => {
 });
 
 describe('wide-turn score', () => {
-  const turns = (...totals: number[]): TurnUnit[] => totals.map((totalMs) => ({ totalMs }));
+  const turns = (...totals: number[]): TurnUnit[] => totals.map((totalMs) => ({ totalMs, angleDeg: 90 }));
 
   it('is one over the median time in seconds', () => {
     expect(turnScore(turns(900, 1000, 1100, 1300, 5000, 800))!).toBeCloseTo(1 / 1.05, 12);
@@ -132,7 +132,11 @@ describe('the scores of a block', () => {
     const result = scoreUnits({
       flick: many(36, () => flick()),
       track: [{ errorDegMs: 12000, ms: 8000 }],
-      turn: [{ totalMs: 1000 }, { totalMs: 1200 }, { totalMs: 1400 }],
+      turn: [
+        { totalMs: 1000, angleDeg: 90 },
+        { totalMs: 1200, angleDeg: 135 },
+        { totalMs: 1400, angleDeg: 180 },
+      ],
       flagged: { flick: 0, track: 0, turn: 0 },
     });
     expect(result.flick!).toBeGreaterThan(result.flickTotal!);

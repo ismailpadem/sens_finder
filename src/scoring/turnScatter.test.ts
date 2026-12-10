@@ -122,10 +122,13 @@ function drawBlock(block: Labelled, way: Way, factors: readonly number[], rng: R
     const mean = plain.reduce((sum, v) => sum + v, 0) / plain.length;
     const widen = way === 'turn-out-scaled' ? Math.sqrt(plain.length / (plain.length - 1)) : 1;
     const spread = plain.map((value) => mean + widen * (value - mean));
-    turn = block.turn.map((_, i) => ({ totalMs: Math.exp(spread[draw(spread.length)]! + factors[block.turnAngle[i]!]!) }));
+    turn = block.turn.map((unit, i) => ({ totalMs: Math.exp(spread[draw(spread.length)]! + factors[block.turnAngle[i]!]!), angleDeg: unit.angleDeg }));
   }
   return scoreUnits({ flick, track, turn, flagged: { flick: 0, track: 0, turn: 0 } });
 }
+
+/** The 10%–90% half-range of ln(turn) per block over the draws, in sd units of a normal distribution; collected for the print. */
+const turnHalf80: number[] = [];
 
 interface Spread {
   flick: number[];
@@ -148,6 +151,13 @@ function bootstrapSd(session: readonly Labelled[], way: Way, repeats: number, rn
       if (composite[i] !== null) logs.composite[i]!.push(Math.log(composite[i]!));
     });
   }
+  // Half the range that holds the middle 80% of the draws, against the sd: an 80% interval reads the former.
+  const half80 = (values: number[]): number => {
+    const sorted = values.slice().sort((a, b) => a - b);
+    const at = (p: number): number => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))))]!;
+    return (at(0.9) - at(0.1)) / 2 / 1.2816;
+  };
+  turnHalf80.push(...logs.turn.map(half80));
   return { flick: logs.flick.map(sd), tracking: logs.tracking.map(sd), turn: logs.turn.map(sd), composite: logs.composite.map(sd) };
 }
 
@@ -194,7 +204,9 @@ describe.runIf(import.meta.env.MODE === 'turn-scatter')('study: the bootstrap of
     const freedom = turnFit.points - turnFit.parameters;
     console.log(`real session, turn reading: residual sum of squares ${turnFit.residualSquares.toFixed(5)}, ${freedom} degrees of freedom, residual sd ${pct(turnFit.residualSd!)}`);
     for (const way of WAYS) {
+      turnHalf80.length = 0;
       const result = bootstrapSd(blocks, way, 4000, new Rng(11));
+      console.log(`real session, ${WAY_NAME[way]}: turn, 10%–90% half-range as an sd ${pct(rms(turnHalf80))}`);
       const variance = result.turn.reduce((sum, v) => sum + v * v, 0) / result.turn.length;
       const lambda = inflationOf(turnFit.residualSquares, freedom, variance);
       console.log(

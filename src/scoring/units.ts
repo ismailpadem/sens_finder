@@ -34,6 +34,8 @@ export interface TrackUnit {
 export interface TurnUnit {
   /** From the target's appearance to the hit. */
   totalMs: number;
+  /** How far the target was turned away (TASKS.TURN_ANGLES_DEG): the bootstrap draws a turn with its angle taken out. */
+  angleDeg: number;
 }
 
 export interface BlockUnits {
@@ -95,7 +97,7 @@ export function unitsOf(block: ScorableBlock): BlockUnits {
       units.flagged.turn++;
       continue;
     }
-    units.turn.push({ totalMs: trial.hitT - trial.onsetT });
+    units.turn.push({ totalMs: trial.hitT - trial.onsetT, angleDeg: trial.angleDeg });
   }
   return units;
 }

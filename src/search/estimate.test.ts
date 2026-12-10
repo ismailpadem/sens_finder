@@ -3,7 +3,7 @@ import { SEARCH } from '../config';
 import { scoreUnits } from '../scoring/scores';
 import type { BlockUnits } from '../scoring/units';
 import { Rng } from '../tasks/rng';
-import { BlockSampler, confidenceOf, estimate, inflationOf, locate, planningTarget, quantile, relativeScoreAt, sensNotes, SUB_SCORE_KEYS, trendsOf, type SessionInput } from './estimate';
+import { angleFactors, BlockSampler, confidenceOf, estimate, inflationOf, locate, planningTarget, quantile, relativeScoreAt, sensNotes, SUB_SCORE_KEYS, trendsOf, type SessionInput } from './estimate';
 import { DEFAULT_PLAYER, simulateBlock } from './simulate';
 import { exactBlock, exactSession, exactUnits, firstSession, performanceAt } from './testData';
 
@@ -28,7 +28,15 @@ describe('the answer from exact blocks', () => {
     expect(result.peak!.interval[0]).toBeCloseTo(1.3, 9);
     expect(result.peak!.interval[1]).toBeCloseTo(1.3, 9);
     // Nothing to widen either: the draws show no scatter.
-    expect(result.bootstrap).toEqual({ repeats: 200, used: 200, inflation: 1 });
+    expect(result.bootstrap).toMatchObject({ repeats: 200, used: 200, inflation: 1 });
+    expect(result.bootstrap!.blockSd).toBeCloseTo(0, 6);
+    // Exact blocks: taking any one out leaves the same curve.
+    expect(result.influence!.refits).toBe(6);
+    expect(result.influence!.peaks).toBe(6);
+    expect(result.influence!.target![0]).toBeCloseTo(1.3, 9);
+    expect(result.influence!.target![1]).toBeCloseTo(1.3, 9);
+    expect(result.influence!.gain![0]).toBeCloseTo(result.gain!.value, 9);
+    expect(result.influence!.gain![1]).toBeCloseTo(result.gain!.value, 9);
   });
 
   it('gives the best range: where the curve stays above 97% of its peak, within what was tested', () => {
@@ -216,6 +224,54 @@ describe('bootstrap', () => {
     expect(out.flick!).toBeCloseTo(whole.flick!, 12);
     expect(out.tracking!).toBeCloseTo(whole.tracking!, 12);
     expect(out.turn!).toBeCloseTo(whole.turn!, 12);
+  });
+
+  it('draws a turn with its angle taken out, the spread of the block widened by √(n / (n − 1))', () => {
+    // Two turns of each angle; 180° takes twice as long as 90°, 135° one and a half times.
+    const times = [1000, 1100, 1500, 1650, 2000, 2200];
+    const angles = [90, 90, 135, 135, 180, 180];
+    const units: BlockUnits = { ...exactUnits({ flick: 1, tracking: 1, turn: 1 }), turn: times.map((totalMs, i) => ({ totalMs, angleDeg: angles[i]! })) };
+    const factors = angleFactors([units])!;
+    // Each angle's factor: ln(time) less the block mean, averaged over the angle.
+    const logs = times.map(Math.log);
+    const mean = logs.reduce((sum, v) => sum + v, 0) / 6;
+    expect(factors.get(90)).toBeCloseTo((logs[0]! + logs[1]! - 2 * mean) / 2, 12);
+    expect(factors.get(180)).toBeCloseTo((logs[4]! + logs[5]! - 2 * mean) / 2, 12);
+    // Drawing the first value of the block for every place gives each place its own angle back.
+    const sampler = new BlockSampler(units, factors);
+    const out = { flick: null, flickTotal: null, tracking: null, turn: null };
+    sampler.sample(() => 0, out);
+    const plain0 = logs[0]! - factors.get(90)!;
+    const plain = angles.map((angle, i) => logs[i]! - factors.get(angle)!);
+    const plainMean = plain.reduce((sum, v) => sum + v, 0) / 6;
+    const widened0 = plainMean + Math.sqrt(6 / 5) * (plain0 - plainMean);
+    const drawn = angles.map((angle) => Math.exp(widened0 + factors.get(angle)!)).sort((a, b) => a - b);
+    expect(out.turn!).toBeCloseTo(1000 / ((drawn[2]! + drawn[3]!) / 2), 9);
+    // The same times without the angle structure: the free draw mixes angles, the draw by angle does not.
+    const free = new BlockSampler(units);
+    const spread = (s: BlockSampler): number => {
+      const rng = new Rng(4);
+      const values: number[] = [];
+      for (let r = 0; r < 2000; r++) {
+        const o = { flick: null, flickTotal: null, tracking: null, turn: null as number | null };
+        s.sample((n) => Math.floor(rng.next() * n), o);
+        values.push(Math.log(o.turn!));
+      }
+      const m = values.reduce((sum, v) => sum + v, 0) / values.length;
+      return Math.sqrt(values.reduce((sum, v) => sum + (v - m) ** 2, 0) / (values.length - 1));
+    };
+    expect(spread(sampler)).toBeLessThan(spread(free) / 3);
+  });
+
+  it('draws turns as they are when asked to, and by angle otherwise', () => {
+    const sessions = [noisySession(1), noisySession(2)];
+    const now = estimate(sessions);
+    expect(estimate(sessions, { turnByAngle: true })).toEqual(now);
+    const before = estimate(sessions, { turnByAngle: false });
+    // The curve is the same; the draws of the turns are not.
+    expect(before.fit).toEqual(now.fit);
+    expect(before.gain!.value).toBe(now.gain!.value);
+    expect(before.bootstrap!.blockSd).not.toBe(now.bootstrap!.blockSd);
   });
 
   it('gives a block with too few trials no score, as the scoring does', () => {
@@ -625,7 +681,8 @@ describe('the bootstrap widened by the residuals of the fit (λ)', () => {
   it('is on unless switched off, and says by how much the bootstrap curves were moved apart', () => {
     const session = noisy(5);
     const plain = estimate([session], bare);
-    expect(plain.bootstrap).toEqual({ repeats: 200, used: 200 });
+    expect(plain.bootstrap).toEqual({ repeats: 200, used: 200, blockSd: plain.bootstrap!.blockSd });
+    expect(plain.bootstrap!.blockSd).toBeGreaterThan(0);
     const wide = estimate([session], FAST);
     expect(wide.bootstrap!.inflation).toBeGreaterThanOrEqual(1);
     expect(estimate([session], { ...FAST, inflate: true })).toEqual(wide);
@@ -657,7 +714,8 @@ describe('the bootstrap widened by the residuals of the fit (λ)', () => {
   it('leaves blocks without any scatter alone', () => {
     const exact = exactSession('a', 'd1', 1, [1, 1.35, 1 / 1.35, 1.82, 1.16, 1], { peak: 1.3, c: -1 });
     const wide = estimate([exact], FAST);
-    expect(wide.bootstrap).toEqual({ repeats: 200, used: 200, inflation: 1 });
+    expect(wide.bootstrap).toMatchObject({ repeats: 200, used: 200, inflation: 1 });
+    expect(wide.bootstrap!.blockSd).toBeCloseTo(0, 6);
     expect(wide.peak!.interval[0]).toBeCloseTo(1.3, 9);
   });
 
@@ -683,5 +741,53 @@ describe('the bootstrap widened by the residuals of the fit (λ)', () => {
     }
     // Each sub-score has residuals of its own: its λ is not the composite's.
     expect(differ).toBeGreaterThan(0);
+  });
+});
+
+describe('one block taken out at a time', () => {
+  it('fits again without each block of the fit, the composite of its session computed from the blocks left', () => {
+    const rng = new Rng(4);
+    const player = { ...DEFAULT_PLAYER, optimum: 1.1 };
+    const sessions: SessionInput[] = [0, 1].map((s) => ({
+      id: `s${s}`,
+      day: `d${s}`,
+      s0: 1,
+      blocks: [1, 1.35, 1 / 1.35, 1, 1.16, 1 / 1.16, 1].map((sensitivity, order) => ({ order, sensitivity, units: simulateBlock(player, sensitivity, order, { level: 0, trend: 0 }, rng) })),
+    }));
+    const result = estimate(sessions, FAST);
+    const influence = result.influence!;
+    expect(influence.refits).toBe(result.points.filter((point) => point.used).length);
+    expect(influence.target![0]).toBeLessThanOrEqual(influence.target![1]);
+    expect(influence.gain![0]).toBeLessThanOrEqual(influence.gain![1]);
+    expect(influence.strongest).not.toBeNull();
+  });
+
+  it('names the block the answer rests on most: the one whose removal moves the gain furthest', () => {
+    // A noisy session: one block is far off the curve.
+    const rng = new Rng(9);
+    const player = { ...DEFAULT_PLAYER, optimum: 1.2 };
+    const blocks = [1, 1.35, 1 / 1.35, 1, 1.82, 1.16, 1].map((sensitivity, order) => ({ order, sensitivity, units: simulateBlock(player, sensitivity, order, { level: 0, trend: 0 }, rng) }));
+    const session: SessionInput = { id: 'n', day: 'd', s0: 1, blocks };
+    const result = estimate([session], FAST);
+    const influence = result.influence!;
+    expect(influence.refits).toBe(7);
+    // By hand: every block out in turn, the strongest is the one with the largest change of the gain.
+    let furthest = -1;
+    let order = -1;
+    for (let i = 0; i < 7; i++) {
+      const without = estimate([{ ...session, blocks: blocks.filter((_, j) => j !== i) }], { repeats: 0 });
+      const at = without.target ? (without.target.kind === 'peak' ? Math.round(without.target.sens * 100) / 100 : without.target.sens) : null;
+      const gain = at === null ? null : relativeScoreAt(without, at)! / relativeScoreAt(without, 1)! - 1;
+      const distance = gain === null ? Number.POSITIVE_INFINITY : Math.abs(gain - result.gain!.value);
+      if (distance > furthest) {
+        furthest = distance;
+        order = i;
+      }
+    }
+    expect(influence.strongest!.order).toBe(order);
+  });
+
+  it('is absent without an answer', () => {
+    expect(estimate([], FAST).influence).toBeNull();
   });
 });

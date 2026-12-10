@@ -9,6 +9,10 @@
  * the session. The residuals of the fit do see it: when the blocks scatter about the curve more
  * than the draws predict, every bootstrap curve is moved away from the fitted one by λ (spec
  * section 13, since 10 December 2026), for the composite and for each sub-score with its own.
+ *
+ * A turn is drawn with its angle taken out (spec section 13, since 10 December 2026): a 180° turn
+ * takes longer than a 90° one, and drawing the turns of a block without regard to their angle
+ * would change the mix of angles from draw to draw and so overstate the scatter of a block.
  */
 import { SCORING, SEARCH } from '../config';
 import { cmPer360 } from '../core/math';
@@ -144,8 +148,14 @@ export interface Estimate {
   /** Predicted score at the target against the current sensitivity: 0.04 is 4% more. */
   gain: { value: number; interval: [number, number] } | null;
   confidence: Confidence | null;
-  /** `inflation` is λ, by which the bootstrap curves were moved apart; absent when `inflate: false` was asked for. */
-  bootstrap: { repeats: number; used: number; inflation?: number } | null;
+  /**
+   * `inflation` is λ, by which the bootstrap curves were moved apart; absent when `inflate: false`
+   * was asked for. `blockSd` is what the draws predict of a block's scatter: the root of the mean,
+   * over the fitted blocks, of the variance of ln(composite) across the draws (σ of λ).
+   */
+  bootstrap: { repeats: number; used: number; inflation?: number; blockSd: number } | null;
+  /** How much the answer rests on a single block; null without an answer. */
+  influence: Influence | null;
   /** The composite's curve with its band, for the graph; null when it was not asked for. */
   curve: CurveBand | null;
   /** Other ways to read the same blocks; null when they were not asked for. */
@@ -162,6 +172,22 @@ export interface EstimateChecks {
   noisyShare: number | null;
   /** Each sub-score fitted on its own. */
   subScores: Record<SubScoreKey, SubScoreReading | null>;
+}
+
+/**
+ * Every block of the fit taken out in turn, the composite of its session computed again from the
+ * blocks left and the curve fitted again (spec section 14). No bootstrap.
+ */
+export interface Influence {
+  /** One refit per block of the fit. */
+  refits: number;
+  /** Lowest and highest T over the refits that found one, and how many of them found a peak within their tested range. */
+  target: [number, number] | null;
+  peaks: number;
+  /** Lowest and highest gain, each refit at its own T against the current sensitivity, from its fitted curve. */
+  gain: [number, number] | null;
+  /** The block whose removal moves the gain furthest from the answer's; its refit's T and gain, null when the refit found none. */
+  strongest: { session: number; order: number; sensitivity: number; target: Target | null; gain: number | null } | null;
 }
 
 export type SubScoreKey = 'flick' | 'flickTotal' | 'tracking' | 'turn';
@@ -186,6 +212,31 @@ export interface EstimateOptions {
    * (true when left out). `false` is for the simulation: the bootstrap as it was until 10 December 2026.
    */
   inflate?: boolean;
+  /**
+   * Turns are drawn with their angle taken out (true when left out, see angleFactors). `false`
+   * draws them without regard to their angle, as until 10 December 2026: for comparisons only.
+   */
+  turnByAngle?: boolean;
+}
+
+/**
+ * ln of the factor of each turn angle in one session: over the session's blocks, a turn's
+ * ln(time) less the mean of its block, averaged per angle. null when the session has no turns.
+ */
+export function angleFactors(blocks: ReadonlyArray<Pick<BlockUnits, 'turn'>>): Map<number, number> | null {
+  const sums = new Map<number, number>();
+  const counts = new Map<number, number>();
+  for (const block of blocks) {
+    if (block.turn.length < 2) continue;
+    const logs = block.turn.map((unit) => Math.log(unit.totalMs));
+    const mean = logs.reduce((sum, v) => sum + v, 0) / logs.length;
+    block.turn.forEach((unit, i) => {
+      sums.set(unit.angleDeg, (sums.get(unit.angleDeg) ?? 0) + logs[i]! - mean);
+      counts.set(unit.angleDeg, (counts.get(unit.angleDeg) ?? 0) + 1);
+    });
+  }
+  if (counts.size === 0) return null;
+  return new Map([...sums].map(([angle, sum]) => [angle, sum / counts.get(angle)!]));
 }
 
 /**
@@ -200,7 +251,16 @@ export type TrendRule = 'straight' | 'own' | 'pooled';
 
 export type Weights = Readonly<Record<SubScoreName, number>>;
 
-/** Draws the trials of one block again and scores the draw; equal to scoring the drawn units with the functions of the scoring module. */
+/**
+ * Draws the trials of one block again and scores the draw; equal to scoring the drawn units with
+ * the functions of the scoring module.
+ *
+ * With the angle factors of its session, a turn is drawn with its angle taken out: each turn of
+ * the block is divided by the factor of its angle, the spread of these about their mean widened by
+ * √(n / (n − 1)) (a bootstrap of n values otherwise sees too little), and each of the block's n
+ * places is filled with one of them drawn freely, times the factor of that place's own angle.
+ * Without the factors the turns are drawn as they are.
+ */
 export class BlockSampler {
   private readonly e: Float64Array;
   private readonly reach: Float64Array;
@@ -210,10 +270,13 @@ export class BlockSampler {
   private readonly trackError: Float64Array;
   private readonly trackMs: Float64Array;
   private readonly turnMs: Float64Array;
+  /** With the angle taken out: ln(time) less the factor of its angle, widened about the mean; and ln of the factor of each place. */
+  private readonly turnPlain: Float64Array | null = null;
+  private readonly turnFactor: Float64Array | null = null;
   private readonly picks: Int32Array;
   private readonly scratch: Float64Array;
 
-  constructor(units: BlockUnits) {
+  constructor(units: BlockUnits, angles: ReadonlyMap<number, number> | null = null) {
     this.e = Float64Array.from(units.flick, (u) => u.e);
     this.reach = Float64Array.from(units.flick, (u) => u.reachDeg);
     this.diameter = Float64Array.from(units.flick, (u) => u.diameterDeg);
@@ -222,6 +285,15 @@ export class BlockSampler {
     this.trackError = Float64Array.from(units.track, (u) => u.errorDegMs);
     this.trackMs = Float64Array.from(units.track, (u) => u.ms);
     this.turnMs = Float64Array.from(units.turn, (u) => u.totalMs);
+    const factors = angles ? units.turn.map((u) => angles.get(u.angleDeg)) : [];
+    const n = units.turn.length;
+    if (angles && n > 1 && factors.every((f) => f !== undefined)) {
+      const plain = units.turn.map((u, i) => Math.log(u.totalMs) - factors[i]!);
+      const mean = plain.reduce((sum, v) => sum + v, 0) / n;
+      const widen = Math.sqrt(n / (n - 1));
+      this.turnPlain = Float64Array.from(plain, (v) => mean + widen * (v - mean));
+      this.turnFactor = Float64Array.from(factors as number[]);
+    }
     this.picks = new Int32Array(this.e.length);
     this.scratch = new Float64Array(this.turnMs.length);
   }
@@ -272,7 +344,8 @@ export class BlockSampler {
     if (turns > 0) {
       const sorted = this.scratch;
       for (let i = 0; i < turns; i++) {
-        const value = this.turnMs[draw(turns)]!;
+        const j = draw(turns);
+        const value = this.turnFactor ? Math.exp(this.turnPlain![j]! + this.turnFactor[i]!) : this.turnMs[j]!;
         let k = i;
         while (k > 0 && sorted[k - 1]! > value) {
           sorted[k] = sorted[k - 1]!;
@@ -462,14 +535,18 @@ class Draws {
     }
   }
 
-  /** λ for this fit; 1 when the draws show no scatter. */
-  inflation(fit: CurveFit): number {
+  /** σ² of λ: the mean over the fitted blocks of the variance of their ln(score) across the draws; 0 with fewer than two draws. */
+  variance(): number {
     const draws = this.shapes.length;
-    if (draws < 2 || this.sums.length === 0) return 1;
+    if (draws < 2 || this.sums.length === 0) return 0;
     let variance = 0;
     for (let row = 0; row < this.sums.length; row++) variance += (this.squares[row]! - (this.sums[row]! * this.sums[row]!) / draws) / (draws - 1);
-    variance /= this.sums.length;
-    return inflationOf(fit.residualSquares, fit.points - fit.parameters, variance);
+    return variance / this.sums.length;
+  }
+
+  /** λ for this fit; 1 when the draws show no scatter. */
+  inflation(fit: CurveFit): number {
+    return inflationOf(fit.residualSquares, fit.points - fit.parameters, this.variance());
   }
 
   /** The curves moved apart by `factor`; the very curves of the draws when it is 1. */
@@ -542,16 +619,21 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
     checks,
   };
   if (!fit || !design || !main.target) {
-    return { ...base, verdict: 'insufficient', fit: null, tested: null, target: null, recommended: null, peak: null, bestRange: null, gain: null, confidence: null, bootstrap: null, curve: null };
+    return { ...base, verdict: 'insufficient', fit: null, tested: null, target: null, recommended: null, peak: null, bestRange: null, gain: null, confidence: null, bootstrap: null, influence: null, curve: null };
   }
 
   const { xMin, xMax } = main;
   const gainOf = (shape: { b: number; c: number }): number => Math.exp(shapeAt(shape, fit.x0, xTarget) - shapeAt(shape, fit.x0, xCurrent)) - 1;
+  const influence = influenceOf(sessions, scores, main, weights, rule, xCurrent, gainOf(fit));
 
   // Bootstrap: the trials of every block are drawn again, and everything after them is done again.
   const rng = new Rng(options.seed ?? SEARCH.BOOTSTRAP_SEED);
   const draw = (n: number): number => Math.floor(rng.next() * n);
-  const samplers = sessions.map((session) => session.blocks.map((block) => new BlockSampler(block.units)));
+  const byAngle = options.turnByAngle ?? true;
+  const samplers = sessions.map((session) => {
+    const angles = byAngle ? angleFactors(session.blocks.map((block) => block.units)) : null;
+    return session.blocks.map((block) => new BlockSampler(block.units, angles));
+  });
   const drawn = sessions.map((session) => session.blocks.map((): SubScores => ({ flick: null, flickTotal: null, tracking: null, turn: null })));
   const y = new Float64Array(design.used.length);
   // Only the sessions of the fit are drawn again. A session that is left out (too few scored
@@ -669,9 +751,51 @@ export function estimate(sessions: readonly SessionInput[], options: EstimateOpt
     bestRange,
     gain,
     confidence: peak ? confidenceOf(peak.halfWidth, base.sessions, base.days) : null,
-    bootstrap: inflation === undefined ? { repeats, used: peaks.length } : { repeats, used: peaks.length, inflation },
+    bootstrap: inflation === undefined ? { repeats, used: peaks.length, blockSd: Math.sqrt(draws.variance()) } : { repeats, used: peaks.length, inflation, blockSd: Math.sqrt(draws.variance()) },
+    influence,
     curve: band?.band(fit) ?? null,
   };
+}
+
+/** Every block of the main fit taken out in turn (Influence). */
+function influenceOf(
+  sessions: readonly SessionInput[],
+  scores: SubScores[][],
+  main: Reading,
+  weights: Weights,
+  rule: TrendRule,
+  xCurrent: number,
+  gain: number,
+): Influence {
+  const targets: number[] = [];
+  const gains: number[] = [];
+  let peaks = 0;
+  let strongest: Influence['strongest'] = null;
+  let furthest = -1;
+  for (const index of main.design?.used ?? []) {
+    const [s, i] = main.origin[index]!;
+    const without = sessions.map((session, k) => (k === s ? { ...session, blocks: session.blocks.filter((_, j) => j !== i) } : session));
+    const values = scores.map((list, k) => compositeScores(k === s ? list.filter((_, j) => j !== i) : list, 'move', weights));
+    const reading = read(without, values, rule);
+    let target: Target | null = null;
+    let refitGain: number | null = null;
+    if (reading.fit && reading.target) {
+      const xT = reading.target.kind === 'peak' ? Math.log(roundTo(Math.exp(reading.target.x), SEARCH.RECOMMEND_DECIMALS)) : reading.target.x;
+      target = { kind: reading.target.kind, sens: Math.exp(reading.target.x) };
+      refitGain = Math.exp(shapeAt(reading.fit, reading.fit.x0, xT) - shapeAt(reading.fit, reading.fit.x0, xCurrent)) - 1;
+      targets.push(target.sens);
+      gains.push(refitGain);
+      if (target.kind === 'peak') peaks++;
+    }
+    const distance = refitGain === null ? Number.POSITIVE_INFINITY : Math.abs(refitGain - gain);
+    if (distance > furthest) {
+      furthest = distance;
+      const block = sessions[s]!.blocks[i]!;
+      strongest = { session: s, order: block.order, sensitivity: block.sensitivity, target, gain: refitGain };
+    }
+  }
+  const range = (values: number[]): [number, number] | null => (values.length > 0 ? [Math.min(...values), Math.max(...values)] : null);
+  return { refits: main.design?.used.length ?? 0, target: range(targets), peaks, gain: range(gains), strongest };
 }
 
 function checksOf(

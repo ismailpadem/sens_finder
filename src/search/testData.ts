@@ -2,6 +2,7 @@
  * For the unit tests only: blocks whose units are all alike, so that their scores are exact
  * and the bootstrap has nothing to scatter. Performance is set per sub-score.
  */
+import { TASKS } from '../config';
 import type { BlockUnits } from '../scoring/units';
 import type { SessionBlockInput, SessionInput } from './estimate';
 
@@ -26,7 +27,7 @@ export function exactUnits(performance: Performance): BlockUnits {
       noisy: false,
     })),
     track: Array.from({ length: 27 }, () => ({ ms: 600, errorDegMs: (600 * 1.5) / performance.tracking })),
-    turn: Array.from({ length: 6 }, () => ({ totalMs: 1500 / performance.turn })),
+    turn: Array.from({ length: 6 }, (_, i) => ({ totalMs: 1500 / performance.turn, angleDeg: TASKS.TURN_ANGLES_DEG[Math.floor(i / 2)]! })),
     flagged: { flick: 0, track: 0, turn: 0 },
   };
 }

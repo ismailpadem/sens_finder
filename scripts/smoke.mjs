@@ -668,7 +668,7 @@ const resultView = () =>
         lines: el.querySelectorAll('[data-chart-line]').length,
       })),
       subRows: screen.querySelectorAll('[data-subscore-table] tbody tr').length,
-      answerText: answer?.innerText.replace(/\s+/g, ' ') ?? '',
+      answerText: answer?.innerText.replace(/\\s+/g, ' ') ?? '',
       inflation: [...screen.querySelectorAll('[data-subscore-inflation]')].map((td) => td.textContent),
       blockRows: screen.querySelectorAll('[data-block-table] tbody tr').length,
       excluded: screen.querySelector('[data-result-excluded]') !== null,
@@ -1263,6 +1263,13 @@ try {
             result.inflation[4] === lambda[2]
         : result.inflation.length === 0,
       `${lambda?.[0] ?? 'no λ sentence'} | ${result.inflation.join(' ')}`,
+    );
+    // One block out at a time (spec section 14): every block of the fit taken out in turn, the answer says where the peak and the gain stay.
+    const influence = /Tek blok çıkarılınca \(her blok sırayla çıkarılıp eğri yeniden uydurulur, (\d+) kez\): (?:tepe|en iyi uç|tepe ya da en iyi uç) (\d[\d.]*)–(\d[\d.]*)[^,]*, kazanç [+−]%\d+\.\d … [+−]%\d+\.\d\. En çok etkileyen blok: oturum \d+, blok \d+ \(sens \d[\d.]*\)/.exec(result.answerText);
+    check(
+      'the result says how far the peak and the gain move when one block is taken out',
+      curved ? influence !== null && Number(influence[1]) === result.main?.points && Number(influence[2]) <= Number(influence[3]) : influence === null,
+      influence?.[0] ?? 'no line of one block out',
     );
     check(
       'the console command is offered only with a recommendation',

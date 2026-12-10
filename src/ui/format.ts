@@ -1,4 +1,5 @@
 /** How numbers are written on the screens. Decimal point, as in the game console; the percent sign before the number, as in Turkish. */
+import type { Influence } from '../search/estimate';
 import { trendHalves } from '../search/fit';
 
 const missing = (value: number | null | undefined): value is null | undefined => value === null || value === undefined || !Number.isFinite(value);
@@ -29,6 +30,25 @@ export function trendText(own: { d: number; q?: number; centre: number }): strin
 
 /** λ, by which the bootstrap curves were moved apart (spec section 13), with two decimals: 1.075 → "1.08". */
 export const inflationValue = (factor: number | null | undefined): string => (missing(factor) ? '—' : factor.toFixed(2));
+
+/**
+ * How much the answer rests on a single block (spec section 14): every block taken out in turn
+ * and the curve fitted again. null with fewer than two refits or none that found a curve.
+ */
+export function influenceText(influence: Influence): string | null {
+  if (influence.refits < 2 || !influence.target || !influence.gain) return null;
+  const where = influence.peaks === influence.refits ? 'tepe' : influence.peaks === 0 ? 'en iyi uç' : 'tepe ya da en iyi uç';
+  const peaks = influence.peaks === influence.refits || influence.peaks === 0 ? '' : ` (tepe bulunan uydurma: ${influence.peaks} / ${influence.refits})`;
+  const strongest = influence.strongest;
+  const tail = strongest
+    ? ` En çok etkileyen blok: oturum ${strongest.session + 1}, blok ${strongest.order + 1} (sens ${sensText(strongest.sensitivity)}); o çıkınca ${
+        strongest.target && strongest.gain !== null ? `${strongest.target.kind === 'peak' ? 'tepe' : 'en iyi uç'} ${sensText(strongest.target.sens)}, kazanç ${signedPct(strongest.gain)}` : 'eğri kurulamıyor'
+      }.`
+    : '';
+  return `Tek blok çıkarılınca (her blok sırayla çıkarılıp eğri yeniden uydurulur, ${influence.refits} kez): ${where} ${sensText(influence.target[0])}–${sensText(influence.target[1])}${peaks}, kazanç ${signedPct(
+    influence.gain[0],
+  )} … ${signedPct(influence.gain[1])}.${tail}`;
+}
 
 /** What λ says about the intervals, in one sentence. */
 export function inflationText(factor: number): string {

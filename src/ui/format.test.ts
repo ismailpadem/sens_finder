@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { inflationText, inflationValue, trendText } from './format';
+import type { Influence } from '../search/estimate';
+import { influenceText, inflationText, inflationValue, trendText } from './format';
 
 describe('λ as text', () => {
   it('says whether the intervals were widened, with two decimals', () => {
@@ -30,5 +31,35 @@ describe('the trend of a session as text', () => {
 
   it('keeps the halves when the fitted curvature is zero', () => {
     expect(trendText({ d: 0, q: 0, centre: 3 })).toBe('+%0.0 (ilk yarıda +%0.0, ikinci yarıda +%0.0)');
+  });
+});
+
+describe('one block taken out at a time, as text', () => {
+  const influence: Influence = {
+    refits: 13,
+    target: [0.3177, 0.3723],
+    peaks: 13,
+    gain: [0.0149, 0.0581],
+    strongest: { session: 0, order: 2, sensitivity: 0.608, target: { kind: 'peak', sens: 0.3496 }, gain: 0.0581 },
+  };
+
+  it('gives the range of the peak and of the gain, and the block the answer rests on most', () => {
+    expect(influenceText(influence)).toBe(
+      'Tek blok çıkarılınca (her blok sırayla çıkarılıp eğri yeniden uydurulur, 13 kez): tepe 0.318–0.372, kazanç +%1.5 … +%5.8. ' +
+        'En çok etkileyen blok: oturum 1, blok 3 (sens 0.608); o çıkınca tepe 0.35, kazanç +%5.8.',
+    );
+  });
+
+  it('says how many of the fits found a peak when not all did, and names a best end as one', () => {
+    const mixed = influenceText({ ...influence, refits: 6, peaks: 4, target: [0.26, 0.4088], strongest: { ...influence.strongest!, target: { kind: 'edge-low', sens: 0.26 } } })!;
+    expect(mixed).toContain(': tepe ya da en iyi uç 0.26–0.409 (tepe bulunan uydurma: 4 / 6), kazanç');
+    expect(mixed).toContain('o çıkınca en iyi uç 0.26, kazanç +%5.8.');
+    expect(influenceText({ ...influence, peaks: 0 })).toContain(': en iyi uç 0.318–0.372, kazanç');
+  });
+
+  it('says when the curve cannot be fitted without the block, and says nothing without two fits', () => {
+    expect(influenceText({ ...influence, strongest: { ...influence.strongest!, target: null, gain: null } })).toContain('o çıkınca eğri kurulamıyor.');
+    expect(influenceText({ ...influence, refits: 1 })).toBeNull();
+    expect(influenceText({ ...influence, target: null })).toBeNull();
   });
 });

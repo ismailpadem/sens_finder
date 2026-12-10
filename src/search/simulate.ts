@@ -106,9 +106,9 @@ export function simulateBlock(model: PlayerModel, sens: number, order: number, d
     }
   }
 
-  for (const base of SIMULATION.TURN_MS) {
-    for (let side = 0; side < 2; side++) units.turn.push({ totalMs: (base * scatter(SIMULATION.TURN_LOG_SD)) / performance });
-  }
+  SIMULATION.TURN_MS.forEach((base, angle) => {
+    for (let side = 0; side < 2; side++) units.turn.push({ totalMs: (base * scatter(SIMULATION.TURN_LOG_SD)) / performance, angleDeg: TASKS.TURN_ANGLES_DEG[angle]! });
+  });
   return units;
 }
 

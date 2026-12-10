@@ -147,7 +147,7 @@ describe('the first real session', () => {
     expect(last.scores.turn! / first.scores.turn!).toBeCloseTo(1.0841, 3);
   });
 
-  it('keeps the answer of 9 December: a peak at 0.355 that is not worth the change; its intervals widened since 10 December', () => {
+  it('keeps the answer of 9 December: a peak at 0.355 that is not worth the change; its intervals widened since 10 December, its turns drawn by angle since the second session', () => {
     expect(result.verdict).toBe('keep');
     expect(result.target!.kind).toBe('peak');
     expect(result.target!.sens).toBeCloseTo(0.3554, 4);
@@ -156,20 +156,44 @@ describe('the first real session', () => {
     expect(result.fit!.c).toBeCloseTo(-0.225, 4);
     expect(result.fit!.residualSd!).toBeCloseTo(0.054, 4);
     expect(result.gain!.value).toBeCloseTo(0.0126, 4);
-    // The residuals (5.4% over 2 degrees of freedom) against what the draws see of a block (4.4%):
-    // λ² = (RSS / σ² + 4) / (2 + 4), λ = 1.075. Until 10 December the bootstrap was not widened:
-    // gain −0.85% … +3.59%, peak 0.26–0.4903.
-    expect(result.bootstrap!.inflation!).toBeCloseTo(1.0751, 4);
-    expect(result.gain!.interval[0]).toBeCloseTo(-0.01, 4);
-    expect(result.gain!.interval[1]).toBeCloseTo(0.0376, 4);
-    // The interval of the peak reaches the lowest value tested, which is the limit of the candidates (100 cm/360).
+    // The residuals (5.4% over 2 degrees of freedom) against what the draws see of a block (4.3%):
+    // λ² = (RSS / σ² + 4) / (2 + 4), λ = 1.091.
+    expect(result.bootstrap!.blockSd).toBeCloseTo(0.0431, 4);
+    expect(result.bootstrap!.inflation!).toBeCloseTo(1.0906, 4);
+    expect(result.gain!.interval[0]).toBeCloseTo(-0.0105, 4);
+    expect(result.gain!.interval[1]).toBeCloseTo(0.0384, 4);
+    // The interval of the peak reaches both ends tested; the lower is the limit of the candidates (100 cm/360).
     expect(result.peak!.interval[0]).toBeCloseTo(0.26, 9);
-    expect(result.peak!.interval[1]).toBeCloseTo(0.5619, 4);
+    expect(result.peak!.interval[1]).toBeCloseTo(0.608, 9);
     const bare = estimate(inputs, { inflate: false });
-    expect(bare.gain!.interval[0]).toBeCloseTo(-0.0085, 4);
-    expect(bare.gain!.interval[1]).toBeCloseTo(0.0359, 4);
-    expect(bare.peak!.interval[1]).toBeCloseTo(0.4903, 4);
+    expect(bare.gain!.interval[0]).toBeCloseTo(-0.0086, 4);
+    expect(bare.gain!.interval[1]).toBeCloseTo(0.0362, 4);
+    expect(bare.peak!.interval[1]).toBeCloseTo(0.5096, 4);
     expect(bare.verdict).toBe('keep');
+    // Until the second session (10 December) a turn was drawn from all turns of its block, whatever its angle:
+    // the draws saw 4.5% of a block, λ was 1.075, gain −1.00% … +3.76%, peak 0.26–0.5619.
+    // Before 10 December the bootstrap was not widened either: gain −0.85% … +3.59%, peak 0.26–0.4903.
+    const asTheyAre = estimate(inputs, { turnByAngle: false });
+    expect(asTheyAre.bootstrap!.blockSd).toBeCloseTo(0.0446, 4);
+    expect(asTheyAre.bootstrap!.inflation!).toBeCloseTo(1.0751, 4);
+    expect(asTheyAre.gain!.interval[0]).toBeCloseTo(-0.01, 4);
+    expect(asTheyAre.gain!.interval[1]).toBeCloseTo(0.0376, 4);
+    expect(asTheyAre.peak!.interval[1]).toBeCloseTo(0.5619, 4);
+    const bareAsTheyAre = estimate(inputs, { inflate: false, turnByAngle: false });
+    expect(bareAsTheyAre.gain!.interval[0]).toBeCloseTo(-0.0085, 4);
+    expect(bareAsTheyAre.gain!.interval[1]).toBeCloseTo(0.0359, 4);
+    expect(bareAsTheyAre.peak!.interval[1]).toBeCloseTo(0.4903, 4);
+    // One block out at a time (no bootstrap): the peak or the best end 0.26–0.409, a peak in 4 of 6 fits,
+    // gain +0.5% … +5.7%; the block at 0.608 moves it furthest.
+    const influence = result.influence!;
+    expect(influence.refits).toBe(6);
+    expect(influence.peaks).toBe(4);
+    expect(influence.target![0]).toBeCloseTo(0.26, 9);
+    expect(influence.target![1]).toBeCloseTo(0.4088, 4);
+    expect(influence.gain![0]).toBeCloseTo(0.0052, 4);
+    expect(influence.gain![1]).toBeCloseTo(0.057, 4);
+    expect(influence.strongest).toMatchObject({ session: 0, order: 2, sensitivity: 0.608 });
+    expect(influence.strongest!.target!.sens).toBeCloseTo(0.3449, 4);
     expect(result.peak!.atLow).toBe(true);
     expect(result.confidence).toBe('low');
   });
@@ -188,6 +212,9 @@ describe('the first real session', () => {
     expect(checks.subScores.tracking!.inflation!).toBeCloseTo(1.2108, 4);
     expect(checks.subScores.tracking!.gain!.interval[0]).toBeCloseTo(-0.0083, 4);
     expect(checks.subScores.tracking!.gain!.interval[1]).toBeCloseTo(0.0349, 4);
+    // The turn with each turn drawn by its angle: −5.1% … +23.0% (drawn as they were: −7.0% … +25.8%).
+    expect(checks.subScores.turn!.gain!.interval[0]).toBeCloseTo(-0.0515, 4);
+    expect(checks.subScores.turn!.gain!.interval[1]).toBeCloseTo(0.2304, 4);
     expect(checks.totalTime!.sens).toBeCloseTo(0.3651, 4);
     expect(checks.totalTimeAgrees).toBe(true);
     expect(checks.withoutNoisy!.sens).toBeCloseTo(0.348, 4);

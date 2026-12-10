@@ -23,7 +23,7 @@ import type { ShotResolution } from '../tasks/shot';
 import type { SuspectReason } from '../tasks/summary';
 import { downloadText } from './download';
 import { exportRawSession } from './exportSession';
-import { errorText, inflationText, localTime, ms, pct, sensText, signedPct, trendText } from './format';
+import { errorText, inflationText, influenceText, localTime, ms, pct, sensText, signedPct, trendText } from './format';
 import { Card, CopyButton, Field, num, parseNumber } from './parts';
 import { BlockResult } from './PracticeScreen';
 import { useRunnerBusy } from './StageHost';
@@ -171,6 +171,8 @@ export function verdictText(result: Estimate, hardware: ProfileHardware): Verdic
   if (confidence) lines.push(confidence);
   const inflation = result.bootstrap?.inflation;
   if (inflation !== undefined) lines.push(inflationText(inflation));
+  const influence = result.influence ? influenceText(result.influence) : null;
+  if (influence) lines.push(influence);
 
   if (result.sessions <= 1) warnings.push('Tek oturumun sonucu ±%10–15 oynayabilir. Karar vermeden önce farklı günlerde en az üç oturum yap.');
   warnings.push(...edgeWarnings(result, hardware));
