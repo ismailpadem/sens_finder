@@ -1,6 +1,8 @@
 /**
  * The virtual player's trials set from the real blocks (requested after the second real session,
- * 10 December 2026). Run only on request:
+ * 10 December 2026; the values in SIMULATION are from the 13 blocks of the first two sessions, the
+ * third session was added to the study on 11 December 2026 to see whether they still hold). Run
+ * only on request:
  *   npm run calibrate
  *
  * What is measured, with every block's own level taken out first (a block at another sensitivity,
@@ -22,16 +24,18 @@
 import { describe, expect, it } from 'vitest';
 import firstText from '../../faz4/cs2-sens-oturum-20261209-200020-sens0.45.json?raw';
 import secondText from '../../faz4/cs2-sens-oturum-20261210-104652-sens0.45.json?raw';
+import thirdText from '../../faz4/cs2-sens-oturum-20261211-135031-sens0.45.json?raw';
 import { SIMULATION, TASKS } from '../config';
 import { compositeScores, scoreUnits, type SubScores } from '../scoring/scores';
 import { unitsOf, type BlockUnits } from '../scoring/units';
 import { sessionInputs } from '../session/analysis';
+import type { BlockRecord } from '../storage/blocks';
 import { parseSessionExport } from '../storage/sessionExport';
 import { Rng } from '../tasks/rng';
 import { angleFactors, BlockSampler } from './estimate';
 import { DEFAULT_PLAYER, simulateBlock } from './simulate';
 
-const exports = [parseSessionExport(firstText), parseSessionExport(secondText)];
+const exports = [parseSessionExport(firstText), parseSessionExport(secondText), parseSessionExport(thirdText)];
 const records = exports.flatMap((exported) => exported.blocks.map((block) => block.record));
 
 const mean = (values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length;
@@ -55,7 +59,17 @@ function within(groups: ReadonlyArray<readonly number[]>, extra = 0): number {
 }
 
 describe.runIf(import.meta.env.MODE === 'calibrate')('calibration: the virtual player from the real blocks', () => {
-  it('measures the trials of the real blocks', () => {
+  it('measures the trials of the real blocks: of the first two sessions, and of all three', () => {
+    for (const [label, count] of [
+      ['sessions 1–2', 2],
+      ['sessions 1–3', exports.length],
+    ] as const) {
+      console.log(`${label}:`);
+      measure(exports.slice(0, count).flatMap((exported) => exported.blocks.map((block) => block.record)));
+    }
+  });
+
+  function measure(records: readonly BlockRecord[]): void {
     // Flick, with the nominal distance of each scored trial.
     const flick = records.map((record) => {
       const units = unitsOf(record);
@@ -106,7 +120,7 @@ describe.runIf(import.meta.env.MODE === 'calibrate')('calibration: the virtual p
       const own = angleFactors([{ turn: turns[i]! }])!;
       console.log(`   block ${i + 1} (sens ${record.sensitivity}): 135° / 90° ${Math.exp(own.get(135)! - own.get(90)!).toFixed(2)}, 180° / 90° ${Math.exp(own.get(180)! - own.get(90)!).toFixed(2)}`);
     });
-  });
+  }
 
   it('compares the scatter of a block: the virtual player with SIMULATION now, and the real sessions', () => {
     const names = ['flick', 'tracking', 'turn', 'composite'] as const;
