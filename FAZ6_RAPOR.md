@@ -12,6 +12,168 @@ Tarih: 10 Aralık 2026.
 
 Faz 6 bu yüzden iki kararına bağlı olarak açık: kırmızı test ve AWP görevi. (Kararların geldi; Faz 6 kapandı. Aşağıda, "Kararlardan sonra".)
 
+## Üçüncü oturumdan sonra (11 Aralık 2026)
+
+### Sonuç
+
+- **Üçüncü oturum yerel git'te** (`faz4/cs2-sens-oturum-20261211-135031-sens0.45.json`, bd26b95). Üç oturumun sonucu `src/session/thirdSession.test.ts` içinde sabit.
+- **Sayılarım denetimle aynı** (aşağıda, 1). Ayrılanlar:
+  - aralık uçları: tohumdan;
+  - takibin λ'sı: 1.16 / 1.18;
+  - flick isabet hatasının yayılımı: büyük olasılıkla tanım farkı.
+- **Açılış çifti artık dönüşümlü.** Profilin her oturumu, bir öncekinin ters sırasıyla açıyor; ilk oturumda sıra rastgele.
+  - Ölçüt 1000 koşuda tuttu: %84.1 / %85.1 / %83.2 (önce %84.1 / %84.8 / %82.5).
+  - Bekçi 161 / 167 / 164, öncekiyle aynı; bu bir rastlantı (aşağıda, 2).
+  - Senin profilinde bir sonraki oturum 0.45, **0.475, 0.261** ile açılır (T 0.352).
+- **Blok saçılması ve sanal oyuncu için değiştirmeyi gerektiren bir şey çıkmadı** (aşağıda, 3). Üçüncü oturumun tek başına λ'sı 1.34; sanal oyuncunun tek oturumlarının %11.3'ünde bu kadar ya da daha büyük. Deneme değerleri 20 blokla az kayıyor. Sanal oyuncu sıranın etkisini bilmiyor.
+- **README:** üç oturumun sonucu ve iki bulgu, sınırlama olarak.
+- **Kararların prompt'ta:** 0.45'te kalınıyor; ağırlıklar 0.70 / 0.20 / 0.10; dürbünlü görev yok; eğilim değişmedi.
+- 10 000 tekrar kuralı devreye girmedi: kazanç +%2.43, %3'ün altında.
+
+### 1. Sayılarım, denetimin sayılarıyla yan yana
+
+Uygulamanın yöntemiyle: eğri eğilim, açıyla dönüş çekilişi, λ, tek tohum (20261209), 1000 tekrar.
+
+Oturum 3'ün süresi 18.59 dakika ve 7 blok geçerli. Şunlar **birebir aynı**:
+
+- blok blok sens, flick (hareket / toplam), kararlı izleme hatası, dönüş medyanı, bileşik;
+- atılan denemeler: 3. blokta −90.0 ms, 6. blokta 27.5, 74.6 ve −37.8 ms.
+
+Kalkışlar: ısınma denemeleri dahil 369 kalkışı ham olaylardan yeniden buldum; saklanan değerle hepsi tam aynı. Denetimde 298 denemede en büyük fark 7e-12 ms.
+
+| | Denetim | Benim |
+|---|---|---|
+| Oturum 3 tek başına | tepe 0.345, +%3.3 (≈ −%4.3 … +%10.6), λ 1.35, değiştirme | 0.345, +%3.31 (−%4.58 … +%10.01), λ 1.341, değiştirme |
+| Artık, bootstrap (oturum 3) | %7.8, %4.2 | aynı |
+| Üç oturum: c, tepe, kazanç | −0.399, 0.352, +%2.43 | aynı |
+| Kazancın aralığı | 12 tohumda alt +0.32 ± 0.08, üst +4.34 ± 0.06; 20 000 tekrarla +%0.39 … +%4.37 | +%0.23 … +%4.37 |
+| λ, artık, bootstrap | 1.06–1.07, %4.9, %4.5 | 1.068, %4.9, %4.5 |
+| Tepenin aralığı | yaklaşık 0.26–0.385 | 0.271–0.388 |
+| En iyi aralık, karar | 0.267–0.464, değiştirme | aynı |
+| Eğilim, oturum 3 | +%0.2 (−%2.3, +%2.8) | aynı |
+| Toplam süreyle | tepe 0.353 | tepe 0.353 |
+| Flick | 0.328, +%5.0 (+%1.4 … +%8.0), λ 1.13 | 0.328, +%5.0 (+%1.3 … +%7.9), λ 1.14 |
+| Takip | 0.377, +%0.7 (−%1.8 … +%3.3), λ 1.18 | 0.377, +%0.7 (−%1.8 … +%3.2), **λ 1.16** |
+| Dönüş | üst uç 0.608, +%9.1 (−%1.6 … +%25.7), λ 1.06 | aynı uç ve kazanç, (−%1.7 … +%25.3), λ 1.06 |
+| Tek blok çıkarılınca | 0.338–0.365, +%1.7 … +%4.8; 0.608 bloğu | aynı |
+| 1'siz | 0.350, +%5.7 (−%0.3 … +%9.6) | 0.350, +%5.67 (−%0.05 … +%9.48) |
+| 2'siz, 3'süz | 0.357, +%1.8; 0.357, +%2.2 | 0.357, +%1.84; 0.357, +%2.22; hepsinde değiştirme |
+| En büyük artıklar (ln) | +%7.6, −%7.3, −%6.3 | aynı bloklar, aynı sayılar |
+| Ağırlıklar | +%2.4; +%3.1 (0.34); +%3.9 (+%1.3 … +%6.1, 0.34); +%1.2 | +%2.43; +%3.08 (0.34); +%3.87 (+%1.22 … +%5.96, 0.34); +%1.17 |
+| 0.45 → 0.35 / 0.40, alt puan eğrileri | flick +%4.7 / +%3.0, takip +%0.6 / +%0.6, dönüş −%8.9 / −%4.0 | aynı |
+| Yukarı komşunun flick'i, S0'a göre | −%3.7, −%17.2, −%19.3 | aynı |
+| Yukarı komşuda isabet hatasının yayılımı | 0.30–0.39 çap; S0'da 0.21–0.24 | **0.27, 0.45, 0.37**; S0'da 0.19–0.28 |
+
+Farklar:
+
+- **Aralık uçları ve takibin λ'sı:** tohumdan.
+  - Benim alt ucum (+0.23), denetimin 12 tohumluk ortalamasının 1.1 sapma altında.
+  - λ, çekilişlerin varyansından (σ²) geldiği için o da tohuma bağlı.
+- **İsabet hatasının yayılımı:** benim ölçüm, bloğun puanlı flick denemelerinde hareket ekseni boyunca hatanın standart sapması (çap cinsinden, puandaki gibi ±sınırla kırpılmış). Senin aralıklarını bu tanımla bulamıyorum; tanımın farklı olmalı.
+  - Yön aynı: yukarı komşuda yayılım S0 bloklarından büyük.
+  - Hareket süresi belirgin değişmiyor: 479 / 493 ms, 431 / 442 ms, 523 / 509 ms (yukarı komşu / S0), yani −%3 … +%3.
+- **"Blok içinde düzelmiyor":** benim ölçümümde yarı yarıya yayılım 0.21 → 0.32, **0.57 → 0.28** ve 0.26 → 0.44. Yani ikinci oturumda bloğun ikinci yarısı belirgin daha iyi. Öbür ikisinde daha kötü. README'ye böyle yazdım.
+
+### 2. Açılış sırası
+
+Ne yapıldı:
+
+- `planOpening` bir önceki oturumun açılış sırasını alıyor ve tersini oynuyor. Önceki oturum yoksa sıra eskisi gibi rastgele.
+- Rastgele çekiliş her durumda yapılıyor, yalnızca sonucu kullanılmıyor. Simülasyonda üretecin akışı bu yüzden değişmiyor; kural öncesiyle sonrası aynı koşularla karşılaştırılabiliyor.
+- Uygulamada "önceki oturum" (`lastOpening`), profilin 2. ve 3. bloğu oynanmış en yeni oturumu. Bu iki seçimi ben yaptım:
+  - Hesaptan çıkarılmış ve içe aktarılmış oturumlar da sayılıyor, çünkü sıranın etkisi oynanırken oluşuyor.
+  - 2. ya da 3. bloğundan önce bırakılmış oturum sayılmıyor: açılış çifti oynanmamış.
+  - Test kipindeki oturumlar yalnızca test kipinde sayılıyor (kayıtlar zaten ayrı).
+- Simülasyonda her koşunun 2. ve 3. oturumu bir öncekinin tersiyle açıyor.
+- Ekranda bir şey değişmedi; test kör kalıyor.
+
+Ölçüt ve bekçi:
+
+- Ölçüt, 1000 koşu: %84.1 / %84.8 / %82.5 → %84.1 / %85.1 / %83.2. Bir oturum noktası 841 / 1000'de aynı kaldı. Bu beklenen bir sağlama: ilk oturum değişmiyor, üretecin akışı da.
+- Bekçi, 200 koşu: 161 / 167 / 164, öncekiyle aynı. Bunu ayrıca denetledim: aynı 200 koşuyu eski yolla da koştum. 150 koşuda plan değişti, 44 kararda sonuç değişti, ama "değiştirme" sayıları iki yolda da net 161 / 167 / 164. Eski yol, önceki bekçiyi birebir veriyor.
+- Öbür simülasyon beklentileri de yeşil.
+
+Senin profilin için:
+
+- Üç oturumun üçü de aşağı komşuyla açmıştı. Bir sonraki oturum yukarı komşuyla açar.
+- Üç oturumun T'si 0.352. Plan: 0.45, 0.475, 0.261, sonra 0.45 ve ilk üç bloğa göre seçilen iki değer, sonra 0.45. Bu, `thirdSession.test.ts` içinde sabit.
+
+### 3. Blok saçılması ve sanal oyuncu
+
+- **S0 blokları.**
+  - Oturum 3'ün üç S0 bloğu 1.033, 1.039, 1.054. Ortadaki, ilk ve sonun doğrusunun %0.4 altında; buradan blok saçılması %0.3 (1 serbestlik derecesi).
+  - Oturum 2'de bu %2.6'ydı.
+  - İkisi de bootstrap'in öngördüğünden (%4.2 ve %4.9) küçük. İki serbestlik derecesiyle bu zayıf bir kanıt; bir şey değiştirmedim.
+- **Eğrinin artıkları.**
+
+  | | Artık | Serbestlik derecesi | Bootstrap | Ötesindeki saçılma | λ |
+  |---|---|---|---|---|---|
+  | Oturum 1 | %5.4 | 2 | %4.3 | %3.3 | 1.09 |
+  | Oturum 2 | %3.8 | 2 | %4.9 | 0 | 1.00 |
+  | Oturum 3 | %7.8 | 2 | %4.2 | %6.5 | 1.34 |
+  | Üçü birlikte | %4.9 | 9 | %4.5 | %2.0 | 1.07 |
+
+  - Üçü birlikteyken fazladan saçılmanın kabaca %90 üst sınırı %5.7.
+  - Sanal oyuncunun %3'lük blok saçılması bununla çelişmiyor.
+- **Oturum 3'ün λ'sı (1.34).** Sanal oyuncunun 1000 tek oturumunun %11.3'ünde λ 1.34 ya da üstü: olağan dışı değil.
+  - Sanal oyuncunun dağılımı: medyan 1.03, %90'ı 1.37.
+  - Oturum 3'ün artığı iki bloktan geliyor: 0.482 bloğu (yukarı komşu, −%7.3) ve ortadaki S0 bloğu (+%7.6).
+- **Deneme düzeyinde,** `npm run calibrate` artık üç oturumu da okuyor ve iki kümeyi yan yana veriyor:
+
+  | | 13 blok (şimdiki değerler) | 20 blok |
+  |---|---|---|
+  | Flick süresi | 159 + 93 × log2(…) ms, ln saçılması 0.202 | 160 + 99, 0.190 |
+  | İsabet hatası (çap) | 0.017 ± 0.269 | 0.004 ± 0.260 |
+  | Tepki | 214 ± 29 ms | 219 ± 33 ms |
+  | Takip | 0.90°, ln saçılması 0.451 | 0.94°, 0.458 |
+  | Dönüş 90° / 135° / 180° | 1216 / 1375 / 1776 ms, 0.159 | 1294 / 1430 / 1914 ms, 0.149 |
+
+  - Bootstrap'in blok başına öngördüğü saçılma, gerçek üç oturumda flick %6.5, takip %8.5, dönüş %7.5, bileşik %4.5.
+  - Sanal oyuncuda flick %6.1, takip %9.5, dönüş %8.2, bileşik %4.4.
+  - Bileşikte fark 0.1 puan. Dönüşün düzeyi %6–8 yükseldi; düzey saçılmayı değiştirmiyor. Yeniden ayara gerek görmedim, değerlere dokunmadım.
+- **Eğilim.** Üç oturumda blok başına +%2.2, +%0.5 ve +%0.2; ortalama +%1.0, yayılım ±%1.1.
+  - Sanal oyuncu +%1.8 ± %1 kullanıyor; üçüncü oturum bunun 1.6 sapma altında.
+  - Senin ölçütünle "çok dışarıda" değil; değiştirmedim. Üç ölçümün ortalaması +%1.8'in altında, bunu not ediyorum.
+- **Sıranın etkisi.** Sanal oyuncuda bir bloğun performansı yalnızca sens'e, oturum içi eğilime ve rastgele saçılmaya bağlı. Büyük bir sıçramadan sonraki bloğun düşüşü modelde yok.
+  - Dönüşümlü sıra bunu ölçmeye yarayacak.
+  - Etki gerçekse, yukarı komşunun yalnızca yarı oturumlarda düşmesi beklenir.
+
+### Ne test edildi
+
+- `protocol`: sıranın önceki oturumun tersi olması; önceki oturum yokken rastgele kalması; T çevresinde de aynı; çekilişin her durumda yapılması (üretecin sonraki değeri kuraldan bağımsız).
+- `analysis`, `lastOpening`:
+  - 2. ve 3. bloğu oynanmış en yeni oturum;
+  - hesaptan çıkarılmış oturum da sayılıyor;
+  - yarıda bırakılmış oturum atlanıyor;
+  - liste sırası önemli değil;
+  - oturum yokken null.
+- `sessionStep`: `after` seçeneği planı veriyor.
+- `simulation`: koşuda oturumlar dönüşümlü açıyor, ilki rastgele.
+- `thirdSession`:
+  - ölçümler; kalkışlar ham olaylardan;
+  - tek başına ve üçü birlikte cevap; bir oturum çıkarılınca;
+  - ağırlık seçenekleri;
+  - üç açılışın sırası ve bir sonraki oturumun planı.
+- Birim testleri: 53 dosya, 635 test; 623'ü geçti, 12'si yalnızca çalışma kiplerinde koşar. Tip denetimi hatasız.
+- Ölçüt 1000 koşu, kalibrasyon çalışması, sanal oyuncunun tek oturumda λ dağılımı (1000 koşu, geçici test), bekçinin iki yolla karşılaştırılması (geçici test).
+- Uçtan uca test 131 / 131. Önce `cs2.exe` süreç listesinde yoktu. Derleme ayrı bir klasöreydi (`dist/`'e ve 4173'e dokunmadan); dış adres taraması temiz. Önizleme 4174'te, başsız Chrome'da benzetilmiş fare kilidiyle koştu. Testin profilinde ilk oturum olduğu için açılış rastgele çıktı (0.815, 1.485).
+- Testten önce süreç listesinde bir node süreci vardı (`scripts\start.mjs`, 1744; büyük olasılıkla 4173'teki sunucun). Ona dokunmadım; durdurma komutum yalnızca `dist-e2e` geçen süreçleri seçiyordu. Testten sonra listede yoktu; ne zaman kapandığını bilmiyorum.
+
+### Prompt'taki değişiklikler
+
+- Başa güncelleme notu.
+- Bölüm 12: ağırlıkların kalması ve cevabın ağırlığa bağlılığı.
+- Bölüm 13, "Sıra": açılış çiftinin dönüşümlü sırası, "önceki oturumun" tanımı, gerekçe, ölçüt ve bekçi.
+- Bölüm 15, Faz 4:
+  - sanal oyuncu maddesi (üç oturumun eğilimi);
+  - blok saçılması maddesi (oturum 3 ve 20 blokla deneme düzeyi);
+  - ölçüt maddesi;
+  - ağırlık maddesi.
+- Bölüm 15, Faz 6:
+  - 10 000 tekrar maddesi (devreye girmedi);
+  - dürbünlü görev (yapılmayacak);
+  - yeni madde: üçüncü oturum.
+
 ## Tek blok satırı ve tohum payı (10 Aralık 2026, ikinci oturumun kararlarından sonra)
 
 ### Sonuç

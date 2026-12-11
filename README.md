@@ -54,6 +54,7 @@ Tek bir sens ile bir blok oynatır. Görevleri tanımak içindir; hiçbir tahmin
 Bir oturum 7 bloktur ve yaklaşık 18 dakika sürer. "Şu an kullandığın sens (S0)" alanına oyunda kullandığın değeri yaz ve "Oturumu başlat"a bas.
 
 - **Bloklar.** İlk, ortadaki ve son blok S0 ile oynanır; aradaki dört blok başka sens değerleriyle. İlk oturumda bunlar S0'ın 1.35 kat yukarısı ve aşağısı ile ilk üç bloğun sonucuna göre seçilen iki değerdir. Sonraki oturumlarda adaylar, o güne kadarki tahminin çevresinden seçilir. Adaylar 15–100 cm/360 dışına çıkmaz.
+- **Açılış sırası.** 2. ve 3. blok (aşağı ve yukarı komşu) her oturumda bir önceki oturumun ters sırasıyla oynanır; profilin ilk oturumunda sıra rastgeledir. "Önceki oturum", 2. ve 3. bloğu oynanmış en yeni oturumdur; hesaptan çıkarılmış ya da içe aktarılmış olsa da sayılır. 5. ve 6. bloğun sırası rastgeledir.
 - **Kör test.** Hangi bloğun hangi sens ile oynandığı oturum sırasında gösterilmez; ekranda yalnızca "Blok 3 / 7" yazar. Değerler oturum bitince açıklanır.
 - **Bir blok** yaklaşık 2.5 dakikadır: 10 hedeflik puansız ısınma, 36 flick denemesi, 3 tur takip (her biri 12 saniye) ve 6 geniş dönüş. Her görevden önce yönerge kartı çıkar; tıklayınca başlar.
 - **Molalar.** Bloklar arasında 25 saniyelik mola vardır; tıklayarak atlayabilir ya da sıradaki bloğun kartında istediğin kadar bekleyebilirsin.
@@ -103,18 +104,42 @@ Bütün oturumlar ve birleşik tahminin oturumdan oturuma değişimi.
 
 Öneriyi oyunda denemek için bir plan ve kayıt formu. Mevcut (A) ve denenecek (B) sens ile A-B-B-A sırasıyla 10'ar dakikalık deathmatch oynarsın; öldürme, ölüm ve HS% değerlerini elle girersin, uygulama iki sens'i yan yana gösterir. Uygulama oyundan hiçbir şey okumaz. Dört maçta aralık geniştir: bu form bir sens'i kanıtlamaz, kötü bir sürprizi yakalar.
 
+## Üç oturumun sonucu (11 Aralık 2026)
+
+Üç gerçek oturum birlikte: 9, 10 ve 11 Aralık; S0 0.45, 1600 DPI; 20 puanlı blok.
+
+- **Cevap: değiştirme.** Eğrinin tepesi 0.352 (%80 aralık 0.271–0.388). Tepeye geçmenin tahmini kazancı +%2.4 (%80 aralık +%0.2 … +%4.4); değiştirme eşiği olan %3'ün altında. En iyi aralık 0.267–0.464 ve 0.45 bu aralığın içinde. Güven düşük, çünkü tepenin aralığı ±%15'ten geniş.
+- **Karar: 0.45'te kalınıyor.**
+- **Cevap tek bir bloğa ya da oturuma bağlı değil.** Tek blok çıkarılınca tepe 0.338–0.365 arasında, kazanç +%1.7 … +%4.8 arasında kalıyor; en çok etkileyen blok ilk oturumun 0.608 bloğu. Bir oturum çıkarılınca kazanç +%5.7 (birincisiz), +%1.8 (ikincisiz) ya da +%2.2 (üçüncüsüz); üçünde de sonuç "değiştirme".
+- **Alt puanlar farklı yönlere çekiyor.** Flick'in tepesi 0.328'de (kazanç +%5.0), takibinki 0.377'de (+%0.7). Dönüş, test edilen en yüksek değere (0.608) doğru yükseliyor.
+- **Oturum içi eğilim** blok başına +%2.2, +%0.5 ve +%0.2.
+- Ham veriler `faz4/` klasöründe; sonuç `src/session/thirdSession.test.ts` içinde sabit.
+
 ## Sınırlamalar
 
 - **Tarayıcı testi oyun değildir.** Sekmeyi (recoil), hareket ederken nişan almayı ve oyunun kendi gecikmesini ölçmez. Hedef boyutları ve uzaklıkları CS2'ye benzer seçildi; kafa ölçüsü yaklaşık bir kabuldür.
 - **Tek oturum bir ön tahmindir** (±%10–15). Aralıklar oturum sayısıyla daralır.
-- **Yanlış alarm olur.** Simülasyonda, hiçbir sens'i ötekinden iyi olmayan sanal bir oyuncuya yaklaşık altı-yedi koşudan birinde "değiştir" ya da "genişlet" deniyor (ölçüt en az %80 "değiştirme"; 1000 koşuda ölçülen %82.5–84.8). Yanlış alarmlar çoğunlukla test edilen aralığın uçlarını gösterir. Bu yüzden bir öneriyi oyunda A-B-B-A ile sınamadan kalıcı yapma.
+- **Yanlış alarm olur.** Simülasyonda, hiçbir sens'i ötekinden iyi olmayan sanal bir oyuncuya yaklaşık altı-yedi koşudan birinde "değiştir" ya da "genişlet" deniyor (ölçüt en az %80 "değiştirme"; 1000 koşuda ölçülen %83.2–85.1). Yanlış alarmlar çoğunlukla test edilen aralığın uçlarını gösterir. Bu yüzden bir öneriyi oyunda A-B-B-A ile sınamadan kalıcı yapma.
 - **Yanlış alarm oturum sayısıyla biraz artıyor.** Simülasyonda (λ ile, 2000 koşu, sanal oyuncunun 10 Aralık'taki yeniden ayarından önce) düz oyuncuya "değiştirme" denme oranı bir oturumdan sonra %85.8, sonra %84.9 / %83.7 / %82.7 / %83.3 (beş oturuma kadar). Düşüşün bir kısmı şans. Kalanı, sonraki oturumların o ana kadarki tahminin (T) çevresinde planlanmasından geliyor: düz bir oyuncuda T şansla S0'dan uzağa kayınca sonraki oturum orayı test eder, eğri o yöne uzar ve uçtaki bir değer şansla iyi çıkabilir. Her oturum ilki gibi S0 çevresinde planlansaydı oran düşmüyordu (λ'sız ölçümde üç oturuma kadar %83). Bir önlem alınmadı; ölçüm olarak duruyor.
 - **Aralıklar eksik olabilir.** Belirsizlik, denemelerin blok içindeki dağılımından hesaplanır. Bir bloğun tamamını etkileyen değişimler (tutuş, dikkat) aralıklara yalnızca λ yoluyla, eğrinin artıklarından girer; oturum az iken artıkların söylediği de azdır. λ'nın formülündeki sabit (4) birkaç noktalık artığın aralığı tek başına büyütmesini önler; λ hiçbir zaman 1'in altına inmez, yani aralığı daraltmaz. Oturum içi alışma ya da yorulma modelde ayrı bir terimdir ve S0'ın üç bloğundan ölçülür.
 - **Dönüşün kenardaki kazancı bir iki bloğa dayanabilir.** Bootstrap her dönüşü açısının etkisini çıkararak çeker (10 Aralık 2026'dan beri; önceden açı karışımı çekilişlerde değişiyor, saçılma büyük görünüyordu). Düzeltme dönüş alt puanının aralığını beklenenden az daralttı (ilk oturumda −%7.0 … +%25.8'den −%5.1 … +%23.0'a): kenardaki kazancı 0.608 bloğu belirliyor ve o bloğun dönüşleri açılar arasında olağan farkı göstermiyor.
 - **Ağırlıklar varsayımdır.** Flick, takip ve dönüşün oyundaki gerçek payını kimse ölçmedi; alt puanlar farklı yönlere çekiyorsa cevap ağırlıklara duyarlıdır.
+- **Üç oturumun cevabı dönüşün ağırlığına bağlı.** Varsayılan ağırlıklarla (flick 0.70, takip 0.20, dönüş 0.10) kazanç +%2.4 ve sonuç "değiştirme". Ağırlık değişince sonuç şöyle olurdu:
+  - dönüş 0.05: kazanç +%3.1, öneri 0.34;
+  - dönüş 0: kazanç +%3.9 (%80 aralık +%1.2 … +%6.0), öneri 0.34;
+  - flick 0.60, dönüş 0.20: kazanç +%1.2.
+
+  Nedeni: alt puanların kendi eğrilerine göre 0.45'ten 0.35'e inmek flick'e +%4.7, takibe +%0.6, dönüşe −%8.9 getiriyor (0.40'a inmek: +%3.0, +%0.6, −%4.0). Ağırlıklar sonuç görüldükten sonra değiştirilmedi.
+- **Açılış sırasının etkisi bu veriden ayrılamıyor.** İlk üç oturumun üçünde de 2. ve 3. blok, rastgele çekilişle, önce aşağı komşu sonra yukarı komşu sırasıyla çıktı.
+  - Yukarı komşu (0.608, 0.48, 0.482) her seferinde aşağı komşudan hemen sonra, 1.83 katlık bir sıçramayla oynandı.
+  - Üçünde de flick düştü: oturumun S0 bloklarına göre −%3.7, −%17.2 ve −%19.3.
+  - Hareket süresi belirgin değişmedi (−%3 … +%3). Büyüyen, isabet hatasının blok içindeki yayılımı: 0.27, 0.45 ve 0.37 hedef çapı; S0 bloklarında 0.19–0.28. Bu yayılım iki oturumda bloğun ikinci yarısında daha da büyüdü, birinde küçüldü.
+  - İkinci ve üçüncü oturumun yukarı komşuları, üç oturumun eğrisindeki en büyük artıklardan ikisi (−%7.3 ve −%6.3).
+
+  Düşüşün sens'in kendisinden mi, yoksa sıradan (büyük sıçrama, yeni sens'e alışma) mı geldiği ayrılamıyor. Eğrinin yüksek taraftaki düşüşü kısmen buna dayanıyor olabilir. 11 Aralık 2026'dan beri açılış çiftinin sırası her oturumda bir öncekinin tersi (yukarıda, "Oturum"); bu profilde bir sonraki oturum yukarı komşuyla başlar. Sıranın etkisi ancak sonraki oturumlarla ayrılabilir.
 - **Sonuç profile bağlıdır:** aynı mouse, mousepad, DPI ve görüntü modu. cm/360 beyan edilen DPI'a göredir; mouse'un gerçek DPI'ı %7'ye kadar sapabilir.
-- **Sanal oyuncunun bazı sayıları varsayımdır** (performansın sens'e ne kadar bağlı olduğu, bloktan bloğa saçılma, eğilimin oturumdan oturuma farkı); simülasyon ölçütleri bu varsayımlarla geçerlidir. Denemeleri ise ilk iki gerçek oturumun 13 bloğundan ölçüldü. Bootstrap'in bir bloğun bileşik puanında öngördüğü saçılma sanal oyuncuda %4.4, gerçek iki oturumda %4.6.
-- Dürbünlü (AWP) nişan test edilmez.
+- **Sanal oyuncunun bazı sayıları varsayımdır** (performansın sens'e ne kadar bağlı olduğu, bloktan bloğa saçılma, eğilimin oturumdan oturuma farkı); simülasyon ölçütleri bu varsayımlarla geçerlidir. Denemeleri ise ilk iki gerçek oturumun 13 bloğundan ölçüldü. Bootstrap'in bir bloğun bileşik puanında öngördüğü saçılma sanal oyuncuda %4.4, gerçek üç oturumda %4.5. Sanal oyuncu oturum içindeki sıranın etkisini (büyük bir sıçramadan sonraki blok) bilmez.
+- Dürbünlü (AWP) nişan test edilmez; görev eklenmeyecek (karar: 11 Aralık 2026).
 
 ## Geliştirme
 
@@ -132,6 +157,6 @@ npm run smoke            derlenmiş sürümde uçtan uca test (başsız Chrome)
 - Bütün sabitler `src/config.ts` dosyasındadır.
 - Testler `scripts/run-vitest.mjs` üzerinden başlar: çalışma klasörü küçük harfli sürücü adıyla (`c:\…`) yazıldığında Vitest test dosyalarını bulamıyor; betik klasörün gerçek yazımını kullanır.
 - Uçtan uca test için önce `Baslat.bat --no-open` ile sunucuyu başlat, sonra `node scripts/smoke.mjs http://127.0.0.1:4173/ <ekran-görüntüsü-klasörü>` çalıştır. Yaklaşık 15 dakika sürer (bloklar gerçek zamanda oynanır), gerçek fare kilidi kullanmaz ve `cs2.exe` süreç listesindeyken başlamaz (yalnızca süreç adlarına bakar). Sayfa `?test-hooks` ile açılır; o sayfada kaydedilen her şey test verisi olarak işaretlenir ve normal sayfada görünmez.
-- `npm test` içindeki düz oyuncu testi **ölçüt değil, bekçidir**: 200 koşuda bir, iki ve üç oturumdan sonra en az 149 kez "değiştirme" ister. 149, %80'in iki standart hata altıdır: üç oturumdan sonra ölçülen %82.5'lik oran, 200 koşuda yedi denemeden birinde şansla %80'in altına düşer; 149'un altına düşmesi binde 1.5'tir. **Ölçüt**, 1000 koşuda (tohum 1000–1999) bir, iki ve üç oturumdan sonra en az %80 "değiştirme"dir ve `npm run simulate:criterion` ile koşar. Son ölçüm (10 Aralık 2026, dönüş açıyla çekilerek ve sanal oyuncu gerçek bloklardan yeniden ayarlandıktan sonra): %84.1 / %84.8 / %82.5. Bekçi 200 koşuda: 161 / 167 / 164.
-- İlk iki gerçek oturumun ham verisi `faz4/` klasöründedir. Sonuçları `src/session/realSession.test.ts` (ilk oturum) ve `src/session/secondSession.test.ts` (ikinci oturum tek başına ve ikisi birlikte) içinde sabittir: puanlama, eğri ya da bootstrap değişirse test söyler.
+- `npm test` içindeki düz oyuncu testi **ölçüt değil, bekçidir**: 200 koşuda bir, iki ve üç oturumdan sonra en az 149 kez "değiştirme" ister. 149, %80'in iki standart hata altıdır: üç oturumdan sonra ölçülen %83.2'lik oran, 200 koşuda on denemeden birinde şansla %80'in altına düşer; 149'un altına düşmesi binde 0.7'dir. **Ölçüt**, 1000 koşuda (tohum 1000–1999) bir, iki ve üç oturumdan sonra en az %80 "değiştirme"dir ve `npm run simulate:criterion` ile koşar. Son ölçüm (11 Aralık 2026, açılış çifti dönüşümlü sırayla): %84.1 / %85.1 / %83.2. Bekçi 200 koşuda: 161 / 167 / 164.
+- Üç gerçek oturumun ham verisi `faz4/` klasöründedir. Sonuçları `src/session/realSession.test.ts` (ilk oturum), `src/session/secondSession.test.ts` (ikinci oturum tek başına ve ilk ikisi birlikte) ve `src/session/thirdSession.test.ts` (üçüncü oturum tek başına ve üçü birlikte) içinde sabittir: puanlama, eğri ya da bootstrap değişirse test söyler.
 - Sanal oyuncunun denemeleri (flick süresi ve isabeti, tepki, takip hatası, dönüş süreleri ve saçılmaları) gerçek bloklardan ölçülür: `npm run calibrate` ölçülen değerleri `src/config.ts` içindeki `SIMULATION` değerleriyle yan yana yazar.
