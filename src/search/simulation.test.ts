@@ -149,6 +149,18 @@ describe('the virtual player', () => {
     expect(trendProgress('saturating', 6)).toBeLessThan(5.03);
   });
 
+  it('opens each session in the reverse order of the session before, the first one drawn', () => {
+    const firsts = new Set<boolean>();
+    for (let seed = 0; seed < 6; seed++) {
+      const { sessions } = runProtocol({ ...DEFAULT_PLAYER, optimum: 1.25 }, 1.25, { dpi: 800, mYaw: 0.022 }, 3, seed, { estimate: { repeats: 0 } });
+      const downFirst = sessions.map((session) => session.blocks[1]!.sensitivity < session.blocks[2]!.sensitivity);
+      expect(downFirst[1]).toBe(!downFirst[0]);
+      expect(downFirst[2]).toBe(downFirst[0]);
+      firsts.add(downFirst[0]!);
+    }
+    expect(firsts.size).toBe(2);
+  });
+
   it('performs best at its optimum and loses 4% at a sensitivity 35% away', () => {
     const player = { ...DEFAULT_PLAYER, optimum: 1.25 };
     expect(logPerformance(player, 1.25)).toBeCloseTo(0, 12);

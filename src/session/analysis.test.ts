@@ -3,7 +3,8 @@ import { cmPer360 } from '../core/math';
 import { blockDiagnostics } from '../scoring/diagnostics';
 import { estimate, type Estimate } from '../search/estimate';
 import { exactSession } from '../search/testData';
-import { blockRows, blocksOf, buildSessionReport, currentSensitivity, localDay, notesFor, profileEstimate, SESSION_REPORT_FORMAT, sessionInputs } from './analysis';
+import { blockRows, blocksOf, buildSessionReport, currentSensitivity, lastOpening, localDay, notesFor, profileEstimate, SESSION_REPORT_FORMAT, sessionInputs } from './analysis';
+import { openingOrder } from '../search/protocol';
 import { playStoredSession, TEST_HARDWARE, TEST_S0, type StoredSession } from './testSession';
 
 const HARDWARE = { ...TEST_HARDWARE, mousepadWidthCm: 45 };
@@ -85,6 +86,28 @@ describe('the input of the estimate', () => {
     expect(result().fit!.parameters).toBe(5);
     expect(result().sessions).toBe(1);
     expect(result().current).toBe(TEST_S0);
+  });
+});
+
+describe('the order of the last opening', () => {
+  it('is read from the newest session whose blocks 2 and 3 were both played, part of the calculation or not', () => {
+    const { session, blocks } = whole();
+    const own = openingOrder(session.planned[1]!, session.planned[2]!);
+    expect(lastOpening([session], blocks)).toBe(own);
+    expect(lastOpening([{ ...session, excluded: true }], blocks)).toBe(own);
+    // The session of the next day was broken off in its second block: the one before it decides.
+    expect(lastOpening([cut().session, session], [...cut().blocks, ...blocks])).toBe(own);
+    expect(lastOpening([cut().session], cut().blocks)).toBeNull();
+    expect(lastOpening([], [])).toBeNull();
+    // A newer session that played its pair the other way round decides; the order of the list does not matter.
+    const swapped = { ...session, id: 's1b', startedAt: '2026-12-12T18:15:00.000Z' };
+    const swappedBlocks = blocks.map((block) => ({
+      ...block,
+      id: `${block.id}-b`,
+      sessionId: 's1b',
+      sensitivity: block.sessionOrder === 1 ? blocks.find((other) => other.sessionOrder === 2)!.sensitivity : block.sessionOrder === 2 ? blocks.find((other) => other.sessionOrder === 1)!.sensitivity : block.sensitivity,
+    }));
+    expect(lastOpening([swapped, session], [...blocks, ...swappedBlocks])).toBe(own === 'down' ? 'up' : 'down');
   });
 });
 

@@ -9,7 +9,7 @@ import { compositeScores, scoreUnits } from '../scoring/scores';
 import type { BlockUnits } from '../scoring/units';
 import { Rng } from '../tasks/rng';
 import { estimate, planningTarget, type Estimate, type EstimateOptions, type SessionInput } from './estimate';
-import { planClosing, planOpening, type Hardware } from './protocol';
+import { openingOrder, planClosing, planOpening, type Hardware, type OpeningOrder } from './protocol';
 
 export interface PlayerModel {
   /** The sensitivity at which the player performs best. */
@@ -125,6 +125,7 @@ const LAYOUT_BLOCKS: Record<SessionLayout, number> = { seven: SEARCH.BLOCKS_PER_
 /**
  * One session of the protocol, played by the virtual player.
  * @param target T from the sessions before; null for the first
+ * @param after  the order of the opening pair of the session before, which this one reverses; null: drawn
  */
 export function simulateSession(
   model: PlayerModel,
@@ -135,9 +136,10 @@ export function simulateSession(
   rng: Rng,
   layout: SessionLayout = 'seven',
   planningTrend = 0,
+  after: OpeningOrder | null = null,
 ): SessionInput {
   const day: DayForm = { level: model.dayLogSd * gauss(rng), trend: model.trendLogMean + model.trendLogSd * gauss(rng) };
-  const opening = planOpening(s0, target, hardware, rng);
+  const opening = planOpening(s0, target, hardware, rng, after);
   const blocks = opening.map((sensitivity, order) => ({ order, sensitivity, units: simulateBlock(model, sensitivity, order, day, rng) }));
   // The first three blocks are compared to choose the next two. The current sensitivity is always
   // played first, so a trend within the session favours the other two; `planningTrend` takes an
@@ -193,7 +195,10 @@ export function runProtocol(model: PlayerModel, s0: number, hardware: Hardware, 
     const known = options.dropFirst && index >= 2 ? sessions.slice(1) : sessions;
     const followed = index === 0 || options.fixedPlan ? null : (planningTarget(known, options.estimate)?.sens ?? null);
     const target = followed !== null && options.mirrorPlan ? (s0 * s0) / followed : followed;
-    sessions.push(simulateSession(model, s0, target, hardware, index, rng, layoutOf(index), options.planningTrend));
+    // The opening pair is played in the reverse order of the session before, as in the app.
+    const before = sessions[index - 1];
+    const after = before ? openingOrder(before.blocks[1]!.sensitivity, before.blocks[2]!.sensitivity) : null;
+    sessions.push(simulateSession(model, s0, target, hardware, index, rng, layoutOf(index), options.planningTrend, after));
     const counted = options.dropFirst && index >= 1 ? sessions.slice(1) : sessions;
     estimates.push(estimate(counted, { ...options.estimate, seed: (seed ^ (0x9e3779b9 * (index + 1))) >>> 0 }));
   }

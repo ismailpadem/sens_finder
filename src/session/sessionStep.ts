@@ -15,7 +15,7 @@ import type { InputCore, MoveInfo } from '../input/inputCore';
 import type { ButtonInfo } from '../input/recorder';
 import { compositeScores, scoreUnits, type SubScoreName, type SubScores } from '../scoring/scores';
 import { isScorable, unitsOf } from '../scoring/units';
-import { planClosing, planOpening, type Hardware } from '../search/protocol';
+import { planClosing, planOpening, type Hardware, type OpeningOrder } from '../search/protocol';
 import { BlockStep, planSessionTasks, type SessionTasks } from '../tasks/block';
 import { streamFor } from '../tasks/rng';
 import { EMPTY_SCENE, type SceneModel } from '../tasks/scene';
@@ -37,6 +37,8 @@ export interface SessionOptions {
   s0: number;
   /** T from the sessions before; null in the first session. */
   target: number | null;
+  /** The order of the opening pair of the profile's last session, which this one reverses; null or left out: drawn. */
+  after?: OpeningOrder | null;
   hardware: Hardware;
   resolution: ShotResolution;
   /** Weights of the sub-scores in the composite that the first three blocks are compared by; SCORING.WEIGHTS when left out. */
@@ -87,7 +89,7 @@ export class SessionStep implements Step<SessionResult> {
 
   constructor(private readonly options: SessionOptions) {
     this.tasks = planSessionTasks(options.seed);
-    this.planned = planOpening(options.s0, options.target, options.hardware, streamFor(options.seed, 'session-order'));
+    this.planned = planOpening(options.s0, options.target, options.hardware, streamFor(options.seed, 'session-order'), options.after ?? null);
   }
 
   /** Changes whenever the text on the stage must change at once. */

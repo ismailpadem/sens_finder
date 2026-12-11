@@ -12,7 +12,7 @@ import { SCORING, SEARCH, SETUP, TASKS } from '../config';
 import { cmPer360 } from '../core/math';
 import { pickTargetColor } from '../render/targetColor';
 import type { BlockDiagnostics } from '../scoring/diagnostics';
-import { blockRows, blocksOf, buildSessionReport, notesFor, profileEstimate, sessionInputs, type BlockRow, type ProfileHardware } from '../session/analysis';
+import { blockRows, blocksOf, buildSessionReport, lastOpening, notesFor, profileEstimate, sessionInputs, type BlockRow, type ProfileHardware } from '../session/analysis';
 import { SessionStep, type SessionBlock } from '../session/sessionStep';
 import { planningTarget, type Estimate, type Target, type Weights } from '../search/estimate';
 import { neighbours, sensLimits } from '../search/protocol';
@@ -524,6 +524,7 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
     const startedAt = isoNow();
     const target = planningTarget(inputs, { weights })?.sens ?? null;
+    const after = lastOpening(loaded.sessions, loaded.blocks);
     const saved: string[] = [];
     const writes: Array<Promise<void>> = [];
     const record = (endedAt: string, state: Pick<SessionRecord, 'status' | 'planned'>): SessionRecord =>
@@ -558,7 +559,7 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
       const soFar = record(endedAt, { status: 'aborted', planned: step.plan });
       writes.push(blocks.save(made.record, made.events).then(() => sessions.save(soFar)));
     };
-    const step: SessionStep = new SessionStep({ seed, s0, target, hardware: { dpi: settings.declaredDpi, mYaw: settings.mYaw }, resolution, weights, onBlock });
+    const step: SessionStep = new SessionStep({ seed, s0, target, after, hardware: { dpi: settings.declaredDpi, mYaw: settings.mYaw }, resolution, weights, onBlock });
 
     void runner.start(step, { sensitivity: s0, mYaw: settings.mYaw }).then(async (outcome) => {
       if (outcome.status === 'no-raw-input') {

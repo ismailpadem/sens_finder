@@ -297,6 +297,13 @@ describe('a later session', () => {
     expect(sim.core.aim.yawDeg).toBeDefined();
   });
 
+  it('opens in the reverse order of the last session of the profile', () => {
+    const plan = (after: 'down' | 'up' | null): number[] => new SessionStep({ seed: 5, s0: S0, target: null, after, hardware: HARDWARE, resolution: 'event' }).plan;
+    expect(plan('down')).toEqual([S0, 1.688, 0.926]);
+    expect(plan('up')).toEqual([S0, 0.926, 1.688]);
+    expect(plan(null)).toEqual(new SessionStep({ seed: 5, s0: S0, target: null, hardware: HARDWARE, resolution: 'event' }).plan);
+  });
+
   it('is fixed by its seed', () => {
     const a = new SessionStep({ seed: 5, s0: S0, target: null, hardware: HARDWARE, resolution: 'event' });
     const b = new SessionStep({ seed: 5, s0: S0, target: null, hardware: HARDWARE, resolution: 'event' });

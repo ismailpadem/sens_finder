@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SEARCH } from '../config';
 import { cmPer360 } from '../core/math';
 import { Rng } from '../tasks/rng';
-import { candidate, planClosing, planOpening, sensLimits } from './protocol';
+import { candidate, openingOrder, planClosing, planOpening, sensLimits } from './protocol';
 
 const MINE = { dpi: 1600, mYaw: 0.022 };
 const WIDE = { dpi: 800, mYaw: 0.022 };
@@ -133,6 +133,29 @@ describe('first session', () => {
     // ÷1.82 would be 0.247 (105 cm/360): held at 100 cm/360.
     expect(pair(lower)).toEqual([0.26, 0.388]);
     framed(lower, 0.45);
+  });
+});
+
+describe('the order of the opening pair', () => {
+  it('reverses the order of the last session, and is drawn when there is none; the draw is made either way', () => {
+    expect(openingOrder(0.264, 0.482)).toBe('down');
+    expect(openingOrder(0.48, 0.263)).toBe('up');
+    for (let seed = 0; seed < 20; seed++) {
+      const free = new Rng(seed);
+      const drawn = planOpening(1.25, null, WIDE, free);
+      const afterDown = new Rng(seed);
+      expect(planOpening(1.25, null, WIDE, afterDown, 'down')).toEqual([1.25, 1.688, 0.926]);
+      const afterUp = new Rng(seed);
+      expect(planOpening(1.25, null, WIDE, afterUp, 'up')).toEqual([1.25, 0.926, 1.688]);
+      // What the generator gives next does not depend on the rule.
+      const next = free.next();
+      expect(afterDown.next()).toBe(next);
+      expect(afterUp.next()).toBe(next);
+      expect(drawn.slice(1).sort()).toEqual([0.926, 1.688]);
+    }
+    // Around T in a later session just the same.
+    expect(planOpening(1.25, 1.6, WIDE, new Rng(2), 'down')).toEqual([1.25, 2.16, 1.185]);
+    expect(planOpening(1.25, 1.6, WIDE, new Rng(2), 'up')).toEqual([1.25, 1.185, 2.16]);
   });
 });
 

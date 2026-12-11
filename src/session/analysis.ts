@@ -10,6 +10,7 @@ import type { BlockDiagnostics } from '../scoring/diagnostics';
 import type { SubScores } from '../scoring/scores';
 import { isScorable, unitsOf } from '../scoring/units';
 import { estimate, sensNotes, type Estimate, type EstimateChecks, type SensNotes, type SessionInput, type Weights } from '../search/estimate';
+import { openingOrder, type OpeningOrder } from '../search/protocol';
 import type { BlockRecord } from '../storage/blocks';
 import { plannedBlocks, type SessionRecord } from '../storage/sessions';
 import { summarizeBlock, type SuspectReason } from '../tasks/summary';
@@ -46,6 +47,21 @@ export function sessionInputs(sessions: readonly SessionRecord[], blocks: readon
         .filter((block) => isScorable(block.validity))
         .map((block) => ({ order: block.sessionOrder ?? 0, sensitivity: block.sensitivity, units: unitsOf(block) })),
     }));
+}
+
+/**
+ * The order of the opening pair of the profile's last session (spec section 13), which the next
+ * session reverses: the newest session, part of the calculation or not, whose blocks 2 and 3 were
+ * both played. null when there is none: the next session draws its order.
+ */
+export function lastOpening(sessions: readonly SessionRecord[], blocks: readonly BlockRecord[]): OpeningOrder | null {
+  for (const session of oldestFirst(sessions).reverse()) {
+    const played = blocksOf(session, blocks);
+    const second = played.find((block) => block.sessionOrder === 1);
+    const third = played.find((block) => block.sessionOrder === 2);
+    if (second && third) return openingOrder(second.sensitivity, third.sensitivity);
+  }
+  return null;
 }
 
 /**

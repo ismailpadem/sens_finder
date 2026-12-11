@@ -1,8 +1,9 @@
 /**
  * Which sensitivities a session tests (spec section 13). Seven blocks: the current sensitivity
  * S0 first, in the middle and last; between the first two of those, two neighbours of the
- * centre in random order; between the last two, two values that are chosen once the first
- * three blocks have been played, in random order as well.
+ * centre, in the reverse order of the profile's last session (drawn in its first session);
+ * between the last two, two values that are chosen once the first three blocks have been
+ * played, in random order.
  *
  * S0 is played three times so that the trend within a session (getting used to the task, or
  * tired) can be told from the effect of the sensitivity, and so can the way that trend bends.
@@ -64,13 +65,28 @@ export function neighbours(s0: number, target: number | null, hardware: Hardware
   return [down, up];
 }
 
+/** Which neighbour a session's opening pair played first: the lower one ('down') or the higher one ('up'). */
+export type OpeningOrder = 'down' | 'up';
+
+/** The order of an opening pair from the sensitivities of blocks 2 and 3. */
+export const openingOrder = (second: number, third: number): OpeningOrder => (second < third ? 'down' : 'up');
+
 /**
- * Blocks 1 to 3: S0, then the two neighbours of the centre in random order.
+ * Blocks 1 to 3: S0, then the two neighbours of the centre. Their order is the reverse of the
+ * opening of the profile's last session, and drawn at random when there is none (decision:
+ * 11 December 2026). In the first three sessions the lower neighbour had come first each time,
+ * and the higher one, played right after it, scored low every time: whether for its
+ * sensitivity or for its place cannot be told apart then.
  * @param target T from the sessions so far; null in the first session
+ * @param after  the order of the last session's opening pair; null when there is none
  */
-export function planOpening(s0: number, target: number | null, hardware: Hardware, rng: Rng): number[] {
+export function planOpening(s0: number, target: number | null, hardware: Hardware, rng: Rng, after: OpeningOrder | null = null): number[] {
   const [down, up] = neighbours(s0, target, hardware);
-  return [s0, ...rng.shuffle([up, down])];
+  // The draw is made either way, so that what the generator gives after it does not depend on the rule.
+  const drawn = rng.shuffle([up, down]);
+  if (after === null) return [s0, ...drawn];
+  const [low, high] = [Math.min(down, up), Math.max(down, up)];
+  return after === 'down' ? [s0, high, low] : [s0, low, high];
 }
 
 /**
