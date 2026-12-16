@@ -1,9 +1,8 @@
 /**
- * Which sensitivities a session tests (spec section 13). Seven blocks: the current sensitivity
- * S0 first, in the middle and last; between the first two of those, two neighbours of the
- * centre, in the reverse order of the profile's last session (drawn in its first session);
- * between the last two, two values that are chosen once the first three blocks have been
- * played, in random order.
+ * Which sensitivities a session tests (spec section 13). Seven blocks: S0, a neighbour of the
+ * centre, S0, the other neighbour, two values chosen once those four blocks have been played (in
+ * random order), and S0 (since 16 December 2026). The neighbours are played in the reverse order
+ * of the profile's last session (drawn in its first session), never right after each other.
  *
  * S0 is played three times so that the trend within a session (getting used to the task, or
  * tired) can be told from the effect of the sensitivity, and so can the way that trend bends.
@@ -68,59 +67,79 @@ export function neighbours(s0: number, target: number | null, hardware: Hardware
 /** Which neighbour a session's opening pair played first: the lower one ('down') or the higher one ('up'). */
 export type OpeningOrder = 'down' | 'up';
 
-/** The order of an opening pair from the sensitivities of blocks 2 and 3. */
-export const openingOrder = (second: number, third: number): OpeningOrder => (second < third ? 'down' : 'up');
+/** The order of an opening pair from the sensitivities of its two neighbours, in the order they were played. */
+export const openingOrder = (first: number, second: number): OpeningOrder => (first < second ? 'down' : 'up');
 
 /**
- * Blocks 1 to 3: S0, then the two neighbours of the centre. Their order is the reverse of the
- * opening of the profile's last session, and drawn at random when there is none (decision:
- * 11 December 2026). In the first three sessions the lower neighbour had come first each time,
- * and the higher one, played right after it, scored low every time: whether for its
- * sensitivity or for its place cannot be told apart then.
+ * The two neighbours of the centre in the order a session plays them: the reverse of the
+ * profile's last session, and drawn at random when there is none (decision: 11 December 2026).
  * @param target T from the sessions so far; null in the first session
  * @param after  the order of the last session's opening pair; null when there is none
  */
-export function planOpening(s0: number, target: number | null, hardware: Hardware, rng: Rng, after: OpeningOrder | null = null): number[] {
+export function openingPair(s0: number, target: number | null, hardware: Hardware, rng: Rng, after: OpeningOrder | null = null): [number, number] {
   const [down, up] = neighbours(s0, target, hardware);
   // The draw is made either way, so that what the generator gives after it does not depend on the rule.
   const drawn = rng.shuffle([up, down]);
-  if (after === null) return [s0, ...drawn];
+  if (after === null) return [drawn[0]!, drawn[1]!];
   const [low, high] = [Math.min(down, up), Math.max(down, up)];
-  return after === 'down' ? [s0, high, low] : [s0, low, high];
+  return after === 'down' ? [high, low] : [low, high];
 }
 
 /**
- * Blocks 4 to 7: S0, the two values chosen from how the first three blocks went, and S0 again.
+ * Blocks 1 to 4: S0, a neighbour, S0, the other neighbour (SEARCH.NEIGHBOUR_ORDERS, decision of
+ * 16 December 2026). Until then the neighbours came right after S0 and after each other, and in
+ * the first three real sessions the higher one, played right after the lower one, scored low
+ * every time; S0 between them keeps them apart whatever their order.
+ */
+export function planOpening(s0: number, target: number | null, hardware: Hardware, rng: Rng, after: OpeningOrder | null = null): number[] {
+  const [first, second] = openingPair(s0, target, hardware, rng, after);
+  const opening = [s0, s0, s0, s0];
+  opening[SEARCH.NEIGHBOUR_ORDERS[0]] = first;
+  opening[SEARCH.NEIGHBOUR_ORDERS[1]] = second;
+  return opening;
+}
+
+/** How the opening went, for the choice of the closing values: S0, and each neighbour in the order played. null: not scored. */
+export interface OpeningScores {
+  s0: number | null;
+  neighbours: readonly [number | null, number | null];
+}
+
+/**
+ * The two values chosen from how the opening went, in the order they are played.
  *
- * First session: around the best of the three (the table of spec section 13).
+ * First session: around the best of S0 and its two neighbours (the table of spec section 13).
  * Later sessions: T, and the geometric mean of T and whichever of its two neighbours scored better.
  * The two chosen values are played in random order.
  *
- * @param opening the sensitivities of blocks 1 to 3, as planOpening gave them
- * @param scores  their composite scores; null for a block that could not be scored
- * @param rng     decides which of the two new values is played first
+ * @param pair   the two neighbours in the order they were played
+ * @param taken  every value the session already tests
+ * @param rng    decides which of the two new values is played first
  */
-export function planClosing(
+export function chooseClosing(
   s0: number,
   target: number | null,
-  opening: readonly number[],
-  scores: ReadonlyArray<number | null>,
+  pair: readonly [number, number],
+  scores: OpeningScores,
+  taken: readonly number[],
   hardware: Hardware,
   rng: Rng,
-): number[] {
+): [number, number] {
   const limits = sensLimits(hardware);
-  const value = (i: number): number => scores[i] ?? Number.NEGATIVE_INFINITY;
-  const taken = [...opening];
+  const values = [scores.s0, ...scores.neighbours];
+  const value = (i: number): number => values[i] ?? Number.NEGATIVE_INFINITY;
+  const opening = [s0, ...pair];
+  const used = [...taken];
   const add = (wanted: number): number => {
-    const made = candidate(wanted, taken, limits);
-    taken.push(made);
+    const made = candidate(wanted, used, limits);
+    used.push(made);
     return made;
   };
   // The two values are made in a fixed order, so that the order of play does not change which
   // of them gives way when they come too close to each other.
-  const closing = (first: number, second: number): number[] => {
-    const pair = [add(first), add(second)];
-    return [s0, ...rng.shuffle(pair), s0];
+  const closing = (first: number, second: number): [number, number] => {
+    const shuffled = rng.shuffle([add(first), add(second)]);
+    return [shuffled[0]!, shuffled[1]!];
   };
   if (target === null) {
     // Ties, and a session whose first blocks could not be scored, stay with S0.
@@ -131,4 +150,26 @@ export function planClosing(
   }
   const better = value(2) > value(1) ? opening[2]! : opening[1]!;
   return closing(target, Math.sqrt(target * better));
+}
+
+/**
+ * Blocks 5 to 7: the two values chosen from how the first four blocks went, and S0 again. S0
+ * counts with the geometric mean of the scores of its two blocks (or the one that was scored).
+ *
+ * @param opening the sensitivities of blocks 1 to 4, as planOpening gave them
+ * @param scores  their composite scores; null for a block that could not be scored
+ */
+export function planClosing(
+  s0: number,
+  target: number | null,
+  opening: readonly number[],
+  scores: ReadonlyArray<number | null>,
+  hardware: Hardware,
+  rng: Rng,
+): number[] {
+  const [first, second] = SEARCH.NEIGHBOUR_ORDERS;
+  const atS0 = opening.map((sens, i) => (sens === s0 ? (scores[i] ?? null) : null)).filter((score): score is number => score !== null && score > 0);
+  const s0Score = atS0.length > 0 ? Math.exp(atS0.reduce((sum, score) => sum + Math.log(score), 0) / atS0.length) : null;
+  const pair = chooseClosing(s0, target, [opening[first]!, opening[second]!], { s0: s0Score, neighbours: [scores[first] ?? null, scores[second] ?? null] }, opening, hardware, rng);
+  return [...pair, s0];
 }

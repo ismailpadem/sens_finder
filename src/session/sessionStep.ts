@@ -6,7 +6,7 @@
  * sensitivity or its multiplier; the values are shown when the session is over.
  *
  * The blocks are equally hard: they share the flick targets and the tracking legs, each in its
- * own order and mirrored. Blocks 4 to 7 are chosen once the first three have been scored.
+ * own order and mirrored. Blocks 5 to 7 are chosen once the first four have been scored.
  * A session that is broken off keeps the blocks it had finished.
  */
 import type { HudModel, Step } from '../calibration/steps';
@@ -41,7 +41,7 @@ export interface SessionOptions {
   after?: OpeningOrder | null;
   hardware: Hardware;
   resolution: ShotResolution;
-  /** Weights of the sub-scores in the composite that the first three blocks are compared by; SCORING.WEIGHTS when left out. */
+  /** Weights of the sub-scores in the composite that the first four blocks are compared by; SCORING.WEIGHTS when left out. */
   weights?: Readonly<Record<SubScoreName, number>>;
   /** Called with every block that left a record, as soon as it has ended: finished blocks are kept whatever happens next. */
   onBlock?: (block: SessionBlock) => void;
@@ -59,7 +59,7 @@ export interface SessionResult {
   seed: number;
   s0: number;
   target: number | null;
-  /** The sensitivities in the order of the blocks, as far as they were decided: three, then seven. */
+  /** The sensitivities in the order of the blocks, as far as they were decided: four, then seven. */
   planned: number[];
   blocks: SessionBlock[];
 }
@@ -106,7 +106,7 @@ export class SessionStep implements Step<SessionResult> {
     return this.planned[this.order]!;
   }
 
-  /** The sensitivities decided so far, in the order of the blocks: three, then seven. */
+  /** The sensitivities decided so far, in the order of the blocks: four, then seven. */
   get plan(): number[] {
     return this.planned.slice();
   }

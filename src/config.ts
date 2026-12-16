@@ -329,6 +329,19 @@ export const SEARCH = {
   /** Blocks of a session recorded before the number was stored with it. */
   LEGACY_BLOCKS_PER_SESSION: 6,
   /**
+   * Where the two neighbours of the opening are played, positions from 0. Since 16 December 2026
+   * S0 is played between them: S0, neighbour, S0, neighbour, two chosen values, S0. The two
+   * neighbours never follow each other, and the chosen values are decided once both are played.
+   * In the first three real sessions the higher neighbour, played right after the lower one,
+   * scored 3.7%, 17.2% and 19.3% less in flick than the blocks at S0 of its session; in the fourth,
+   * played right after S0, 2.6% more. In the simulation this layout kept the criterion and left
+   * the answer where it was with a learning that levels off, where playing the higher neighbour
+   * always first moved it up by 1–1.5% (FAZ6_RAPOR.md).
+   */
+  NEIGHBOUR_ORDERS: [1, 3],
+  /** Where the neighbours were played until 16 December 2026, and in a session that did not store it: right after each other. */
+  LEGACY_NEIGHBOUR_ORDERS: [1, 2],
+  /**
    * A session with this many scored blocks at its own S0 shows how its trend bends, not only
    * how steep it is: its trend gets a curvature term in the fit.
    */

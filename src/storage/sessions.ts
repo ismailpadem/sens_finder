@@ -59,6 +59,16 @@ export function plannedBlocks(session: Pick<SessionRecord, 'search'>): number {
   return typeof stored === 'number' && Number.isInteger(stored) && stored > 0 ? stored : SEARCH.LEGACY_BLOCKS_PER_SESSION;
 }
 
+/**
+ * Where a session played the two neighbours of its opening, positions from 0: its own copy of
+ * SEARCH.NEIGHBOUR_ORDERS, or the second and third block for a session recorded before 16 December 2026.
+ */
+export function neighbourOrders(session: Pick<SessionRecord, 'search'>): readonly [number, number] {
+  const stored = session.search?.['NEIGHBOUR_ORDERS'];
+  if (Array.isArray(stored) && stored.length === 2 && stored.every((order) => Number.isInteger(order) && order > 0)) return [stored[0] as number, stored[1] as number];
+  return [SEARCH.LEGACY_NEIGHBOUR_ORDERS[0], SEARCH.LEGACY_NEIGHBOUR_ORDERS[1]];
+}
+
 export type SessionMeta = Pick<SessionRecord, 'id' | 'profileId' | 'startedAt' | 'endedAt' | 'declaredDpi' | 'mYaw' | 'test'>;
 
 export function makeSessionRecord(

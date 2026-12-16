@@ -610,8 +610,8 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
         </p>
         <ol className="steps">
           <li>
-            İlk, ortadaki ve son blok şu an kullandığın sens (S0) ile oynanır; aradakiler ona ya da önceki oturumların tahminine göre seçilir. S0’ın üç kez oynanması, oturum
-            içindeki alışmayı ya da yorulmayı sens’in etkisinden ayırmak içindir.
+            1., 3. ve son blok şu an kullandığın sens (S0) ile oynanır; aradakiler ona ya da önceki oturumların tahminine göre seçilir. S0’ın üç kez oynanması, oturum
+            içindeki alışmayı ya da yorulmayı sens’in etkisinden ayırmak içindir; 3. bloktaki S0, iki komşu değerin art arda oynanmaması içindir.
           </li>
           <li>Her blok ısınmayla başlar: sens değiştiği için ilk {TASKS.WARMUP_TRIALS} deneme alışman içindir ve puansızdır.</li>
           <li>Bloklar arasında {SEARCH.BREAK_MS / 1000} saniyelik mola vardır; tıklayarak atlayabilir ya da sıradaki bloğun kartında istediğin kadar bekleyebilirsin.</li>

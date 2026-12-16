@@ -9,7 +9,7 @@ import { compositeScores, scoreUnits } from '../scoring/scores';
 import type { BlockUnits } from '../scoring/units';
 import { Rng } from '../tasks/rng';
 import { estimate, planningTarget, type Estimate, type EstimateOptions, type SessionInput } from './estimate';
-import { openingOrder, planClosing, planOpening, type Hardware, type OpeningOrder } from './protocol';
+import { chooseClosing, openingOrder, openingPair, planClosing, planOpening, type Hardware, type OpeningOrder } from './protocol';
 
 export interface PlayerModel {
   /** The sensitivity at which the player performs best. */
@@ -113,14 +113,24 @@ export function simulateBlock(model: PlayerModel, sens: number, order: number, d
 }
 
 /**
- * The blocks of a session. 'seven' is the protocol of spec section 13: S0, two neighbours, S0,
- * two chosen values, S0. 'six' is the protocol until 10 December 2026, without the S0 in the
- * middle; 'six-middle-s0' plays that S0 in place of the second chosen value. The last two are
- * for the simulation only.
+ * The blocks of a session. 'seven' is the protocol of spec section 13 since 16 December 2026: S0,
+ * a neighbour, S0, the other neighbour, two chosen values, S0. 'seven-adjacent' is the protocol
+ * from 10 to 16 December: S0, both neighbours, S0, two chosen values, S0. 'six' is the protocol
+ * until 10 December, without the S0 in the middle; 'six-middle-s0' plays that S0 in place of the
+ * second chosen value. All but the first are for the simulation only.
  */
-export type SessionLayout = 'seven' | 'six' | 'six-middle-s0';
+export type SessionLayout = 'seven' | 'seven-adjacent' | 'six' | 'six-middle-s0';
 
-const LAYOUT_BLOCKS: Record<SessionLayout, number> = { seven: SEARCH.BLOCKS_PER_SESSION, six: SEARCH.LEGACY_BLOCKS_PER_SESSION, 'six-middle-s0': SEARCH.LEGACY_BLOCKS_PER_SESSION };
+const LAYOUT_BLOCKS: Record<SessionLayout, number> = {
+  seven: SEARCH.BLOCKS_PER_SESSION,
+  'seven-adjacent': SEARCH.BLOCKS_PER_SESSION,
+  six: SEARCH.LEGACY_BLOCKS_PER_SESSION,
+  'six-middle-s0': SEARCH.LEGACY_BLOCKS_PER_SESSION,
+};
+
+/** Where a session of this layout plays its two neighbours, positions from 0. */
+export const neighbourOrdersOf = (layout: SessionLayout): readonly [number, number] =>
+  layout === 'seven' ? [SEARCH.NEIGHBOUR_ORDERS[0], SEARCH.NEIGHBOUR_ORDERS[1]] : [SEARCH.LEGACY_NEIGHBOUR_ORDERS[0], SEARCH.LEGACY_NEIGHBOUR_ORDERS[1]];
 
 /**
  * One session of the protocol, played by the virtual player.
@@ -139,14 +149,18 @@ export function simulateSession(
   after: OpeningOrder | null = null,
 ): SessionInput {
   const day: DayForm = { level: model.dayLogSd * gauss(rng), trend: model.trendLogMean + model.trendLogSd * gauss(rng) };
-  const opening = planOpening(s0, target, hardware, rng, after);
+  const opening = layout === 'seven' ? planOpening(s0, target, hardware, rng, after) : [s0, ...openingPair(s0, target, hardware, rng, after)];
   const blocks = opening.map((sensitivity, order) => ({ order, sensitivity, units: simulateBlock(model, sensitivity, order, day, rng) }));
-  // The first three blocks are compared to choose the next two. The current sensitivity is always
-  // played first, so a trend within the session favours the other two; `planningTrend` takes an
-  // assumed trend per block out before the comparison (0: compared as scored, the protocol now).
+  // The opening is compared to choose the closing values. `planningTrend` takes an assumed trend
+  // per block out before the comparison (0: compared as scored, the protocol now).
   const scores = compositeScores(blocks.map((block) => scoreUnits(block.units))).map((score, order) => (score === null ? null : score * Math.exp(-planningTrend * order)));
-  const planned = planClosing(s0, target, opening, scores, hardware, rng);
-  const closing = layout === 'seven' ? planned : layout === 'six' ? planned.slice(1) : [s0, planned[1]!, s0];
+  let closing: number[];
+  if (layout === 'seven') closing = planClosing(s0, target, opening, scores, hardware, rng);
+  else {
+    // The layouts until 16 December 2026: S0 and the two neighbours right after it, compared as three blocks.
+    const [first, second] = chooseClosing(s0, target, [opening[1]!, opening[2]!], { s0: scores[0] ?? null, neighbours: [scores[1] ?? null, scores[2] ?? null] }, opening, hardware, rng);
+    closing = layout === 'seven-adjacent' ? [s0, first, second, s0] : layout === 'six' ? [first, second, s0] : [s0, first, s0];
+  }
   closing.forEach((sensitivity, i) => {
     const order = opening.length + i;
     blocks.push({ order, sensitivity, units: simulateBlock(model, sensitivity, order, day, rng) });
@@ -197,7 +211,9 @@ export function runProtocol(model: PlayerModel, s0: number, hardware: Hardware, 
     const target = followed !== null && options.mirrorPlan ? (s0 * s0) / followed : followed;
     // The opening pair is played in the reverse order of the session before, as in the app.
     const before = sessions[index - 1];
-    const after = before ? openingOrder(before.blocks[1]!.sensitivity, before.blocks[2]!.sensitivity) : null;
+    const where = index > 0 ? neighbourOrdersOf(layoutOf(index - 1) ?? 'seven') : null;
+    const neighbourAt = (session: SessionInput, order: number): number => session.blocks.find((block) => block.order === order)!.sensitivity;
+    const after = before && where ? openingOrder(neighbourAt(before, where[0]), neighbourAt(before, where[1])) : null;
     sessions.push(simulateSession(model, s0, target, hardware, index, rng, layoutOf(index), options.planningTrend, after));
     const counted = options.dropFirst && index >= 1 ? sessions.slice(1) : sessions;
     estimates.push(estimate(counted, { ...options.estimate, seed: (seed ^ (0x9e3779b9 * (index + 1))) >>> 0 }));

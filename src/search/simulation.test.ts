@@ -149,11 +149,12 @@ describe('the virtual player', () => {
     expect(trendProgress('saturating', 6)).toBeLessThan(5.03);
   });
 
-  it('opens each session in the reverse order of the session before, the first one drawn', () => {
+  it('plays S0 between the two neighbours, and opens each session in the reverse order of the session before, the first one drawn', () => {
     const firsts = new Set<boolean>();
     for (let seed = 0; seed < 6; seed++) {
       const { sessions } = runProtocol({ ...DEFAULT_PLAYER, optimum: 1.25 }, 1.25, { dpi: 800, mYaw: 0.022 }, 3, seed, { estimate: { repeats: 0 } });
-      const downFirst = sessions.map((session) => session.blocks[1]!.sensitivity < session.blocks[2]!.sensitivity);
+      for (const session of sessions) expect([0, 2, 6].map((order) => session.blocks[order]!.sensitivity)).toEqual([1.25, 1.25, 1.25]);
+      const downFirst = sessions.map((session) => session.blocks[1]!.sensitivity < session.blocks[3]!.sensitivity);
       expect(downFirst[1]).toBe(!downFirst[0]);
       expect(downFirst[2]).toBe(downFirst[0]);
       firsts.add(downFirst[0]!);

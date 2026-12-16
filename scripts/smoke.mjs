@@ -1066,7 +1066,7 @@ try {
     sessionBlocks = own.length;
     const round3 = (v) => Math.round(v * 1000) / 1000;
     check(
-      'the session is completed: S0 first, in the middle and last, its two neighbours second and third, no other value twice',
+      'the session is completed: S0 first, third and last, its two neighbours second and fourth, no other value twice',
       view.session !== null &&
         view.session.status === 'completed' &&
         view.session.rows.length === 7 &&
@@ -1074,9 +1074,9 @@ try {
         played.status === 'completed' &&
         played.planned.length === 7 &&
         played.planned[0] === SENS &&
-        played.planned[3] === SENS &&
+        played.planned[2] === SENS &&
         played.planned[6] === SENS &&
-        JSON.stringify(played.planned.slice(1, 3).sort((a, b) => a - b)) === JSON.stringify([round3(SENS / 1.35), round3(SENS * 1.35)]) &&
+        JSON.stringify([played.planned[1], played.planned[3]].sort((a, b) => a - b)) === JSON.stringify([round3(SENS / 1.35), round3(SENS * 1.35)]) &&
         new Set(played.planned).size === 5,
       JSON.stringify(played?.planned),
     );
@@ -1192,8 +1192,9 @@ try {
       cutStats.stoppedAt !== null &&
         cut !== null &&
         cut.status === 'aborted' &&
-        cut.planned.length === 3 &&
+        cut.planned.length === 4 &&
         cut.planned[0] === SENS &&
+        cut.planned[2] === SENS &&
         cut.blockIds.length === 2 &&
         cutBlocks.map((b) => b.status).join() === 'completed,aborted' &&
         view.message.includes('Oturum yarıda kesildi') &&

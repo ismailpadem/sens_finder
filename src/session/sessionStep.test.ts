@@ -65,7 +65,7 @@ const flickSet = (block: BlockResult): string[] =>
     .sort();
 
 describe('a first session', () => {
-  it('plays seven blocks: S0, its two neighbours, S0, two values chosen from the first three blocks, and S0 again', () => {
+  it('plays seven blocks: S0, a neighbour, S0, the other neighbour, two values chosen from those four blocks, and S0 again', () => {
     const { result, kept, step } = session();
     expect(step.complete).toBe(true);
     expect(result.status).toBe('completed');
@@ -73,9 +73,9 @@ describe('a first session', () => {
     expect(SEARCH.BLOCKS_PER_SESSION).toBe(7);
     expect(result.planned).toHaveLength(7);
     expect(result.planned[0]).toBe(S0);
-    expect(result.planned[3]).toBe(S0);
+    expect(result.planned[2]).toBe(S0);
     expect(result.planned[6]).toBe(S0);
-    expect(result.planned.slice(1, 3).sort()).toEqual([0.926, 1.688]);
+    expect([result.planned[1]!, result.planned[3]!].sort()).toEqual([0.926, 1.688]);
     // No value twice, except S0.
     expect(new Set(result.planned).size).toBe(5);
     result.blocks.forEach((block, order) => {
@@ -88,26 +88,27 @@ describe('a first session', () => {
     expect(kept).toEqual(result.blocks);
   });
 
-  it('chooses blocks 5 and 6 from the scores of the first three', () => {
+  it('chooses blocks 5 and 6 from the scores of the first four', () => {
     const { result } = session();
-    const scores = compositeScores(result.blocks.slice(0, 3).map((block) => liveScores(block.result)));
+    const scores = compositeScores(result.blocks.slice(0, 4).map((block) => liveScores(block.result)));
     expect(scores.every((score) => score !== null)).toBe(true);
     // The same two values, whichever of them was played first.
-    const expected = planClosing(S0, null, result.planned.slice(0, 3), scores, HARDWARE, new Rng(1));
-    expect(result.planned.slice(4, 6).sort()).toEqual(expected.slice(1, 3).sort());
-    expect(result.planned.slice(3)).toHaveLength(4);
+    const expected = planClosing(S0, null, result.planned.slice(0, 4), scores, HARDWARE, new Rng(1));
+    expect(result.planned.slice(4, 6).sort()).toEqual(expected.slice(0, 2).sort());
+    expect(result.planned.slice(4)).toHaveLength(3);
     expect(new Set(result.planned.slice(4, 6)).size).toBe(2);
   });
 
   it('plays blocks 5 and 6 in an order that the seed decides', () => {
-    const scores = [1.05, 1, 0.95];
+    const scores = [1.05, 1, 1.05, 0.95];
     const first = new Set<number>();
     for (let seed = 0; seed < 40; seed++) {
       const step = new SessionStep({ seed, s0: S0, target: null, hardware: HARDWARE, resolution: 'event' });
       const opening = step.plan;
+      expect(opening).toHaveLength(4);
       const closing = planClosing(S0, null, opening, scores, HARDWARE, streamFor(seed, 'session-order-closing'));
-      expect(closing[0]).toBe(S0);
-      first.add(closing[1]!);
+      expect(closing[2]).toBe(S0);
+      first.add(closing[0]!);
     }
     expect(first.size).toBe(2);
   });
@@ -246,7 +247,7 @@ describe('a session that is broken off', () => {
     expect(result.blocks[1]!.result.status).toBe('aborted');
     expect(result.blocks[1]!.result.phase).toBe('flick');
     expect(result.blocks[1]!.result.flick.length).toBeGreaterThanOrEqual(4);
-    expect(result.planned).toHaveLength(3);
+    expect(result.planned).toHaveLength(4);
     expect(kept).toEqual(result.blocks);
   });
 
@@ -285,8 +286,8 @@ describe('a later session', () => {
     expect(result.status).toBe('completed');
     expect(result.target).toBe(1.6);
     expect(result.planned[0]).toBe(S0);
-    expect(result.planned.slice(1, 3).sort()).toEqual([1.185, 2.16]);
-    expect(result.planned[3]).toBe(S0);
+    expect([result.planned[1]!, result.planned[3]!].sort()).toEqual([1.185, 2.16]);
+    expect(result.planned[2]).toBe(S0);
     // T and the middle, in either order.
     const closing = result.planned.slice(4, 6);
     expect(closing).toContain(1.6);
@@ -299,8 +300,8 @@ describe('a later session', () => {
 
   it('opens in the reverse order of the last session of the profile', () => {
     const plan = (after: 'down' | 'up' | null): number[] => new SessionStep({ seed: 5, s0: S0, target: null, after, hardware: HARDWARE, resolution: 'event' }).plan;
-    expect(plan('down')).toEqual([S0, 1.688, 0.926]);
-    expect(plan('up')).toEqual([S0, 0.926, 1.688]);
+    expect(plan('down')).toEqual([S0, 1.688, S0, 0.926]);
+    expect(plan('up')).toEqual([S0, 0.926, S0, 1.688]);
     expect(plan(null)).toEqual(new SessionStep({ seed: 5, s0: S0, target: null, hardware: HARDWARE, resolution: 'event' }).plan);
   });
 

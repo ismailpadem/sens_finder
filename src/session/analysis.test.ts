@@ -5,6 +5,7 @@ import { estimate, type Estimate } from '../search/estimate';
 import { exactSession } from '../search/testData';
 import { blockRows, blocksOf, buildSessionReport, currentSensitivity, lastOpening, localDay, notesFor, profileEstimate, SESSION_REPORT_FORMAT, sessionInputs } from './analysis';
 import { openingOrder } from '../search/protocol';
+import { neighbourOrders } from '../storage/sessions';
 import { playStoredSession, TEST_HARDWARE, TEST_S0, type StoredSession } from './testSession';
 
 const HARDWARE = { ...TEST_HARDWARE, mousepadWidthCm: 45 };
@@ -90,9 +91,12 @@ describe('the input of the estimate', () => {
 });
 
 describe('the order of the last opening', () => {
-  it('is read from the newest session whose blocks 2 and 3 were both played, part of the calculation or not', () => {
+  it('is read from the newest session whose two neighbours were both played, part of the calculation or not', () => {
     const { session, blocks } = whole();
-    const own = openingOrder(session.planned[1]!, session.planned[2]!);
+    // Since 16 December 2026 the neighbours are blocks 2 and 4, with S0 between them.
+    expect(neighbourOrders(session)).toEqual([1, 3]);
+    expect(session.planned[2]).toBe(TEST_S0);
+    const own = openingOrder(session.planned[1]!, session.planned[3]!);
     expect(lastOpening([session], blocks)).toBe(own);
     expect(lastOpening([{ ...session, excluded: true }], blocks)).toBe(own);
     // The session of the next day was broken off in its second block: the one before it decides.
@@ -105,9 +109,17 @@ describe('the order of the last opening', () => {
       ...block,
       id: `${block.id}-b`,
       sessionId: 's1b',
-      sensitivity: block.sessionOrder === 1 ? blocks.find((other) => other.sessionOrder === 2)!.sensitivity : block.sessionOrder === 2 ? blocks.find((other) => other.sessionOrder === 1)!.sensitivity : block.sensitivity,
+      sensitivity: block.sessionOrder === 1 ? blocks.find((other) => other.sessionOrder === 3)!.sensitivity : block.sessionOrder === 3 ? blocks.find((other) => other.sessionOrder === 1)!.sensitivity : block.sensitivity,
     }));
     expect(lastOpening([swapped, session], [...blocks, ...swappedBlocks])).toBe(own === 'down' ? 'up' : 'down');
+    // A session recorded before 16 December 2026 played them as blocks 2 and 3, and says nothing about it.
+    const { NEIGHBOUR_ORDERS: _dropped, ...older } = session.search;
+    const legacy = { ...session, id: 's0', startedAt: '2026-12-09T18:15:00.000Z', search: older };
+    expect(neighbourOrders(legacy)).toEqual([1, 2]);
+    const legacyBlocks = [0.45, 0.333, 0.608, 0.45].map((sensitivity, order) => ({ ...blocks[0]!, id: `s0-b${order}`, sessionId: 's0', sessionOrder: order, sensitivity }));
+    expect(lastOpening([legacy], legacyBlocks)).toBe('down');
+    expect(lastOpening([{ ...legacy, search: session.search }], legacyBlocks)).toBe('down');
+    expect(lastOpening([{ ...legacy, search: session.search }], legacyBlocks.map((block) => (block.sessionOrder === 3 ? { ...block, sensitivity: 0.3 } : block)))).toBe('up');
   });
 });
 

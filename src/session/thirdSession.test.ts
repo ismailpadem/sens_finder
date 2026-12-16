@@ -14,7 +14,7 @@ import { scoreUnits, steadyErrorDeg } from '../scoring/scores';
 import { unitsOf } from '../scoring/units';
 import { estimate, planningTarget, relativeScoreAt, type Estimate, type SessionInput } from '../search/estimate';
 import { trendHalves } from '../search/fit';
-import { planOpening } from '../search/protocol';
+import { openingPair } from '../search/protocol';
 import { parseSessionExport } from '../storage/sessionExport';
 import type { EventsView } from '../tasks/movement';
 import { relaunchFlick, relaunchTurn } from '../tasks/reanalyse';
@@ -289,7 +289,7 @@ describe('the third real session', () => {
     expect(at(0.2, 0.6).gain!.value).toBeCloseTo(0.0117, 4);
   });
 
-  it('opened each of the three sessions with the lower neighbour: the next one opens with the higher, around 0.352', () => {
+  it('opened each of the three sessions with the lower neighbour: the fourth was to open with the higher, around 0.352, and did', () => {
     for (const exported of exports) expect(exported.session.planned[1]!).toBeLessThan(exported.session.planned[2]!);
     const after = lastOpening(
       exports.map((exported) => exported.session),
@@ -298,7 +298,8 @@ describe('the third real session', () => {
     expect(after).toBe('down');
     const target = planningTarget(inputs)!;
     expect(target.sens).toBeCloseTo(0.3521, 4);
-    expect(planOpening(third.session.s0, target.sens, { dpi: 1600, mYaw: 0.022 }, new Rng(1), after)).toEqual([0.45, 0.475, 0.261]);
+    // The pair in the order it is played; the fourth session (16 December 2026) played 0.475 and then 0.261, right after each other.
+    expect(openingPair(third.session.s0, target.sens, { dpi: 1600, mYaw: 0.022 }, new Rng(1), after)).toEqual([0.475, 0.261]);
   });
 
   it('prints each block taken out in turn, three sessions', () => {
