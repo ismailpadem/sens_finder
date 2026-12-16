@@ -4,6 +4,10 @@
  * turns drawn as until 10 December (without regard to their angle) and as now; pins the answer of
  * both sessions and the sensitivity the third session is planned around. The numbers were checked
  * against an independent recomputation by the user (with the turns drawn as until 10 December).
+ *
+ * Every block enters here, as when the answer was given: since 16 December 2026 the app leaves out
+ * the higher neighbour played right after the lower one (SEARCH.ORDER_AFFECTED); the answers with
+ * that rule are pinned in fourthSession.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import firstText from '../../faz4/cs2-sens-oturum-20261209-200020-sens0.45.json?raw';
@@ -18,7 +22,7 @@ import { sessionInputs } from './analysis';
 
 const first = parseSessionExport(firstText);
 const second = parseSessionExport(secondText);
-const inputs = sessionInputs([first.session, second.session], [...first.blocks, ...second.blocks].map((block) => block.record));
+const inputs = sessionInputs([first.session, second.session], [...first.blocks, ...second.blocks].map((block) => block.record), false);
 
 const pct = (value: number, digits = 1): string => `${value >= 0 ? '+' : ''}${(value * 100).toFixed(digits)}%`;
 const sens = (value: number): string => value.toFixed(3);

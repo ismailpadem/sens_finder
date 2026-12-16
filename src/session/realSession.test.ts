@@ -2,6 +2,10 @@
  * The first real session (9 December 2026, S0 0.45 at 1600 DPI), as exported to faz4/.
  * Its answer is pinned here: a change in the scoring, the fit or the bootstrap shows as a
  * failure. The numbers were checked against an independent recomputation by the user.
+ *
+ * Every block enters here, as when the answer was given: since 16 December 2026 the app leaves out
+ * the higher neighbour played right after the lower one (SEARCH.ORDER_AFFECTED); the answers with
+ * that rule are pinned in fourthSession.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import sessionText from '../../faz4/cs2-sens-oturum-20261209-200020-sens0.45.json?raw';
@@ -15,7 +19,7 @@ import { sessionInputs } from './analysis';
 
 const exported = parseSessionExport(sessionText);
 const records = exported.blocks.map((block) => block.record);
-const inputs = sessionInputs([exported.session], records);
+const inputs = sessionInputs([exported.session], records, false);
 const result = estimate(inputs, { checks: true });
 
 const pct = (value: number): string => `${(value * 100).toFixed(1)}%`;

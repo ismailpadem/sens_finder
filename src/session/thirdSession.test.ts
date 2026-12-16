@@ -4,6 +4,10 @@
  * the answer of the three sessions. The numbers were checked against an independent
  * recomputation by the user (with the method of the app on 11 December: curved trends, turns
  * drawn by angle, λ).
+ *
+ * Every block enters here, as when the answer was given: since 16 December 2026 the app leaves out
+ * the higher neighbour played right after the lower one (SEARCH.ORDER_AFFECTED); the answers with
+ * that rule are pinned in fourthSession.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import firstText from '../../faz4/cs2-sens-oturum-20261209-200020-sens0.45.json?raw';
@@ -27,6 +31,7 @@ const records = exports.flatMap((exported) => exported.blocks.map((block) => blo
 const inputs = sessionInputs(
   exports.map((exported) => exported.session),
   records,
+  false,
 );
 
 const pct = (value: number, digits = 1): string => `${value >= 0 ? '+' : ''}${(value * 100).toFixed(digits)}%`;

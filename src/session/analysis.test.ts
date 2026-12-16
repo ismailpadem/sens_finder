@@ -3,10 +3,12 @@ import { cmPer360 } from '../core/math';
 import { blockDiagnostics } from '../scoring/diagnostics';
 import { estimate, type Estimate } from '../search/estimate';
 import { exactSession } from '../search/testData';
-import { blockRows, blocksOf, buildSessionReport, currentSensitivity, lastOpening, localDay, notesFor, profileEstimate, SESSION_REPORT_FORMAT, sessionInputs } from './analysis';
+import { blockRows, blocksOf, buildSessionReport, currentSensitivity, lastOpening, localDay, notesFor, orderAffectedBlocks, orderAffectedOf, profileEstimate, SESSION_REPORT_FORMAT, sessionInputs } from './analysis';
 import { openingOrder } from '../search/protocol';
 import { neighbourOrders } from '../storage/sessions';
 import { playStoredSession, TEST_HARDWARE, TEST_S0, type StoredSession } from './testSession';
+import type { BlockRecord } from '../storage/blocks';
+import type { SessionRecord } from '../storage/sessions';
 
 const HARDWARE = { ...TEST_HARDWARE, mousepadWidthCm: 45 };
 
@@ -65,6 +67,8 @@ describe('the input of the estimate', () => {
     expect(inputs[0]!.day).toBe(localDay('2026-12-10T18:15:00.000Z'));
     expect(inputs[0]!.blocks.map((block) => block.order)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(inputs[0]!.blocks.map((block) => block.sensitivity)).toEqual(whole().session.planned);
+    // S0 is played between the neighbours: the order rule has nothing to leave out, and the input is the same without it.
+    expect(sessionInputs([cut().session, whole().session], blocks, false)).toEqual(inputs);
     // The session says how many blocks it was planned with; one recorded before 10 December 2026 had six.
     expect(inputs.map((input) => input.plannedBlocks)).toEqual([7, 7]);
     const older = { ...whole().session, search: { ...whole().session.search, BLOCKS_PER_SESSION: 6 } };
@@ -87,6 +91,54 @@ describe('the input of the estimate', () => {
     expect(result().fit!.parameters).toBe(5);
     expect(result().sessions).toBe(1);
     expect(result().current).toBe(TEST_S0);
+  });
+});
+
+describe('a block that the order of play is taken to have spoiled', () => {
+  const block = (id: string, sessionId: string, order: number, sensitivity: number, scorable = true): BlockRecord =>
+    ({ ...whole().blocks[0]!, id, sessionId, sessionOrder: order, sensitivity, ...(scorable ? {} : { status: 'aborted', validity: { ...whole().blocks[0]!.validity, reasons: ['lock-lost'] } }) }) as BlockRecord;
+  const session = (id: string, startedAt: string, extra: Partial<SessionRecord> = {}): SessionRecord => ({ ...whole().session, id, startedAt, s0: 0.45, ...extra });
+
+  it('is the third block above S0 right after a second below it, whatever their scores, and whether the second was scored or not', () => {
+    const one = session('a', '2026-12-01T10:00:00.000Z');
+    const down = [0.45, 0.333, 0.608, 0.45].map((sens, order) => block(`a${order}`, 'a', order, sens));
+    expect(orderAffectedOf(one, down)).toEqual([2]);
+    // The second block broken off still came before the third.
+    const broken = down.map((entry) => (entry.sessionOrder === 1 ? block('a1', 'a', 1, 0.333, false) : entry));
+    expect(orderAffectedOf(one, broken)).toEqual([2]);
+    // The other way round, the lower neighbour after the higher one: nothing.
+    expect(orderAffectedOf(one, [0.45, 0.608, 0.333, 0.45].map((sens, order) => block(`b${order}`, 'a', order, sens)))).toEqual([]);
+    // S0 between them, a session cut before its third block, or both neighbours on one side: nothing either.
+    expect(orderAffectedOf(one, [0.45, 0.333, 0.45, 0.608].map((sens, order) => block(`c${order}`, 'a', order, sens)))).toEqual([]);
+    expect(orderAffectedOf(one, down.slice(0, 2))).toEqual([]);
+    expect(orderAffectedOf(one, [0.45, 0.3, 0.4, 0.45].map((sens, order) => block(`d${order}`, 'a', order, sens)))).toEqual([]);
+    // Only the second and the third block count: a higher block after a lower one later in the session is not covered.
+    expect(orderAffectedOf(one, [0.45, 0.608, 0.333, 0.45, 0.307, 0.357, 0.45].map((sens, order) => block(`e${order}`, 'a', order, sens)))).toEqual([]);
+  });
+
+  it('is named for the sessions in the calculation only, oldest first, and leaves the answer as if it had not been played', () => {
+    const older = session('a', '2026-12-01T10:00:00.000Z');
+    const newer = session('b', '2026-12-02T10:00:00.000Z');
+    const out = session('c', '2026-12-03T10:00:00.000Z', { excluded: true });
+    const blocks = ['a', 'b', 'c'].flatMap((id) => [0.45, 0.333, 0.608, 0.45].map((sens, order) => block(`${id}${order}`, id, order, sens)));
+    expect(orderAffectedBlocks([out, newer, older], blocks)).toEqual([
+      { sessionId: 'a', session: 0, order: 2, sensitivity: 0.608 },
+      { sessionId: 'b', session: 1, order: 2, sensitivity: 0.608 },
+    ]);
+    // The estimate sees the session exactly as if the block had never been played: the blocks of a
+    // whole session, played as until 16 December 2026, the lower neighbour second and the higher third.
+    const { session: s, blocks: played } = whole();
+    const adjacent = played.map((entry) => (entry.sessionOrder === 1 ? { ...entry, sensitivity: 0.926 } : entry.sessionOrder === 2 ? { ...entry, sensitivity: 1.688 } : entry));
+    const kept = sessionInputs([s], adjacent);
+    expect(kept[0]!.blocks.map((entry) => entry.order)).toEqual([0, 1, 3, 4, 5, 6]);
+    expect(kept).toEqual(sessionInputs([s], adjacent.filter((entry) => entry.sessionOrder !== 2), false));
+    // Its row keeps its own scores, but has no composite and no point in the graph.
+    const result = estimate(kept, { repeats: 0 });
+    const rows = blockRows(s, adjacent, result);
+    expect(rows.map((row) => row.orderAffected)).toEqual([false, false, true, false, false, false, false]);
+    expect(rows[2]).toMatchObject({ status: 'completed', scorable: true, used: false, composite: null, adjusted: null, relative: null });
+    expect(rows[2]!.scores!.flick).toBeGreaterThan(0);
+    expect(rows.filter((row) => row.composite !== null).reduce((sum, row) => sum + row.composite!, 0) / 6).toBeCloseTo(1, 9);
   });
 });
 
@@ -169,6 +221,7 @@ describe('the rows of the result table', () => {
     const rows = blockRows(whole().session, whole().blocks, result());
     expect(rows.map((row) => row.order)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(rows.map((row) => row.sensitivity)).toEqual(whole().session.planned);
+    expect(rows.every((row) => !row.orderAffected)).toBe(true);
     for (const row of rows) {
       expect(row.cmPer360).toBeCloseTo(cmPer360(800, row.sensitivity, 0.022), 12);
       expect(row).toMatchObject({ status: 'completed', scorable: true, reasons: [], used: true, hitRate: 1, flickTrials: 36, flagged: 0, discarded: 0 });
@@ -243,7 +296,7 @@ describe('the session report', () => {
       estimate: Record<string, unknown>;
     };
     expect(report).toMatchObject({ tool: 'cs2-sens-bulucu', reportKind: 'session', reportFormat: SESSION_REPORT_FORMAT, generatedAt: '2026-12-10T19:00:00.000Z', hardware: HARDWARE });
-    expect(report.constants).toMatchObject({ weights: { flick: 0.7, tracking: 0.2, turn: 0.1 }, minGain: 0.03 });
+    expect(report.constants).toMatchObject({ weights: { flick: 0.7, tracking: 0.2, turn: 0.1 }, minGain: 0.03, orderAffected: { after: 1, block: 2 } });
     expect(report.sessions.map((s) => [s.id, s.status, s.blocks.length])).toEqual([
       ['s1', 'completed', 7],
       ['s2', 'aborted', 2],
@@ -253,6 +306,7 @@ describe('the session report', () => {
     expect(report.sessions[0]!.blocks[0]!['diagnostics']).toMatchObject({ trials: 36 });
     expect(report.sessions[0]!.blocks[1]!['diagnostics']).toBeNull();
     expect(report.sessions[1]!.blocks[1]).toMatchObject({ scorable: false, scores: null });
+    expect(report.sessions[0]!.blocks.every((block) => block['orderAffected'] === false)).toBe(true);
     expect(report.estimate).toMatchObject({ verdict: 'extend-up', sessions: 1, current: TEST_S0, recommended: null, fittedBlocks: 7 });
     // Level, slope and curvature of the session's trend, and the two of the shape.
     expect(report.estimate['fit']).toMatchObject({ parameters: 5 });

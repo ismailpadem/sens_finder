@@ -7,10 +7,10 @@ import { SCORING, SEARCH } from '../config';
 import { cmPer360 } from '../core/math';
 import { median, roundTo } from '../core/stats';
 import type { BlockDiagnostics } from '../scoring/diagnostics';
-import type { SubScores } from '../scoring/scores';
+import { scoreUnits, type SubScores } from '../scoring/scores';
 import { isScorable, unitsOf } from '../scoring/units';
 import { estimate, sensNotes, type Estimate, type EstimateChecks, type SensNotes, type SessionInput, type Weights } from '../search/estimate';
-import { openingOrder, type OpeningOrder } from '../search/protocol';
+import { openingOrder, orderAffected, type OpeningOrder } from '../search/protocol';
 import type { BlockRecord } from '../storage/blocks';
 import { neighbourOrders, plannedBlocks, type SessionRecord } from '../storage/sessions';
 import { summarizeBlock, type SuspectReason } from '../tasks/summary';
@@ -31,22 +31,47 @@ export function blocksOf(session: Pick<SessionRecord, 'id'>, blocks: readonly Bl
 const oldestFirst = <T extends Pick<SessionRecord, 'startedAt'>>(sessions: readonly T[]): T[] =>
   sessions.slice().sort((a, b) => (a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : 0));
 
+/** The positions of a session's blocks that the order of play is taken to have spoiled (SEARCH.ORDER_AFFECTED). */
+export function orderAffectedOf(session: Pick<SessionRecord, 'id' | 's0'>, blocks: readonly BlockRecord[]): number[] {
+  return orderAffected(
+    session.s0,
+    blocksOf(session, blocks).map((block) => ({ order: block.sessionOrder ?? 0, sensitivity: block.sensitivity })),
+  );
+}
+
 /**
  * What the estimate is computed from: every session, oldest first, with its blocks that may be
- * scored. A session left out of the calculation on the history screen is not among them.
+ * scored. A session left out of the calculation on the history screen is not among them, and
+ * neither is a block that the order of play is taken to have spoiled (SEARCH.ORDER_AFFECTED).
+ * @param orderRule false: such blocks are kept, to show what the answer was before the rule
  */
-export function sessionInputs(sessions: readonly SessionRecord[], blocks: readonly BlockRecord[]): SessionInput[] {
+export function sessionInputs(sessions: readonly SessionRecord[], blocks: readonly BlockRecord[], orderRule = true): SessionInput[] {
   return oldestFirst(sessions)
     .filter((session) => session.excluded !== true)
-    .map((session) => ({
-      id: session.id,
-      day: localDay(session.startedAt),
-      s0: session.s0,
-      plannedBlocks: plannedBlocks(session),
-      blocks: blocksOf(session, blocks)
-        .filter((block) => isScorable(block.validity))
-        .map((block) => ({ order: block.sessionOrder ?? 0, sensitivity: block.sensitivity, units: unitsOf(block) })),
-    }));
+    .map((session) => {
+      const affected = orderRule ? orderAffectedOf(session, blocks) : [];
+      return {
+        id: session.id,
+        day: localDay(session.startedAt),
+        s0: session.s0,
+        plannedBlocks: plannedBlocks(session),
+        blocks: blocksOf(session, blocks)
+          .filter((block) => isScorable(block.validity) && !affected.includes(block.sessionOrder ?? 0))
+          .map((block) => ({ order: block.sessionOrder ?? 0, sensitivity: block.sensitivity, units: unitsOf(block) })),
+      };
+    });
+}
+
+/** The blocks of the sessions in the calculation that the order of play is taken to have spoiled, oldest first. */
+export function orderAffectedBlocks(sessions: readonly SessionRecord[], blocks: readonly BlockRecord[]): Array<{ sessionId: string; session: number; order: number; sensitivity: number }> {
+  return oldestFirst(sessions)
+    .filter((session) => session.excluded !== true)
+    .flatMap((session, s) => {
+      const affected = orderAffectedOf(session, blocks);
+      return blocksOf(session, blocks)
+        .filter((block) => affected.includes(block.sessionOrder ?? 0))
+        .map((block) => ({ sessionId: session.id, session: s, order: block.sessionOrder ?? 0, sensitivity: block.sensitivity }));
+    });
 }
 
 /**
@@ -98,6 +123,8 @@ export interface BlockRow {
   /** False when the block was not measured properly: it has no scores. */
   scorable: boolean;
   reasons: SuspectReason[];
+  /** The order of play is taken to have spoiled it (SEARCH.ORDER_AFFECTED): it enters neither the curve nor its session's mean. */
+  orderAffected: boolean;
   scores: SubScores | null;
   /** Composite within its session, and the same with the session's trend taken out, relative to the curve's best point. */
   composite: number | null;
@@ -123,7 +150,8 @@ export interface BlockRow {
   discarded: number;
 }
 
-export function blockRows(session: Pick<SessionRecord, 'id'>, blocks: readonly BlockRecord[], result: Estimate | null): BlockRow[] {
+export function blockRows(session: Pick<SessionRecord, 'id' | 's0'>, blocks: readonly BlockRecord[], result: Estimate | null): BlockRow[] {
+  const affected = orderAffectedOf(session, blocks);
   return blocksOf(session, blocks).map((block) => {
     const order = block.sessionOrder ?? 0;
     const summary = summarizeBlock(block);
@@ -138,7 +166,9 @@ export function blockRows(session: Pick<SessionRecord, 'id'>, blocks: readonly B
       status: block.status,
       scorable,
       reasons: block.validity.reasons,
-      scores: point?.scores ?? null,
+      orderAffected: affected.includes(order),
+      // A block left out by the order rule is still shown with its own scores; only its composite, which is relative to its session, is missing.
+      scores: point?.scores ?? (units && affected.includes(order) ? scoreUnits(units) : null),
       composite: point?.composite ?? null,
       adjusted: point?.adjusted ?? null,
       fitted: point?.fitted ?? null,
@@ -210,6 +240,7 @@ export function buildSessionReport(
     constants: {
       weights,
       unscoredReasons: SCORING.UNSCORED_REASONS,
+      orderAffected: SEARCH.ORDER_AFFECTED,
       steps: [SEARCH.STEP, SEARCH.FINE_STEP, SEARCH.FAR_STEP],
       bootstrapRepeats: SEARCH.BOOTSTRAP_REPEATS,
       inflationPrior: SEARCH.INFLATION_PRIOR,

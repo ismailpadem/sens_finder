@@ -12,7 +12,7 @@ import { SCORING, SEARCH, SETUP, TASKS } from '../config';
 import { cmPer360 } from '../core/math';
 import { pickTargetColor } from '../render/targetColor';
 import type { BlockDiagnostics } from '../scoring/diagnostics';
-import { blockRows, blocksOf, buildSessionReport, lastOpening, notesFor, profileEstimate, sessionInputs, type BlockRow, type ProfileHardware } from '../session/analysis';
+import { blockRows, blocksOf, buildSessionReport, lastOpening, notesFor, orderAffectedBlocks, profileEstimate, sessionInputs, type BlockRow, type ProfileHardware } from '../session/analysis';
 import { SessionStep, type SessionBlock } from '../session/sessionStep';
 import { planningTarget, type Estimate, type Target, type Weights } from '../search/estimate';
 import { neighbours, sensLimits } from '../search/protocol';
@@ -65,6 +65,13 @@ export const REASON_SHORT: Record<SuspectReason, string> = {
   incomplete: 'denemeler eksik',
   'too-many-discards': 'çok deneme atıldı',
 };
+
+/** The mark of a block that the order of play is taken to have spoiled (SEARCH.ORDER_AFFECTED). */
+export const ORDER_AFFECTED_TEXT = 'sıradan etkilenmiş: S0’ın altındaki 2. bloktan hemen sonra S0’ın üstünde oynandı, eğriye girmedi';
+
+/** Why such blocks are left out, for the note under a table that shows one. */
+export const ORDER_AFFECTED_NOTE =
+  'Sıradan etkilenmiş: 3. blok S0’ın üstünde ve 2. blok S0’ın altındaysa 3. blok eğriye ve oturum ortalamasına girmez; ham verisi durur. İlk üç oturumda bu sırada oynanan yukarı komşu, oturumunun S0 bloklarından flick’te %3.7, %17.2 ve %19.3 düşük kaldı; S0’dan hemen sonra oynandığı dördüncü oturumda %2.6 yüksek. Kural puana değil düzene bakar (16 Aralık 2026 kararı).';
 
 /** "tepe 0.52" or which end of the tested range the curve still rises towards. */
 export function targetText(target: Target | null): string {
@@ -217,12 +224,15 @@ export function EstimateCard({
   hardware,
   report,
   weights = SCORING.WEIGHTS,
+  orderAffected = 0,
 }: {
   result: Estimate;
   hardware: ProfileHardware;
   report: (() => string) | null;
   /** The weights the composite was computed with. */
   weights?: Weights;
+  /** Blocks of the sessions in the calculation left out because the order of play is taken to have spoiled them. */
+  orderAffected?: number;
 }): ReactNode {
   const text = verdictText(result, hardware);
   const checks = result.checks;
@@ -238,6 +248,7 @@ export function EstimateCard({
         ))}
         <p className="note">
           Hesaba giren oturum: {result.sessions}; puanlı blok: {result.points.filter((point) => point.used).length}
+          {orderAffected > 0 ? `; sıradan etkilenmiş sayılıp eğriye girmeyen blok: ${orderAffected}` : ''}
           {result.tested ? `; test edilen aralık ${sensText(result.tested[0])}–${sensText(result.tested[1])}` : ''}
           {result.bootstrap ? `; bootstrap ${result.bootstrap.used} / ${result.bootstrap.repeats} tekrar` : ''}.
         </p>
@@ -378,12 +389,14 @@ export function SessionResult({
                   <td style={{ textAlign: 'left' }}>
                     {row.status !== 'completed' ? 'yarım' : row.reasons.length === 0 ? 'geçerli' : row.reasons.map((reason) => REASON_SHORT[reason]).join(', ')}
                     {row.scorable ? '' : ' · puanlanmadı'}
+                    {row.orderAffected ? <span data-order-affected>{` · ${ORDER_AFFECTED_TEXT}`}</span> : null}
                   </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+        {rows.some((row) => row.orderAffected) ? <p className="note">{ORDER_AFFECTED_NOTE}</p> : null}
         <p className="note">
           Bileşik: her alt puan oturumdaki blokların ortalamasına bölünür, {weights.flick} / {weights.tracking} / {weights.turn} ağırlıklarıyla
           toplanır (1.000 = oturum ortalaması). Takip hatası, hedef yön değiştirdikten {TASKS.TRACK_SETTLE_MS} ms sonrasındaki kararlı izlemedir. Dönüş süresi hedefin
@@ -658,6 +671,7 @@ export function SessionScreen({ profile, env, runner, blocks, sessions, testMode
           result={result}
           hardware={hardware}
           weights={weights}
+          orderAffected={loaded ? orderAffectedBlocks(loaded.sessions, loaded.blocks).length : 0}
           report={loaded ? () => buildSessionReport(loaded.sessions, loaded.blocks, result, hardware, diagnostics, isoNow(), weights) : null}
         />
       ) : null}

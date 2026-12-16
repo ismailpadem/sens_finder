@@ -85,6 +85,26 @@ export function openingPair(s0: number, target: number | null, hardware: Hardwar
   return after === 'down' ? [high, low] : [low, high];
 }
 
+/** A block as played: its position in the session, from 0, and its sensitivity. */
+export interface PlayedBlock {
+  order: number;
+  sensitivity: number;
+}
+
+/**
+ * The positions of the blocks of a session that the order of play is taken to have spoiled
+ * (SEARCH.ORDER_AFFECTED, decision of 16 December 2026): the third block when it is above S0 and
+ * the second below it. Looks at every block played, scored or not, and never at a score. Since
+ * S0 is played between the neighbours (SEARCH.NEIGHBOUR_ORDERS) the third block is S0, and only a
+ * session played before that can have such a block.
+ */
+export function orderAffected(s0: number, played: readonly PlayedBlock[]): number[] {
+  const { after, block } = SEARCH.ORDER_AFFECTED;
+  const before = played.find((entry) => entry.order === after);
+  const affected = played.find((entry) => entry.order === block);
+  return before && affected && before.sensitivity < s0 && affected.sensitivity > s0 ? [block] : [];
+}
+
 /**
  * Blocks 1 to 4: S0, a neighbour, S0, the other neighbour (SEARCH.NEIGHBOUR_ORDERS, decision of
  * 16 December 2026). Until then the neighbours came right after S0 and after each other, and in

@@ -7,7 +7,7 @@ import { estimate, type Estimate } from '../search/estimate';
 import { exactSession, exactUnits, performanceAt } from '../search/testData';
 import { parseSessionExport } from '../storage/sessionExport';
 import type { SessionRecord } from '../storage/sessions';
-import { AnswerCard, BlockTableCard, equivalentRows, GraphCard, graphModel, parseWeights, proBand, SubScoreCard, subGraphModel, WeightsCard } from './ResultScreen';
+import { AnswerCard, BlockTableCard, equivalentRows, GraphCard, graphModel, OrderAffectedBanner, parseWeights, proBand, SubScoreCard, subGraphModel, WeightsCard } from './ResultScreen';
 
 const HARDWARE = { dpi: 1600, mYaw: 0.022, mousepadWidthCm: 45 };
 /** The values of the first real session: S0 0.45 at 1600 DPI, the lowest held at 100 cm/360. */
@@ -294,6 +294,11 @@ describe('the weights of the composite', () => {
   });
 });
 
+/**
+ * The first real session as the screen shows it since 16 December 2026: its third block (0.608,
+ * played right after 0.333) is left out by the order rule. What it said with every block, on
+ * 9 December, is pinned in src/session/realSession.test.ts.
+ */
 describe('the first real session on the result screen', () => {
   const exported = parseSessionExport(sessionText);
   const sessions = [exported.session];
@@ -309,66 +314,70 @@ describe('the first real session on the result screen', () => {
     const text = plain(html);
     expect(text).toContain('Mevcut sens’in en iyi aralıkta, değiştirmene gerek yok.');
     expect(text).toContain('Mevcut sens 0.45 720 57.7 1.8 0.9 0.45');
-    // The peak at 0.3555: eDPI 569, 73.1 cm/360; the same turn at 400 DPI needs 1.422.
-    expect(text).toContain('Eğrinin tepesi 0.355 569 73.1 1.422 0.711 0.355');
-    expect(text).toContain('En iyi aralığın alt ucu 0.26 416 99.9 1.04 0.52 0.26');
-    expect(text).toContain('En iyi aralığın üst ucu 0.513 821 50.6 2.054 1.027 0.513');
-    expect(text).toContain('Hesaba giren oturum: 1; puanlı blok: 6; test edilen aralık 0.26–0.608; bootstrap 1000 / 1000 tekrar.');
-    expect(text).toContain('Aralıklar eğrinin artıklarına göre genişletildi (λ = 1.09)');
+    // The peak at 0.345: eDPI 552, 75.3 cm/360; the same turn at 400 DPI needs 1.38.
+    expect(text).toContain('Eğrinin tepesi 0.345 552 75.3 1.38 0.69 0.345');
+    expect(text).toContain('En iyi aralığın alt ucu 0.283 453 91.7 1.133 0.567 0.283');
+    expect(text).toContain('En iyi aralığın üst ucu 0.42 672 61.9 1.68 0.84 0.42');
+    expect(text).toContain('kazancı +%5.7 (%80 aralık −%2.7 … +%15.2)');
+    // Without the block at 0.608 nothing above S0 is left: the interval of the peak reaches both ends.
+    expect(text).toContain('Hesaba giren oturum: 1; puanlı blok: 5; test edilen aralık 0.26–0.45; bootstrap 1000 / 1000 tekrar.');
+    expect(text).toContain('Tepenin %80 aralığı test edilen en yüksek değere (0.45) dayanıyor');
+    expect(text).toContain('Aralıklar eğrinin artıklarına göre genişletildi (λ = 1.13)');
     // How much the answer rests on a single block: each one taken out in turn, the curve fitted again with the trend
-    // terms of the full fit. The trend of one session alone with two blocks at S0 is straight: the same as with the rule.
+    // terms of the full fit. Five blocks of one session: taking out the first at S0 moves the answer furthest.
     expect(text).toContain(
-      'Tek blok çıkarılınca (her blok sırayla çıkarılıp eğri yeniden uydurulur, oturumların eğilim terimleri tam uydurmadaki gibi kalır; 6 kez): tepe ya da en iyi uç 0.26–0.409 (tepe bulunan uydurma: 4 / 6), kazanç +%0.5 … +%5.7. ' +
-        'En çok etkileyen blok: oturum 1, blok 3 (sens 0.608); o çıkınca tepe 0.345, kazanç +%5.7.',
+      'Tek blok çıkarılınca (her blok sırayla çıkarılıp eğri yeniden uydurulur, oturumların eğilim terimleri tam uydurmadaki gibi kalır; 5 kez): tepe 0.281–0.404, kazanç +%0.7 … +%44.8. ' +
+        'En çok etkileyen blok: oturum 1, blok 1 (sens 0.45); o çıkınca tepe 0.334, kazanç +%44.8.',
     );
   });
 
-  it('draws its six blocks, the curve with its band, the interval of the peak and the band of the professionals', () => {
+  it('draws its five fitted blocks, the curve with its band, the interval of the peak and the band of the professionals', () => {
     const r = result();
     const html = renderToStaticMarkup(<GraphCard result={r} sessions={sessions} hardware={HARDWARE} />);
-    expect(count(html, 'data-chart-point')).toBe(6);
+    expect(count(html, 'data-chart-point')).toBe(5);
     expect(count(html, 'data-chart-line')).toBe(1);
     expect(count(html, 'data-chart-band')).toBe(1);
     expect(count(html, 'data-chart-interval')).toBe(1);
     expect(count(html, 'data-chart-span')).toBe(1);
-    expect(plain(html)).toContain('Bant, bootstrap’teki eğrilerin (eğrinin artıklarına göre genişletilmiş, λ = 1.09) her sens’teki %80 aralığıdır');
+    expect(plain(html)).toContain('Bant, bootstrap’teki eğrilerin (eğrinin artıklarına göre genişletilmiş, λ = 1.13) her sens’teki %80 aralığıdır');
     // With λ = 1 nothing was widened, and the caption says so.
     const unwidened = renderToStaticMarkup(<GraphCard result={{ ...r, bootstrap: { ...r.bootstrap!, inflation: 1 } }} sessions={sessions} hardware={HARDWARE} />);
     expect(plain(unwidened)).toContain('Bant, bootstrap’teki eğrilerin (eğrinin artıklarına göre denetlenmiş, genişletme gerekmemiş, λ = 1.00) her sens’teki %80 aralığıdır');
     expect(html).toContain('>mevcut 0.45<');
-    expect(html).toContain('>tepe 0.355<');
+    expect(html).toContain('>tepe 0.345<');
     // The curve is 1 at the current sensitivity, and the gain is what it reaches at its peak.
     const curve = r.curve!;
     expect(curve.sens[0]).toBeCloseTo(0.26, 9);
-    expect(curve.sens[curve.sens.length - 1]).toBeCloseTo(0.608, 9);
+    expect(curve.sens[curve.sens.length - 1]).toBeCloseTo(0.45, 9);
     expect(Math.max(...curve.fitted) - 1).toBeCloseTo(r.gain!.value, 3);
     // The band holds 1.00 at the peak: the gain is not to be trusted, which is what the verdict says.
     const top = curve.fitted.indexOf(Math.max(...curve.fitted));
     expect(curve.low![top]!).toBeLessThan(1);
     expect(curve.high![top]!).toBeGreaterThan(1);
-    // The points of the graph are the last column of the block table.
+    // The points of the graph are the last column of the block table; the block left out has none.
     const rows = blockRows(exported.session, records, r);
-    expect(rows.map((row) => row.relative!.toFixed(3))).toEqual(graphModel(r, sessions).points.map((point) => point.value.toFixed(3)));
+    expect(rows.map((row) => row.relative === null)).toEqual([false, false, true, false, false, false]);
+    expect(rows.filter((row) => row.relative !== null).map((row) => row.relative!.toFixed(3))).toEqual(graphModel(r, sessions).points.map((point) => point.value.toFixed(3)));
   });
 
-  it('shows where each sub-score pulls: flick down, the wide turn up, tracking to 0.39', () => {
+  it('shows where each sub-score pulls: every one to a peak below 0.45 once the block at 0.608 is left out', () => {
     const r = result();
     const subs = r.checks!.subScores;
-    expect(subs.flick).toMatchObject({ kind: 'edge-low', sens: 0.26 });
-    expect(subs.turn).toMatchObject({ kind: 'edge-high', sens: 0.608 });
+    expect(subs.flick!.kind).toBe('peak');
+    expect(subs.flick!.sens).toBeCloseTo(0.308, 3);
     expect(subs.tracking!.kind).toBe('peak');
-    expect(subs.tracking!.sens).toBeCloseTo(0.394, 2);
+    expect(subs.tracking!.sens).toBeCloseTo(0.36, 2);
+    expect(subs.turn!.kind).toBe('peak');
+    expect(subs.turn!.sens).toBeCloseTo(0.396, 3);
     const html = renderToStaticMarkup(<SubScoreCard result={r} sessions={sessions} weights={SCORING.WEIGHTS} />);
     expect(count(html, 'data-chart="compact"')).toBe(3);
-    expect(count(html, 'data-chart-point')).toBe(18);
+    expect(count(html, 'data-chart-point')).toBe(15);
     const text = plain(html);
-    expect(text).toMatch(/Flick \(kalkış → atış\) 0\.70 tepe yok; test edilen en düşük değere \(0\.26\) doğru yükseliyor [+−]%\d+\.\d \([+−]%\d+\.\d … [+−]%\d+\.\d\)/);
-    expect(text).toMatch(/Takip 0\.20 tepe 0\.39\d? [+−]%\d+\.\d /);
-    expect(text).toMatch(/Geniş dönüş 0\.10 tepe yok; test edilen en yüksek değere \(0\.608\) doğru yükseliyor /);
-    // The intervals are widened by the residuals: the composite's by λ = 1.09, tracking's by its own 1.21; flick and turn need none.
-    expect(text).toMatch(/Bileşik 1\.00 tepe 0\.355 \+%1\.3 \(−%1\.0 … \+%3\.8\) 1\.09/);
-    expect(text).toMatch(/Takip 0\.20 tepe 0\.39\d? \+%1\.1 \(−%0\.8 … \+%3\.5\) 1\.21/);
-    expect(text).toMatch(/Geniş dönüş 0\.10 tepe yok; test edilen en yüksek değere \(0\.608\) doğru yükseliyor \+%6\.7 \(−%5\.1 … \+%23\.0\) 1\.00/);
+    // The intervals are widened by the residuals: the composite's by λ = 1.13, tracking's by its own 1.23; flick and turn need none.
+    expect(text).toContain('Flick (kalkış → atış) 0.70 tepe 0.308 +%6.6 (−%3.5 … +%16.9) 1.00');
+    expect(text).toContain('Takip 0.20 tepe 0.36 +%8.4 (−%4.9 … +%26.7) 1.23');
+    expect(text).toContain('Geniş dönüş 0.10 tepe 0.396 +%2.6 (−%4.3 … +%14.4) 1.00');
+    expect(text).toContain('Bileşik 1.00 tepe 0.345 +%5.7 (−%2.7 … +%15.2) 1.13');
     expect(text).toContain('Her aralık, o alt puanın kendi eğrisinin artıklarına göre genişletildi');
     console.log(
       'sub-score gains',
@@ -376,24 +385,34 @@ describe('the first real session on the result screen', () => {
     );
   });
 
-  it('lists every block with what the graph draws for it', () => {
+  it('lists every block with what the graph draws for it, and marks the one the order rule left out', () => {
     const r = result();
     const rows = blockRows(exported.session, records, r).map((row) => ({ ...row, number: 1, day: '09.12.2026', excluded: false }));
     const html = renderToStaticMarkup(<BlockTableCard sessions={1} rows={rows} diagnostics={new Map()} />);
     expect(html).toContain('data-block-table');
     expect(count(html, 'data-block-row')).toBe(6);
     const text = plain(html);
-    // Composite of the blocks in the order they were played.
+    // Composite of the blocks in the order they were played, within the five that enter the session's mean.
     for (const [order, sens, composite] of [
-      [1, '0.45', '0.936'],
-      [2, '0.333', '0.969'],
-      [3, '0.608', '0.953'],
-      [4, '0.388', '1.093'],
-      [5, '0.26', '1.026'],
-      [6, '0.45', '1.024'],
+      [1, '0.45', '0.927'],
+      [2, '0.333', '0.960'],
+      [4, '0.388', '1.083'],
+      [5, '0.26', '1.015'],
+      [6, '0.45', '1.014'],
     ] as const) {
       expect(text).toMatch(new RegExp(`1 · 09\\.12\\.2026 ${order} ${sens.replace('.', '\\.')} \\d+\\.\\d ${composite.replace('.', '\\.')} \\d\\.\\d{3} `));
     }
+    // The block at 0.608 keeps its own scores (6.13 bit/s, 3.7% below the mean of the two at S0) but has no composite.
+    expect(text).toContain('1 · 09.12.2026 3 0.608 42.7 — — 6.13 %94');
+    expect(count(html, 'data-order-affected')).toBe(1);
+    expect(text).toContain('geçerli · sıradan etkilenmiş: S0’ın altındaki 2. bloktan hemen sonra S0’ın üstünde oynandı, eğriye girmedi');
+    expect(text).toContain('Sıradan etkilenmiş: 3. blok S0’ın üstünde ve 2. blok S0’ın altındaysa 3. blok eğriye ve oturum ortalamasına girmez; ham verisi durur.');
+    // Above the table the result screen names it.
+    const banner = plain(renderToStaticMarkup(<OrderAffectedBanner rows={rows} />));
+    expect(banner).toContain('Sıradan etkilenmiş sayılan 1 blok eğriye ve oturum ortalamasına girmedi: oturum 1 blok 3 (0.608).');
+    // Not for a session left out of the calculation, and not when there is none.
+    expect(renderToStaticMarkup(<OrderAffectedBanner rows={rows.map((row) => ({ ...row, excluded: true }))} />)).toBe('');
+    expect(renderToStaticMarkup(<OrderAffectedBanner rows={rows.map((row) => ({ ...row, orderAffected: false }))} />)).toBe('');
     const muted = renderToStaticMarkup(<BlockTableCard sessions={1} rows={rows.map((row) => ({ ...row, excluded: true }))} diagnostics={new Map()} />);
     expect(count(muted, 'class="row-muted"')).toBe(6);
     expect(plain(muted)).toContain('hesap dışı · ');

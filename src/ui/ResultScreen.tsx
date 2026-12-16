@@ -16,7 +16,7 @@ import type { SessionRecord, SessionStore } from '../storage/sessions';
 import { CurveChart, CurveLegend, sharedDomain, type ChartMarker, type ChartPoint, type ChartSpan } from './Chart';
 import { inflationValue, localDate, ms, pct, sensText, signedPct, trendText } from './format';
 import { Card, Command, CopyButton, Field, num, parseNumber } from './parts';
-import { REASON_SHORT, SUB_LABEL, targetText, verdictText } from './SessionScreen';
+import { ORDER_AFFECTED_NOTE, ORDER_AFFECTED_TEXT, REASON_SHORT, SUB_LABEL, targetText, verdictText } from './SessionScreen';
 import { useDiagnostics, useSessionData } from './useSessionData';
 
 export interface ResultScreenProps {
@@ -340,6 +340,19 @@ interface TableRow extends BlockRow {
   excluded: boolean;
 }
 
+/** The blocks of the sessions in the calculation that the order rule left out (SEARCH.ORDER_AFFECTED), named one by one. */
+export function OrderAffectedBanner({ rows }: { rows: readonly TableRow[] }): ReactNode {
+  const affected = rows.filter((row) => row.orderAffected && !row.excluded);
+  if (affected.length === 0) return null;
+  return (
+    <p className="banner banner-warn" data-result-order-affected={affected.length}>
+      Sıradan etkilenmiş sayılan {affected.length} blok eğriye ve oturum ortalamasına girmedi:{' '}
+      {affected.map((row) => `oturum ${row.number} blok ${row.order + 1} (${sensText(row.sensitivity)})`).join(', ')}. Bu bloklar S0’ın üstünde, S0’ın altındaki 2. bloktan
+      hemen sonra oynandı. Kural puana değil düzene bakar; ham verileri duruyor ve blok tablosunda işaretli.
+    </p>
+  );
+}
+
 /** Every block of every session (spec section 14). */
 export function BlockTableCard({
   sessions,
@@ -396,6 +409,7 @@ export function BlockTableCard({
                     {row.excluded ? 'hesap dışı · ' : ''}
                     {row.status !== 'completed' ? 'yarım' : row.reasons.length === 0 ? 'geçerli' : row.reasons.map((reason) => REASON_SHORT[reason]).join(', ')}
                     {row.scorable ? '' : ' · puanlanmadı'}
+                    {row.orderAffected ? <span data-order-affected>{` · ${ORDER_AFFECTED_TEXT}`}</span> : null}
                   </td>
                 </tr>
               );
@@ -403,6 +417,7 @@ export function BlockTableCard({
           </tbody>
         </table>
       </div>
+      {rows.some((row) => row.orderAffected) ? <p className="note">{ORDER_AFFECTED_NOTE}</p> : null}
       <p className="note">
         {sessions} oturumun blokları, oynandıkları sırayla. Bileşik: 1.000 = o oturumun ortalaması. “Mevcut sens’e göre”, grafikteki noktadır: bloğun bileşik puanı, oturumunun
         düzeyi ve eğilimi çıkarıldıktan sonra, eğrinin mevcut sens’teki değerine oranlanır. Takip hatası, hedef yön değiştirdikten {TASKS.TRACK_SETTLE_MS} ms sonrasındaki
@@ -543,6 +558,7 @@ export function ResultScreen({ profile, blocks, sessions, testMode, onWeights, o
               {excluded} oturum hesaptan çıkarılmış durumda (Geçmiş ekranı); sonuç kalan oturumlardan hesaplandı.
             </p>
           ) : null}
+          <OrderAffectedBanner rows={rows} />
           <GraphCard result={result} sessions={data.sessions} hardware={hardware} />
           <SubScoreCard result={result} sessions={data.sessions} weights={weights} />
           <BlockTableCard sessions={data.sessions.length} rows={rows} diagnostics={diagnostics} />

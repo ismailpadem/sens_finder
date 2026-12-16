@@ -9,7 +9,7 @@ import { compositeScores, scoreUnits } from '../scoring/scores';
 import type { BlockUnits } from '../scoring/units';
 import { Rng } from '../tasks/rng';
 import { estimate, planningTarget, type Estimate, type EstimateOptions, type SessionInput } from './estimate';
-import { chooseClosing, openingOrder, openingPair, planClosing, planOpening, type Hardware, type OpeningOrder } from './protocol';
+import { chooseClosing, openingOrder, openingPair, orderAffected, planClosing, planOpening, type Hardware, type OpeningOrder } from './protocol';
 
 export interface PlayerModel {
   /** The sensitivity at which the player performs best. */
@@ -168,6 +168,12 @@ export function simulateSession(
   return { id: `sim-${index}`, day: `day-${index}`, s0, plannedBlocks: LAYOUT_BLOCKS[layout], blocks };
 }
 
+/** A simulated session holds every block played; this is what the estimate gets of it, as in the app (SEARCH.ORDER_AFFECTED). */
+export function withoutOrderAffected(session: SessionInput): SessionInput {
+  const affected = orderAffected(session.s0, session.blocks);
+  return affected.length === 0 ? session : { ...session, blocks: session.blocks.filter((block) => !affected.includes(block.order)) };
+}
+
 export interface ProtocolRun {
   sessions: SessionInput[];
   /** The answer after each session. */
@@ -206,7 +212,7 @@ export function runProtocol(model: PlayerModel, s0: number, hardware: Hardware, 
   const estimates: Estimate[] = [];
   const layoutOf = (index: number): SessionLayout | undefined => (typeof options.layout === 'function' ? options.layout(index) : options.layout);
   for (let index = 0; index < count; index++) {
-    const known = options.dropFirst && index >= 2 ? sessions.slice(1) : sessions;
+    const known = (options.dropFirst && index >= 2 ? sessions.slice(1) : sessions).map(withoutOrderAffected);
     const followed = index === 0 || options.fixedPlan ? null : (planningTarget(known, options.estimate)?.sens ?? null);
     const target = followed !== null && options.mirrorPlan ? (s0 * s0) / followed : followed;
     // The opening pair is played in the reverse order of the session before, as in the app.
@@ -215,7 +221,7 @@ export function runProtocol(model: PlayerModel, s0: number, hardware: Hardware, 
     const neighbourAt = (session: SessionInput, order: number): number => session.blocks.find((block) => block.order === order)!.sensitivity;
     const after = before && where ? openingOrder(neighbourAt(before, where[0]), neighbourAt(before, where[1])) : null;
     sessions.push(simulateSession(model, s0, target, hardware, index, rng, layoutOf(index), options.planningTrend, after));
-    const counted = options.dropFirst && index >= 1 ? sessions.slice(1) : sessions;
+    const counted = (options.dropFirst && index >= 1 ? sessions.slice(1) : sessions).map(withoutOrderAffected);
     estimates.push(estimate(counted, { ...options.estimate, seed: (seed ^ (0x9e3779b9 * (index + 1))) >>> 0 }));
   }
   return { sessions, estimates };

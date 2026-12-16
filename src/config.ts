@@ -360,6 +360,18 @@ export const SEARCH = {
    * 'own', and it lost nothing elsewhere (FAZ5_RAPOR.md).
    */
   TREND_RULE: 'pooled',
+  /**
+   * A block whose score the order of play is taken to have spoiled (decision of 16 December 2026):
+   * the one at position `block` when it is above S0 and the one at position `after` (positions from
+   * 0) is below it, that is the higher neighbour of the opening played right after the lower one.
+   * In the first three real sessions it came there every time and scored 3.7%, 17.2% and 19.3%
+   * less in flick than the blocks at S0 of its session; in the fourth, played right after S0, 2.6%
+   * more, and the lower neighbour never lost more than 1.6%. The rule looks at the design only,
+   * never at the score. Such a block enters neither the curve nor its session's mean; its raw data stay.
+   * Since the layout of the same day (NEIGHBOUR_ORDERS) the third block is S0, so the rule only
+   * concerns sessions played before it.
+   */
+  ORDER_AFFECTED: { after: 1, block: 2 },
   /** Candidates around the starting point, and the steps of the two blocks chosen during the session. */
   STEP: 1.35,
   FINE_STEP: 1.16,

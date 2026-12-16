@@ -305,4 +305,29 @@ describe('the session card', () => {
     const bare = relativeRows(blockRows(s.session, s.blocks, null));
     expect(bare.every((row) => row.flick === null && row.composite === null)).toBe(true);
   });
+
+  it('marks a block of the layout until 16 December left out by the order rule, says why, and counts it in the answer', () => {
+    // The same blocks, played as until 16 December 2026: the lower neighbour second, the higher one right after it.
+    const s = session();
+    const blocks = s.blocks.map((block) => (block.sessionOrder === 1 ? { ...block, sensitivity: 0.926 } : block.sessionOrder === 2 ? { ...block, sensitivity: 1.688 } : block));
+    const result = estimate(sessionInputs([s.session], blocks), FAST);
+    const rows = blockRows(s.session, blocks, result);
+    const html = renderToStaticMarkup(<SessionResult session={s.session} rows={rows} diagnostics={new Map()} onOpenBlock={null} onExport={null} exportNote={null} />);
+    expect(html.split('data-order-affected').length - 1).toBe(1);
+    const text = plain(html);
+    expect(text).toMatch(/3 1\.688 \d+\.\d — \d+\.\d{2} .* geçerli · sıradan etkilenmiş: S0’ın altındaki 2\. bloktan hemen sonra S0’ın üstünde oynandı, eğriye girmedi/);
+    expect(text).toContain('Kural puana değil düzene bakar (16 Aralık 2026 kararı).');
+    // Beside the session mean it has its own sub-scores, against the mean of the six others, but no composite.
+    const relative = relativeRows(rows);
+    const out = relative.filter((row) => row.composite === null);
+    expect(out.map((row) => row.order)).toEqual([2]);
+    expect(out[0]!.flick).not.toBeNull();
+    const kept = relative.filter((row) => row.composite !== null);
+    expect(kept).toHaveLength(6);
+    expect(kept.reduce((sum, row) => sum + row.flick!, 0) / kept.length).toBeCloseTo(1, 9);
+    const card = plain(renderToStaticMarkup(<EstimateCard result={result} hardware={{ ...TEST_HARDWARE, mousepadWidthCm: 45 }} report={null} orderAffected={1} />));
+    expect(card).toContain('puanlı blok: 6; sıradan etkilenmiş sayılıp eğriye girmeyen blok: 1;');
+    // The session as it was played, S0 between the neighbours, has nothing to mark.
+    expect(renderToStaticMarkup(<SessionResult session={s.session} rows={blockRows(s.session, s.blocks, answer())} diagnostics={new Map()} onOpenBlock={null} onExport={null} exportNote={null} />)).not.toContain('data-order-affected');
+  });
 });
