@@ -12,6 +12,88 @@ Tarih: 10 Aralık 2026.
 
 Faz 6 bu yüzden iki kararına bağlı olarak açık: kırmızı test ve AWP görevi. (Kararların geldi; Faz 6 kapandı. Aşağıda, "Kararlardan sonra".)
 
+## Dördüncü oturumdan sonra (16 Aralık 2026)
+
+### Sonuç
+
+- Dördüncü oturumun sayıları bağımsız denetimle aynı. Farklar yalnızca bootstrap tohumundan ve tekrar sayısından geliyor (aşağıda, 1).
+- **Ara düzen uygulandı:** S0, komşu, S0, komşu, iki kapanış değeri, S0. Kapanış değerleri dört bloktan sonra seçilir; S0, 1. ve 3. bloğunun geometrik ortalamasıyla sayılır. Komşuların sırası önceki oturumun tersi olarak kaldı. Kaymayı gideriyor ve ölçütü tutuyor (aşağıda, 3). Sabit "önce yukarı" sırası uygulanmadı.
+- **Sıra kuralı uygulandı:** 3. blok S0'ın üstünde ve 2. blok S0'ın altındaysa 3. blok sıradan etkilenmiş sayılır; eğriye ve oturum ortalamasına girmez, ham veri durur, blok tablosunda ve sonuç ekranında nedeniyle işaretlenir. Bu profilde 1., 2. ve 3. oturumun 3. blokları.
+- Kural ile şimdiki dönüşümlü bitişik düzen birlikte ölçütü tutmuyordu (1 oturumda %79.2): aşağı komşuyla açan her oturum yukarı komşusunu kaybediyordu. Bu yüzden önce ara düzen, sonra kural commit edildi; her commit'te testler yeşil.
+- Kararlar: 0.45'te kalınıyor; ağırlıklar 0.7 / 0.2 / 0.1.
+- Üçüncü oturumun ham dosyası çalışma kopyasında silinmiş görünüyordu; git'teki sürümünden geri yüklendi (içerik değişmedi).
+
+### 1. Sayılarım, denetimin sayılarıyla yan yana
+
+Bloklar, fırlatışlar (374 deneme ısınmalarla birlikte, en büyük fark 0 ms), erken başlangıçlar, artıklar, sıra tablosu ve oturum çıkarılmış hâller denetimle aynı. Farklar:
+
+| | Denetim | Uygulama (1000 tekrar) | 20 000 tekrar |
+|---|---|---|---|
+| Dört oturum, kazanç aralığı | +0.39 … +4.29 | +0.26 … +4.13 | +0.38 … +4.32 |
+| Dört oturum, λ | 1.14 | 1.126 | 1.136 |
+| Oturum 4 tek başına | ≈−4.8 … +14.3, λ 1.34 | −5.74 … +14.61, λ 1.349 | |
+| Oturum 1 çıkarılınca | +5.1 (+0.1 … +9.2), öneri | +5.11 (−0.08 … +9.09), değiştirme | +5.11 (+0.08 … +9.13), öneri 0.35 |
+| İki 0.48 bloğu çıkarılınca, tepe aralığı | 0.342–0.431 | 0.342–0.434 | |
+| Üç yukarı komşu çıkarılınca, kazanç | +0.4 (−2.3 … +2.9) | +0.41 (−2.41 … +2.82) | +0.41 (−2.23 … +2.85) |
+
+Uygulamanın üst ucu (+4.13), denetimin 12 tohumluk ortalamasının (+4.30±0.07) yaklaşık 2.4 standart sapma altında; 20 000 tekrarla fark kayboluyor. "Oturum 1 çıkarılınca" kararı sınırda: alt uç sıfırın bir iki onda bir puan yakınında, tekrar sayısına göre değişiyor. Ana cevabı etkilemiyor. Blok çıkarılınca oturum ortalaması kalan bloklardan yeniden hesaplanıyor; denetim de böyle yapmış (sayılar tutuyor).
+
+### 2. Uygulamadan önce bildirdiğim sakıncalar
+
+1. Sabit "önce yukarı" sırası yukarı komşuyu hep 2., aşağı komşuyu hep 3. bloğa koyar; eğilim modelden saparsa hata hep aynı yöne gider. Ölçüldü: 3. bölüm.
+2. Sabit sırada aşağı komşu hep 1.8 kat aşağı sıçramadan sonra gelir; bunun etkisi tek gözleme (−%0.9) dayanır.
+3. Mekanizma belli değil; kural yalnızca görüleni kapsar. Kapanıştaki küçük yukarı adımlar kapsanmaz.
+4. Kanıt az ve kural veriyi gördükten sonra kondu. Birinci oturumun 0.608 bloğu (−%3.7, gürültü içinde) çıkınca S0'ın üstünde 0.475'ten yukarısı için veri kalmaz; üç oturumla tepe bulunamaz.
+
+Karar: 1. maddeye karşı ara düzen ölçülsün; 3. ve 4. madde README'ye ve prompt'a sınırlama olarak yazılsın; bir sonraki planın genişlemesi (T 0.396, komşu 0.534) kabul.
+
+### 3. Ara düzen, simülasyonda
+
+Beş seçenek aynı tohumlarla, sıra kuralı hepsinde uygulanmış. "Ara" düzende komşular 2. ve 4. blokta. Kayma: ln(T / optimum) ortalaması, 500 koşu, tepesi S0'ın ±%25 yakınında oyuncu, standart hata ±0.4–0.5.
+
+| | Dönüşümlü bitişik (şimdiki) | Önce yukarı | Ara, dönüşümlü | Ara, kura | Ara, yukarı hep 4. blokta |
+|---|---|---|---|---|---|
+| Kayma, doğrusal öğrenme, 2 / 3 oturum | +0.2 / +0.1 | +0.2 / +0.0 | +0.7 / +0.2 | +0.0 / −0.4 | +0.1 / +0.0 |
+| Kayma, doyan öğrenme, 2 / 3 oturum | −0.1 / −0.3 | **+1.5 / +1.0** | +0.4 / +0.1 | −0.2 / −0.5 | **−2.1 / −2.6** |
+| Düz oyuncu, ölçüt (1000 koşu), 1 / 2 / 3 | **79.2** / 83.0 / 82.2 | 84.0 / 83.7 / 82.8 | 83.7 / 83.4 / 82.5 | 83.7 / 83.9 / 82.8 | 83.7 / 83.9 / 82.9 |
+| Bekçi (200 koşu) | 155 / 160 / 161 | 161 / 163 / 162 | 174 / 171 / 166 | 174 / 164 / 162 | 174 / 165 / 170 |
+| Cevabın saçılması, 1 / 2 / 3 oturum | ±14.4 / 10.0 / 7.9 | ±12.4 / 8.9 / 7.7 | ±11.9 / 8.9 / 7.7 | ±11.9 / 9.4 / 8.2 | ±11.7 / 9.6 / 7.9 |
+| Tepe aralığı tepeyi tutuyor, 1 / 2 / 3 | %69 / 80 / 78 | %73 / 76 / 76 | %75 / 78 / 80 | %75 / 77 / 76 | %76 / 80 / 80 |
+| Gerçek farkı kaçırma (tepe S0'ın 1.35 kat uzağında, +%4.1), 1 / 2 / 3 | %52 / 42 / 33 | %50 / 39 / 27 | %58 / 40 / 31 | %58 / 41 / 32 | %58 / 40 / 34 |
+| Kuralın attığı blok | 1500 oturumda 728 | 0 | 0 | 0 | 0 |
+| Eğri eğilim kurulabildi | 1500 / 1500 | 1500 / 1500 | 1500 / 1500 | 1500 / 1500 | 1500 / 1500 |
+
+Kaçırma payı 200 koşudan (her yön); iki yön arasında ±%3.5 şans payı var. Ara düzenin bir oturumdaki daha yüksek kaçırma payı (%58 karşı %50–52) üç oturumda kapanıyor.
+
+**Ara düzende yeni bir geçiş:** 4. blok aşağı komşuysa 5. blok S0'ın üstündeki bir kapanış değeri olabilir: alışılmamış düşükten alışılmamış yükseğe geçiş orada yeniden oluşur. Ara, dönüşümlü düzende 1500 oturumun 334'ünde (%22). Kapanış çiftinin kendi içinde aynı geçiş her düzende %15–17 (bitişik düzende de vardı). "Yukarı hep 4. blokta" seçeneği bu geçişi yok eder, ama doyan öğrenmede cevabı −%2.1 … −%2.6 aşağı kaydırıyor; uygulanmadı. Bu profilde T S0'ın altında olduğu için kapanış değerleri çoğunlukla S0'ın altında kalır.
+
+Uygulanan: ara, dönüşümlü (komşuların sırasını oturumlar arasında garanti dengeler; kurayla arasındaki fark şans içinde). Uygulamanın koduyla ölçüt: %83.7 / %83.4 / %82.5, bekçi 174 / 171 / 166; karalama çalışmasıyla aynı.
+
+### 4. Eski ve yeni kuralla uygulamanın cevabı
+
+| Oturum | Tüm bloklar (eski) | Sıradan etkilenmiş bloklar çıkarılmış (yeni) |
+|---|---|---|
+| 1 | değiştirme · tepe 0.355 · +%1.26 (−%1.05 … +%3.84) | değiştirme · tepe 0.345 · +%5.70 (−%2.73 … +%15.18), 1 serbestlik derecesi |
+| 1–2 | değiştirme · tepe 0.357 · +%2.22 (+%0.09 … +%4.08) | değiştirme · tepe 0.372 · +%1.51 (−%4.34 … +%6.30) |
+| 1–3 | değiştirme · tepe 0.352 · +%2.43 (+%0.23 … +%4.37) | değiştirme · tepe yok, en iyi uç 0.450, kazanç 0 |
+| 1–4 | değiştirme · tepe 0.355 · +%2.41 (+%0.26 … +%4.13) | değiştirme · tepe 0.396 · +%0.41 (−%2.41 … +%2.82) |
+
+Yeni kuraldaki satırlar mevcut verinin yeni kuralla okunmasıdır; kural baştan uygulansaydı 2–4. oturumlar farklı planlanırdı. Beşinci oturum: 0.45, 0.293, 0.45, 0.534, iki kapanış, 0.45 (tüm bloklarla 0.45, 0.263, 0.45, 0.48 olurdu).
+
+### Ne test edildi
+
+- Birim testleri: 650 test; 638 geçti, 12'si çalışma kiplerinde. Bekçi yeşil.
+- Ölçüt (`npm run simulate:criterion`): %83.7 / %83.4 / %82.5.
+- 1–3. oturumların sabit testleri tüm bloklarla, verildikleri hâlde kaldı (`sessionInputs(..., false)`); dördüncü oturumun testi tüm bloklarla ve kuralla 1–4 oturumdan sonraki cevapları ve beşinci oturumun planını sabitliyor.
+- Sonuç ekranının ilk gerçek oturum testleri kurala göre güncellendi (5 nokta, tepe 0.345, işaretli 0.608 satırı, uyarı).
+- Uçtan uca test: 131 / 131 (başsız Chrome, benzetilmiş fare kilidi; `cs2.exe` süreç listesinde yoktu). Oynanan oturum yeni düzende: 1.1, 1.485, 1.1, 0.815, 1.276, 1.732, 1.1; yarıda bırakılan oturum dört planlı blokla (1.1, 1.283, 1.1, 1.732).
+
+### Prompt'taki değişiklikler
+
+- Bölüm 13: blok tablosu (S0 1., 3. ve 7. blokta), kapanış seçimi (dört bloktan sonra, S0 iki bloğunun geometrik ortalamasıyla), "Sıra" (ara düzen, gerekçe, seçilmeyen yol, ölçüt), "Sıradan etkilenmiş blok" ve sınırları, eski düzenlerin tanımı.
+- Bölüm 14: sıradan etkilenmiş bloğun işaretlenmesi.
+- Bölüm 15: ölçüt maddesi ve dördüncü oturum maddesi.
+
 ## Üçüncü oturumdan sonra (11 Aralık 2026)
 
 ### Sonuç
