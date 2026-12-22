@@ -1,6 +1,6 @@
 # sens_finder: CS2 Sens Bulucu
 
-Proje bitti. Dört gerçek oturumdan sonra sonuç 0.45'te kalmak (16 Aralık 2026). Ayrıntı `FAZ6_RAPOR.md`, kullanım `README.md`.
+Proje bitti. Beş gerçek oturumdan sonra sonuç 0.45'te kalmak (17 Aralık 2026). Ayrıntı `FAZ6_RAPOR.md`, kullanım `README.md`.
 
 ## Kurallar
 

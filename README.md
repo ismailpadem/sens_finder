@@ -105,6 +105,18 @@ Bütün oturumlar ve birleşik tahminin oturumdan oturuma değişimi.
 
 Öneriyi oyunda denemek için bir plan ve kayıt formu. Mevcut (A) ve denenecek (B) sens ile A-B-B-A sırasıyla 10'ar dakikalık deathmatch oynarsın; öldürme, ölüm ve HS% değerlerini elle girersin, uygulama iki sens'i yan yana gösterir. Uygulama oyundan hiçbir şey okumaz. Dört maçta aralık geniştir: bu form bir sens'i kanıtlamaz, kötü bir sürprizi yakalar.
 
+## Beş oturumun sonucu (17 Aralık 2026)
+
+Beş gerçek oturum birlikte: 9, 10, 11, 16 ve 17 Aralık; S0 0.45, 1600 DPI. Beşinci oturum, komşuların arasında S0 oynanan yeni düzendeki ilk oturum: 0.45, 0.293, 0.45, 0.534, 0.34, 0.396, 0.45. Yedi blok da puanlandı.
+
+- **Cevap: değiştirme.** Sıradan etkilenmiş üç blok çıkarılınca (31 puanlı blok) eğrinin tepesi 0.369 (%80 aralık 0.345–0.424). Tepeye geçmenin tahmini kazancı +%2.1 (%80 aralık −%0.3 … +%4.5), %3 eşiğinin altında. En iyi aralık 0.290–0.469; 0.45 içinde. Güven orta.
+- **Tüm bloklarla** (34 blok) tepe 0.358, kazanç +%2.6 (+%0.9 … +%4.1); o da "değiştirme".
+- **0.45'in üstü daha iyi görünmüyor.** 0.534, oturumun S0 bloklarına göre flick'te −%16.0, bileşikte −%12.4. Tepenin aralığı artık test edilen en yüksek değere dayanmıyor (dört oturumdan sonra 0.475'e dayanıyordu).
+- **Cevap tek bir oturuma ya da ağırlıklara bağlı değil.** Hangi oturum çıkarılırsa çıkarılsın "değiştirme"; dönüş ağırlığı 0.05 (+%2.5), 0 (+%2.9) ya da 0.20 (flick 0.60, +%1.4) olsa da öyle. En çok etkileyen blok 0.534: o çıkınca tepe 0.427'ye kayıyor.
+- Beşinci oturum tek başına 0.38'i önerirdi (+%3.2, %80 aralık +%0.1 … +%6.0). Tek oturum bir ön tahmindir (aşağıda, "Sınırlamalar").
+- **Altıncı oturum** oynanırsa 0.369 çevresinde planlanır: 0.45, 0.498, 0.45, 0.273, iki seçilen değer, 0.45.
+- Ham veriler `faz4/` klasöründe; sonuç `src/session/fifthSession.test.ts` içinde sabit.
+
 ## Dört oturumun sonucu (16 Aralık 2026)
 
 Dört gerçek oturum birlikte: 9, 10, 11 ve 16 Aralık; S0 0.45, 1600 DPI. Dördüncü oturum açılışta yukarı komşuyla başladı (0.475, sonra 0.261).
@@ -155,6 +167,7 @@ Dört gerçek oturum birlikte: 9, 10, 11 ve 16 Aralık; S0 0.45, 1600 DPI. Dörd
   - Yukarı komşu, oturumun S0 bloklarına göre (flick / bileşik): aşağı komşudan sonra −%3.7 / −%2.7, −%17.2 / −%11.2, −%19.3 / −%14.9; S0'dan sonra +%2.6 / +%1.5.
   - Aşağı komşu etkilenmedi: S0'dan sonra +%2.2, −%1.5, −%1.6; yukarı komşudan sonra −%0.9.
   - 0.26'dan S0'a 1.7 katlık sıçramayla dönülen S0 blokları da etkilenmedi (+%1.7, +%0.4). Yani zararlı görünen, sıçramanın kendisi değil, alışılmamış düşük bir sens'ten alışılmamış yüksek birine geçiş.
+  - **Karşı gözlem (beşinci oturum):** 0.534, S0'dan hemen sonra oynandığı hâlde −%16.0 / −%12.4. Düşüş bu yüzden yalnızca sıradan gelmiyor olabilir; 0.45'in yeterince üstü bu elde gerçekten daha kötü de olabilir. Kuralla da kuralsız da cevap "değiştirme".
   - Bu yüzden 16 Aralık 2026'dan beri iki komşunun arasında S0 oynanıyor ve eski düzende aşağı komşudan hemen sonra oynanan yukarı komşu eğriye girmiyor (yukarıda, "Oturum").
 - **Sıra kuralının sınırları.**
   - Mekanizma belli değil; kural yalnızca görüleni kapsar: 2. blok S0'ın altında, 3. blok S0'ın üstünde. Kapanıştaki küçük yukarı adımlar kapsanmaz (örneğin üçüncü oturumda 0.307'den sonra 0.357, 1.16 kat; bileşik −%3.3, gürültü içinde).
@@ -182,5 +195,5 @@ npm run smoke            derlenmiş sürümde uçtan uca test (başsız Chrome)
 - Testler `scripts/run-vitest.mjs` üzerinden başlar: çalışma klasörü küçük harfli sürücü adıyla (`c:\…`) yazıldığında Vitest test dosyalarını bulamıyor; betik klasörün gerçek yazımını kullanır.
 - Uçtan uca test için önce `Baslat.bat --no-open` ile sunucuyu başlat, sonra `node scripts/smoke.mjs http://127.0.0.1:4173/ <ekran-görüntüsü-klasörü>` çalıştır. Yaklaşık 15 dakika sürer (bloklar gerçek zamanda oynanır), gerçek fare kilidi kullanmaz ve `cs2.exe` süreç listesindeyken başlamaz (yalnızca süreç adlarına bakar). Sayfa `?test-hooks` ile açılır; o sayfada kaydedilen her şey test verisi olarak işaretlenir ve normal sayfada görünmez.
 - `npm test` içindeki düz oyuncu testi **ölçüt değil, bekçidir**: 200 koşuda bir, iki ve üç oturumdan sonra en az 149 kez "değiştirme" ister. 149, %80'in iki standart hata altıdır: üç oturumdan sonra ölçülen %82.5'lik oran, 200 koşuda yedi denemeden birinde şansla %80'in altına düşer; 149'un altına düşmesi binde 1.7'dir. **Ölçüt**, 1000 koşuda (tohum 1000–1999) bir, iki ve üç oturumdan sonra en az %80 "değiştirme"dir ve `npm run simulate:criterion` ile koşar. Son ölçüm (16 Aralık 2026, iki komşunun arasında S0): %83.7 / %83.4 / %82.5. Bekçi 200 koşuda: 174 / 171 / 166.
-- Üç gerçek oturumun ham verisi `faz4/` klasöründedir. Sonuçları `src/session/realSession.test.ts` (ilk oturum), `src/session/secondSession.test.ts` (ikinci oturum tek başına ve ilk ikisi birlikte) ve `src/session/thirdSession.test.ts` (üçüncü oturum tek başına ve üçü birlikte) içinde sabittir: puanlama, eğri ya da bootstrap değişirse test söyler.
+- Beş gerçek oturumun ham verisi `faz4/` klasöründedir. Sonuçları `src/session/realSession.test.ts` (ilk oturum), `src/session/secondSession.test.ts` (ikinci oturum tek başına ve ilk ikisi birlikte), `src/session/thirdSession.test.ts` (üçüncü oturum tek başına ve üçü birlikte), `src/session/fourthSession.test.ts` (dördü birlikte, sıra kuralıyla ve kuralsız) ve `src/session/fifthSession.test.ts` (beşi birlikte) içinde sabittir: puanlama, eğri ya da bootstrap değişirse test söyler.
 - Sanal oyuncunun denemeleri (flick süresi ve isabeti, tepki, takip hatası, dönüş süreleri ve saçılmaları) gerçek bloklardan ölçülür: `npm run calibrate` ölçülen değerleri `src/config.ts` içindeki `SIMULATION` değerleriyle yan yana yazar.
